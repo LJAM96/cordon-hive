@@ -81,6 +81,7 @@ public static class HiveApiEndpoints
         api.MapFleetIntelligenceEndpoints();
         api.MapComponentLifecycleEndpoints();
         api.MapPowerEndpoints();
+        api.MapAssetEndpoints();
         endpoints.MapOperationsEndpoints();
 
         return endpoints;

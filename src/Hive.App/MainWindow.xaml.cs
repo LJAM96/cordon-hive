@@ -424,6 +424,7 @@ public sealed partial class MainWindow : Window
         MainViewModel.PageKeys.Workstations => typeof(WorkstationsPage),
         MainViewModel.PageKeys.WorkstationDetail => typeof(WorkstationDetailPage),
         MainViewModel.PageKeys.Resources => typeof(ResourcesPage),
+        MainViewModel.PageKeys.Assets => typeof(AssetsPage),
         MainViewModel.PageKeys.Software => typeof(SoftwarePage),
         MainViewModel.PageKeys.Deployments => typeof(DeploymentsPage),
         MainViewModel.PageKeys.Updates => typeof(UpdatesPage),

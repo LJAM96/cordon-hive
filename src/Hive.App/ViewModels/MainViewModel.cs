@@ -31,6 +31,7 @@ public sealed partial class MainViewModel : ObservableObject
         public const string Workstations = "Workstations";
         public const string WorkstationDetail = "WorkstationDetail";
         public const string Resources = "Resources";
+        public const string Assets = "Assets";
         public const string Software = "Software";
         public const string Deployments = "Deployments";
         public const string Updates = "Updates";
@@ -51,6 +52,7 @@ public sealed partial class MainViewModel : ObservableObject
     {
         PageKeys.Overview,
         PageKeys.Resources,
+        PageKeys.Assets,
         PageKeys.Software,
         PageKeys.Updates,
         PageKeys.Notifications,
@@ -360,6 +362,7 @@ public sealed partial class MainViewModel : ObservableObject
         }
 
         AddNavItem(PageKeys.Resources, "Resources", Symbol.Manage);
+        AddNavItem(PageKeys.Assets, "Assets", Symbol.Tag);
         AddNavItem(PageKeys.Software, "Software", Symbol.Library);
 
         if (isSupervisorOrHigher)

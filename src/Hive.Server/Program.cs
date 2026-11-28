@@ -102,6 +102,7 @@ if (usePostgres)
     builder.Services.AddSingleton<IFleetIntelligenceRepository, PostgresFleetIntelligenceRepository>();
     builder.Services.AddSingleton<IComponentLifecycleRepository, PostgresComponentLifecycleRepository>();
     builder.Services.AddSingleton<IPowerRepository, PostgresPowerRepository>();
+    builder.Services.AddSingleton<IAssetRepository, PostgresAssetRepository>();
 }
 else
 {
@@ -119,6 +120,7 @@ else
     builder.Services.AddSingleton<IFleetIntelligenceRepository, InMemoryFleetIntelligenceRepository>();
     builder.Services.AddSingleton<IComponentLifecycleRepository, InMemoryComponentLifecycleRepository>();
     builder.Services.AddSingleton<IPowerRepository, InMemoryPowerRepository>();
+    builder.Services.AddSingleton<IAssetRepository, InMemoryAssetRepository>();
 }
 
 builder.Services.AddSingleton<EscrowVaultService>();

@@ -51,6 +51,9 @@ public sealed class InMemoryHiveStore
     internal readonly Dictionary<Guid, WakeCapabilityDto> WakeCapabilities = new();
     internal readonly Dictionary<Guid, WakeRequestRecord> WakeRequests = new();
     internal readonly List<WakeAttemptRecord> WakeAttempts = new();
+    internal readonly Dictionary<Guid, AssetDetailDto> Assets = new();
+    internal readonly Dictionary<Guid, List<AssetAssignmentDto>> AssetAssignments = new();
+    internal readonly Dictionary<Guid, List<AssetEventDto>> AssetEvents = new();
 }
 
 public sealed class InMemoryDeviceRepository : IDeviceRepository

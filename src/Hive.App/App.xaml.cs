@@ -19,6 +19,7 @@ public partial class App : Application
     public static WorkstationsViewModel WorkstationsViewModel { get; } = new(ApiClient, MainViewModel);
     public static WorkstationDetailViewModel WorkstationDetailViewModel { get; } = new(ApiClient, MainViewModel);
     public static ResourcesViewModel ResourcesViewModel { get; } = new(LocalAgentIpcClient, ApiClient, MainViewModel);
+    public static AssetsViewModel AssetsViewModel { get; } = new(ApiClient, MainViewModel);
     public static SoftwareViewModel SoftwareViewModel { get; } = new(ApiClient, MainViewModel);
     public static DeploymentsViewModel DeploymentsViewModel { get; } = new(ApiClient, MainViewModel);
     public static AuditViewModel AuditViewModel { get; } = new(ApiClient, MainViewModel);

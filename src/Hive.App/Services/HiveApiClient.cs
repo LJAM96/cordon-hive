@@ -796,17 +796,85 @@ public Task<ApiResult<OperationalStatusDto>> GetOperationalStatusAsync(
         $"{ProtocolConstants.ApiPrefix}/operations/status",
         cancellationToken);
 
-public Task<ApiResult<EmergencyStopResponse>> SetEmergencyStopAsync(
-    EmergencyStopRequest request,
-    CancellationToken cancellationToken = default) =>
-    SendJsonAsync<EmergencyStopRequest, EmergencyStopResponse>(
-        HttpMethod.Post,
-        $"{ProtocolConstants.ApiPrefix}/operations/emergency-stop",
-        request,
-        attachBearerToken: true,
-        allowRefreshRetry: true,
-        includeIdempotencyHeader: true,
-        cancellationToken);
+    public Task<ApiResult<EmergencyStopResponse>> SetEmergencyStopAsync(
+        EmergencyStopRequest request,
+        CancellationToken cancellationToken = default) =>
+        SendJsonAsync<EmergencyStopRequest, EmergencyStopResponse>(
+            HttpMethod.Post,
+            $"{ProtocolConstants.ApiPrefix}/operations/emergency-stop",
+            request,
+            attachBearerToken: true,
+            allowRefreshRetry: true,
+            includeIdempotencyHeader: true,
+            cancellationToken);
+
+    public Task<ApiResult<IReadOnlyList<AssetSummaryDto>>> GetAssetsAsync(
+        string? siteId = null,
+        string? status = null,
+        CancellationToken cancellationToken = default)
+    {
+        var query = new List<string>(2);
+        if (!string.IsNullOrWhiteSpace(siteId))
+        {
+            query.Add($"siteId={Uri.EscapeDataString(siteId.Trim())}");
+        }
+
+        if (!string.IsNullOrWhiteSpace(status))
+        {
+            query.Add($"status={Uri.EscapeDataString(status.Trim())}");
+        }
+
+        var path = query.Count == 0
+            ? $"{ProtocolConstants.ApiPrefix}/assets"
+            : $"{ProtocolConstants.ApiPrefix}/assets?{string.Join("&", query)}";
+
+        return GetListAsync<AssetSummaryDto>(path, "assets", cancellationToken);
+    }
+
+    public Task<ApiResult<AssetDetailDto>> CreateAssetAsync(
+        CreateAssetRequest request,
+        CancellationToken cancellationToken = default) =>
+        SendJsonAsync<CreateAssetRequest, AssetDetailDto>(
+            HttpMethod.Post,
+            $"{ProtocolConstants.ApiPrefix}/assets",
+            request,
+            attachBearerToken: true,
+            allowRefreshRetry: true,
+            includeIdempotencyHeader: true,
+            cancellationToken);
+
+    public Task<ApiResult<AssetDetailDto>> TransitionAssetStatusAsync(
+        Guid assetId,
+        TransitionAssetStatusRequest request,
+        CancellationToken cancellationToken = default) =>
+        SendJsonAsync<TransitionAssetStatusRequest, AssetDetailDto>(
+            HttpMethod.Post,
+            $"{ProtocolConstants.ApiPrefix}/assets/{assetId:D}/transition",
+            request,
+            attachBearerToken: true,
+            allowRefreshRetry: true,
+            includeIdempotencyHeader: true,
+            cancellationToken);
+
+    public Task<ApiResult<AssetDetailDto>> TransferAssetAsync(
+        Guid assetId,
+        TransferAssetRequest request,
+        CancellationToken cancellationToken = default) =>
+        SendJsonAsync<TransferAssetRequest, AssetDetailDto>(
+            HttpMethod.Post,
+            $"{ProtocolConstants.ApiPrefix}/assets/{assetId:D}/transfer",
+            request,
+            attachBearerToken: true,
+            allowRefreshRetry: true,
+            includeIdempotencyHeader: true,
+            cancellationToken);
+
+    public Task<ApiResult<AssetQrPayloadDto>> GetAssetQrPayloadAsync(
+        Guid assetId,
+        CancellationToken cancellationToken = default) =>
+        GetJsonAsync<AssetQrPayloadDto>(
+            $"{ProtocolConstants.ApiPrefix}/assets/{assetId:D}/qr-payload",
+            cancellationToken);
 
 private static List<string> BuildAuditQueryParameters(
     string? siteId,
