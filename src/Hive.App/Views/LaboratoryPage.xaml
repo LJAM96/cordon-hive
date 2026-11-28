@@ -1,0 +1,640 @@
+<Page
+    x:Class="Hive.App.Views.LaboratoryPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:vm="using:Hive.App.ViewModels">
+
+    <ScrollViewer>
+        <StackPanel Spacing="16" Padding="4">
+            <!-- Header -->
+            <Grid ColumnSpacing="12" RowSpacing="8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Column="0" Spacing="2">
+                    <TextBlock
+                        Text="Laboratory Floor Plans &amp; Spatial Map"
+                        Style="{ThemeResource TitleTextBlockStyle}"
+                        AutomationProperties.Name="Laboratory Floor Plans Heading" />
+                    <StackPanel Orientation="Horizontal" Spacing="16">
+                        <TextBlock
+                            Text="{x:Bind ViewModel.RoleScopeSummaryText, Mode=OneWay}"
+                            Style="{ThemeResource BodyStrongTextBlockStyle}" />
+                        <TextBlock
+                            Text="{x:Bind ViewModel.LastRefreshedLocalText, Mode=OneWay}"
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    </StackPanel>
+                </StackPanel>
+
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <Button
+                        Content="Save Layout"
+                        Style="{ThemeResource AccentButtonStyle}"
+                        Visibility="{x:Bind ViewModel.EditorControlsVisibility, Mode=OneWay}"
+                        Command="{x:Bind ViewModel.SaveLayoutCommand}"
+                        AutomationProperties.Name="Save Floor Plan Layout" />
+                    <Button
+                        Content="Refresh"
+                        IsEnabled="{x:Bind ViewModel.IsNotBusy, Mode=OneWay}"
+                        Command="{x:Bind ViewModel.RefreshCommand}"
+                        AutomationProperties.Name="Refresh Laboratory Floor Plans" />
+                </StackPanel>
+            </Grid>
+
+            <InfoBar
+                IsOpen="True"
+                IsClosable="False"
+                Severity="Informational"
+                Title="Lab Equipment &amp; Workstation Layout Only"
+                Message="Positions represent laboratory equipment and workstations only — never forensic exhibits or IP-inferred locations."
+                AutomationProperties.Name="Laboratory Map Scope Notice" />
+
+            <InfoBar
+                IsOpen="{x:Bind ViewModel.IsFeedbackOpen, Mode=TwoWay}"
+                Severity="{x:Bind ViewModel.FeedbackSeverity, Mode=OneWay}"
+                Title="{x:Bind ViewModel.FeedbackTitle, Mode=OneWay}"
+                Message="{x:Bind ViewModel.FeedbackMessage, Mode=OneWay}"
+                AutomationProperties.Name="Laboratory Map Status Banner" />
+
+            <InfoBar
+                IsOpen="{x:Bind ViewModel.HasUnsavedChanges, Mode=OneWay}"
+                IsClosable="False"
+                Severity="Warning"
+                Title="Unsaved Layout Changes"
+                Message="You have pending marker position or label edits. Click Save Layout to commit a new revision."
+                Visibility="{x:Bind ViewModel.UnsavedChangesVisibility, Mode=OneWay}"
+                AutomationProperties.Name="Unsaved Layout Changes Notice" />
+
+            <!-- Selector & Toolbar -->
+            <Border
+                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                BorderThickness="1"
+                CornerRadius="8"
+                Padding="14">
+                <StackPanel Spacing="12">
+                    <Grid ColumnSpacing="12" RowSpacing="8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="180" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+
+                        <ComboBox
+                            Grid.Column="0"
+                            Header="Site Filter"
+                            HorizontalAlignment="Stretch"
+                            ItemsSource="{x:Bind ViewModel.SiteFilterOptions, Mode=OneWay}"
+                            SelectedItem="{x:Bind ViewModel.SelectedSiteFilter, Mode=TwoWay}"
+                            AutomationProperties.Name="Filter Laboratory Map by Site" />
+
+                        <ComboBox
+                            Grid.Column="1"
+                            Header="Floor Plan"
+                            HorizontalAlignment="Stretch"
+                            ItemsSource="{x:Bind ViewModel.FloorPlans, Mode=OneWay}"
+                            SelectedItem="{x:Bind ViewModel.SelectedFloorPlan, Mode=TwoWay}"
+                            DisplayMemberPath="DisplayLabel"
+                            AutomationProperties.Name="Select Laboratory Floor Plan" />
+
+                        <Button
+                            Grid.Column="2"
+                            Content="Upload Background (PNG/JPEG)"
+                            VerticalAlignment="Bottom"
+                            Visibility="{x:Bind ViewModel.EditorControlsVisibility, Mode=OneWay}"
+                            IsEnabled="{x:Bind ViewModel.CanEditLaboratoryMap, Mode=OneWay}"
+                            Click="UploadBackgroundButton_Click"
+                            AutomationProperties.Name="Upload Floor Plan Background Image" />
+                    </Grid>
+
+                    <StackPanel Orientation="Horizontal" Spacing="16">
+                        <TextBlock
+                            Text="{x:Bind ViewModel.FloorPlanHeaderText, Mode=OneWay}"
+                            Style="{ThemeResource BodyStrongTextBlockStyle}" />
+                        <TextBlock
+                            Text="{x:Bind ViewModel.FloorPlanMetaText, Mode=OneWay}"
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                            TextWrapping="Wrap" />
+                    </StackPanel>
+
+                    <TextBlock
+                        Text="{x:Bind ViewModel.BackgroundStatusText, Mode=OneWay}"
+                        Style="{ThemeResource CaptionTextBlockStyle}"
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+
+                    <!-- Zoom, Grid, and Snap Controls -->
+                    <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                        <TextBlock Text="Zoom:" VerticalAlignment="Center" />
+                        <Button
+                            Content="-"
+                            Command="{x:Bind ViewModel.ZoomOutCommand}"
+                            AutomationProperties.Name="Zoom Out Floor Plan" />
+                        <Slider
+                            Width="160"
+                            Minimum="0.5"
+                            Maximum="4.0"
+                            StepFrequency="0.1"
+                            Value="{x:Bind ViewModel.Zoom, Mode=TwoWay}"
+                            VerticalAlignment="Center"
+                            AutomationProperties.Name="Floor Plan Zoom Slider" />
+                        <Button
+                            Content="+"
+                            Command="{x:Bind ViewModel.ZoomInCommand}"
+                            AutomationProperties.Name="Zoom In Floor Plan" />
+                        <Button
+                            Content="1.0x"
+                            Command="{x:Bind ViewModel.ResetZoomCommand}"
+                            AutomationProperties.Name="Reset Floor Plan Zoom" />
+                        <TextBlock
+                            Text="{x:Bind ViewModel.ZoomLabelText, Mode=OneWay}"
+                            VerticalAlignment="Center"
+                            MinWidth="48" />
+
+                        <ToggleSwitch
+                            Header="Grid Lines"
+                            IsOn="{x:Bind ViewModel.ShowGridLines, Mode=TwoWay}"
+                            AutomationProperties.Name="Toggle Grid Lines" />
+
+                        <ToggleSwitch
+                            Header="Snap to Grid"
+                            IsOn="{x:Bind ViewModel.IsSnapToGridEnabled, Mode=TwoWay}"
+                            IsEnabled="{x:Bind ViewModel.CanEditLaboratoryMap, Mode=OneWay}"
+                            AutomationProperties.Name="Toggle Snap to Grid" />
+                    </StackPanel>
+
+                    <TextBlock
+                        Text="Read-only scope: Supervisor or Administrator role required to edit placements, upload backgrounds, or create locations/floor plans."
+                        Visibility="{x:Bind ViewModel.ReadOnlyNoticeVisibility, Mode=OneWay}"
+                        Style="{ThemeResource CaptionTextBlockStyle}"
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        TextWrapping="Wrap" />
+                </StackPanel>
+            </Border>
+
+            <!-- Main Interactive Canvas + Accessible Marker List & Inspector -->
+            <Grid ColumnSpacing="16" RowSpacing="16">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="1.6*" />
+                    <ColumnDefinition Width="1*" />
+                </Grid.ColumnDefinitions>
+
+                <!-- Left: Interactive Canvas + Accessible Equivalent ListView -->
+                <StackPanel Grid.Column="0" Spacing="16">
+                    <Border
+                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                        BorderThickness="1"
+                        CornerRadius="8"
+                        Padding="12">
+                        <StackPanel Spacing="8">
+                            <Grid ColumnSpacing="8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock
+                                    Grid.Column="0"
+                                    Text="Interactive Floor Plan Canvas"
+                                    Style="{ThemeResource SubtitleTextBlockStyle}" />
+                                <TextBlock
+                                    Grid.Column="1"
+                                    Text="Select or drag markers; use Arrow keys (Shift = coarse) to nudge."
+                                    Style="{ThemeResource CaptionTextBlockStyle}"
+                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                    VerticalAlignment="Center" />
+                            </Grid>
+
+                            <TextBlock
+                                Text="No floor plans available in your site scope."
+                                Visibility="{x:Bind ViewModel.EmptyFloorPlansVisibility, Mode=OneWay}"
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+
+                            <Border
+                                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                BorderThickness="1"
+                                CornerRadius="6"
+                                Background="{ThemeResource LayerFillColorAltBrush}">
+                                <ScrollViewer
+                                    Height="460"
+                                    HorizontalScrollBarVisibility="Auto"
+                                    VerticalScrollBarVisibility="Auto"
+                                    HorizontalScrollMode="Enabled"
+                                    VerticalScrollMode="Enabled"
+                                    AutomationProperties.Name="Floor Plan Canvas Scroll Viewport">
+                                    <Grid
+                                        x:Name="MapWorkspaceGrid"
+                                        Width="{x:Bind ViewModel.ScaledCanvasWidth, Mode=OneWay}"
+                                        Height="{x:Bind ViewModel.ScaledCanvasHeight, Mode=OneWay}"
+                                        Background="{ThemeResource SolidBackgroundFillColorBaseBrush}"
+                                        KeyDown="MapWorkspaceGrid_KeyDown">
+                                        <Image
+                                            x:Name="BackgroundMapImage"
+                                            Width="{x:Bind ViewModel.ScaledCanvasWidth, Mode=OneWay}"
+                                            Height="{x:Bind ViewModel.ScaledCanvasHeight, Mode=OneWay}"
+                                            Stretch="Fill"
+                                            AutomationProperties.Name="Floor Plan Background Image" />
+                                        <Canvas
+                                            x:Name="GridLinesCanvas"
+                                            Width="{x:Bind ViewModel.ScaledCanvasWidth, Mode=OneWay}"
+                                            Height="{x:Bind ViewModel.ScaledCanvasHeight, Mode=OneWay}"
+                                            IsHitTestVisible="False" />
+                                        <Canvas
+                                            x:Name="MarkersCanvas"
+                                            Width="{x:Bind ViewModel.ScaledCanvasWidth, Mode=OneWay}"
+                                            Height="{x:Bind ViewModel.ScaledCanvasHeight, Mode=OneWay}"
+                                            AutomationProperties.Name="Positioned Asset Markers Canvas" />
+                                    </Grid>
+                                </ScrollViewer>
+                            </Border>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Accessible ListView Equivalent -->
+                    <Border
+                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                        BorderThickness="1"
+                        CornerRadius="8"
+                        Padding="14">
+                        <StackPanel Spacing="10">
+                            <TextBlock
+                                Text="Accessible Placed Assets List"
+                                Style="{ThemeResource SubtitleTextBlockStyle}" />
+                            <TextBlock
+                                Text="Synchronized keyboard and screen-reader equivalent of all markers on the current floor plan."
+                                Style="{ThemeResource CaptionTextBlockStyle}"
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                TextWrapping="Wrap" />
+
+                            <TextBlock
+                                Text="No assets are currently placed on this floor plan."
+                                Visibility="{x:Bind ViewModel.EmptyPlacementsVisibility, Mode=OneWay}"
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+
+                            <ListView
+                                ItemsSource="{x:Bind ViewModel.Placements, Mode=OneWay}"
+                                SelectedItem="{x:Bind ViewModel.SelectedPlacement, Mode=TwoWay}"
+                                MaxHeight="320"
+                                AutomationProperties.Name="Accessible Placed Assets List">
+                                <ListView.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:PlacementItemViewModel">
+                                        <Border
+                                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                            BorderThickness="0,0,0,1"
+                                            Padding="6,10"
+                                            AutomationProperties.Name="{x:Bind AccessibilityName, Mode=OneWay}">
+                                            <Grid ColumnSpacing="12">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+
+                                                <FontIcon
+                                                    Grid.Column="0"
+                                                    Glyph="{x:Bind StatusGlyph}"
+                                                    VerticalAlignment="Center" />
+
+                                                <StackPanel Grid.Column="1" Spacing="2">
+                                                    <TextBlock
+                                                        Text="{x:Bind DisplayTitle, Mode=OneWay}"
+                                                        Style="{ThemeResource BodyStrongTextBlockStyle}" />
+                                                    <TextBlock
+                                                        Text="{x:Bind LiveStateSummaryText}"
+                                                        Style="{ThemeResource CaptionTextBlockStyle}"
+                                                        TextWrapping="Wrap" />
+                                                    <TextBlock
+                                                        Text="{x:Bind StaleBadgeText}"
+                                                        Style="{ThemeResource CaptionTextBlockStyle}"
+                                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                                </StackPanel>
+
+                                                <StackPanel Grid.Column="2" HorizontalAlignment="Right" Spacing="2">
+                                                    <TextBlock
+                                                        Text="{x:Bind BadgeTagText}"
+                                                        Style="{ThemeResource BodyStrongTextBlockStyle}"
+                                                        HorizontalAlignment="Right" />
+                                                    <TextBlock
+                                                        Text="{x:Bind CoordinatesText, Mode=OneWay}"
+                                                        Style="{ThemeResource CaptionTextBlockStyle}"
+                                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                        HorizontalAlignment="Right" />
+                                                </StackPanel>
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ListView.ItemTemplate>
+                            </ListView>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+
+                <!-- Right Column: Selected Marker Controls, Unplaced Queue, Revisions, Creation -->
+                <StackPanel Grid.Column="1" Spacing="16">
+                    <!-- Selected Marker Inspector & Nudge -->
+                    <Border
+                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                        BorderThickness="1"
+                        CornerRadius="8"
+                        Padding="14">
+                        <StackPanel Spacing="10">
+                            <TextBlock Text="Selected Marker" Style="{ThemeResource SubtitleTextBlockStyle}" />
+                            <TextBlock
+                                Text="{x:Bind ViewModel.SelectedMarkerHeaderText, Mode=OneWay}"
+                                Style="{ThemeResource BodyStrongTextBlockStyle}"
+                                TextWrapping="Wrap" />
+                            <TextBlock
+                                Text="{x:Bind ViewModel.SelectedMarkerDetailText, Mode=OneWay}"
+                                Style="{ThemeResource CaptionTextBlockStyle}"
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                TextWrapping="Wrap" />
+
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Button
+                                    Content="Open Workstation Detail"
+                                    Command="{x:Bind ViewModel.NavigateToWorkstationCommand}"
+                                    AutomationProperties.Name="Open Linked Workstation Detail" />
+                                <Button
+                                    Content="Open Assets Catalogue"
+                                    Command="{x:Bind ViewModel.NavigateToAssetsCommand}"
+                                    AutomationProperties.Name="Open Assets Catalogue" />
+                            </StackPanel>
+
+                            <StackPanel Spacing="10" Visibility="{x:Bind ViewModel.EditorControlsVisibility, Mode=OneWay}">
+                                <TextBox
+                                    Header="Placement Label"
+                                    PlaceholderText="e.g. Bench A1"
+                                    Text="{x:Bind ViewModel.EditMarkerLabel, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                    AutomationProperties.Name="Selected Marker Label" />
+
+                                <Grid ColumnSpacing="8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+
+                                    <TextBox
+                                        Grid.Column="0"
+                                        Header="Norm X (0..1)"
+                                        Text="{x:Bind ViewModel.EditMarkerXText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                        AutomationProperties.Name="Selected Marker Normalized X" />
+                                    <TextBox
+                                        Grid.Column="1"
+                                        Header="Norm Y (0..1)"
+                                        Text="{x:Bind ViewModel.EditMarkerYText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                        AutomationProperties.Name="Selected Marker Normalized Y" />
+                                    <TextBox
+                                        Grid.Column="2"
+                                        Header="Rotation (°)"
+                                        Text="{x:Bind ViewModel.EditMarkerRotationText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                        AutomationProperties.Name="Selected Marker Rotation Degrees" />
+                                </Grid>
+
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <Button
+                                        Content="←"
+                                        Command="{x:Bind ViewModel.NudgeLeftCommand}"
+                                        AutomationProperties.Name="Nudge Marker Left" />
+                                    <Button
+                                        Content="↑"
+                                        Command="{x:Bind ViewModel.NudgeUpCommand}"
+                                        AutomationProperties.Name="Nudge Marker Up" />
+                                    <Button
+                                        Content="↓"
+                                        Command="{x:Bind ViewModel.NudgeDownCommand}"
+                                        AutomationProperties.Name="Nudge Marker Down" />
+                                    <Button
+                                        Content="→"
+                                        Command="{x:Bind ViewModel.NudgeRightCommand}"
+                                        AutomationProperties.Name="Nudge Marker Right" />
+                                    <Button
+                                        Content="Apply"
+                                        Command="{x:Bind ViewModel.ApplySelectedMarkerEditsCommand}"
+                                        AutomationProperties.Name="Apply Selected Marker Coordinates" />
+                                </StackPanel>
+
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <Button
+                                        Content="Add Alias Marker"
+                                        Command="{x:Bind ViewModel.AddAliasPlacementCommand}"
+                                        AutomationProperties.Name="Add Alias Marker" />
+                                    <Button
+                                        Content="Remove Marker"
+                                        Command="{x:Bind ViewModel.RemoveSelectedPlacementCommand}"
+                                        AutomationProperties.Name="Remove Selected Marker" />
+                                </StackPanel>
+
+                                <TextBox
+                                    Header="Layout Change Summary (optional)"
+                                    PlaceholderText="e.g. Moved bench workstations after cabling"
+                                    Text="{x:Bind ViewModel.LayoutChangeSummary, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                    AutomationProperties.Name="Floor Plan Layout Change Summary" />
+
+                                <Button
+                                    Content="Save Layout Revision"
+                                    Style="{ThemeResource AccentButtonStyle}"
+                                    Command="{x:Bind ViewModel.SaveLayoutCommand}"
+                                    AutomationProperties.Name="Save Layout Revision" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Unplaced Asset Queue -->
+                    <Border
+                        Visibility="{x:Bind ViewModel.EditorControlsVisibility, Mode=OneWay}"
+                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                        BorderThickness="1"
+                        CornerRadius="8"
+                        Padding="14">
+                        <StackPanel Spacing="10">
+                            <TextBlock Text="Unplaced Asset Queue" Style="{ThemeResource SubtitleTextBlockStyle}" />
+                            <ComboBox
+                                Header="Asset to Place"
+                                HorizontalAlignment="Stretch"
+                                ItemsSource="{x:Bind ViewModel.UnplacedAssets, Mode=OneWay}"
+                                SelectedItem="{x:Bind ViewModel.SelectedUnplacedAsset, Mode=TwoWay}"
+                                DisplayMemberPath="DisplayLabel"
+                                AutomationProperties.Name="Unplaced Asset Queue" />
+                            <Button
+                                Content="Place Asset on Floor Plan"
+                                Command="{x:Bind ViewModel.PlaceSelectedAssetCommand}"
+                                AutomationProperties.Name="Place Selected Asset on Floor Plan" />
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Revision History & Revert -->
+                    <Border
+                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                        BorderThickness="1"
+                        CornerRadius="8"
+                        Padding="14">
+                        <StackPanel Spacing="10">
+                            <TextBlock Text="Revision History" Style="{ThemeResource SubtitleTextBlockStyle}" />
+                            <ListView
+                                ItemsSource="{x:Bind ViewModel.Revisions, Mode=OneWay}"
+                                SelectedItem="{x:Bind ViewModel.SelectedRevision, Mode=TwoWay}"
+                                MaxHeight="180"
+                                AutomationProperties.Name="Floor Plan Revision History">
+                                <ListView.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:RevisionItemViewModel">
+                                        <StackPanel Padding="4,6" Spacing="2" AutomationProperties.Name="{x:Bind AutomationName}">
+                                            <TextBlock Text="{x:Bind HeaderText}" Style="{ThemeResource BodyStrongTextBlockStyle}" />
+                                            <TextBlock
+                                                Text="{x:Bind DetailText}"
+                                                Style="{ThemeResource CaptionTextBlockStyle}"
+                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                TextWrapping="Wrap" />
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ListView.ItemTemplate>
+                            </ListView>
+
+                            <StackPanel Spacing="8" Visibility="{x:Bind ViewModel.EditorControlsVisibility, Mode=OneWay}">
+                                <TextBox
+                                    Header="Revert Reason (mandatory)"
+                                    PlaceholderText="e.g. Restore prior Lab 2 bench layout"
+                                    Text="{x:Bind ViewModel.RevertReason, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                    AutomationProperties.Name="Revision Revert Reason" />
+                                <Button
+                                    Content="Revert as New Revision"
+                                    Command="{x:Bind ViewModel.RevertRevisionCommand}"
+                                    AutomationProperties.Name="Revert Selected Floor Plan Revision" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Create Location & Floor Plan (Editor Roles Only) -->
+                    <Border
+                        Visibility="{x:Bind ViewModel.EditorControlsVisibility, Mode=OneWay}"
+                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                        BorderThickness="1"
+                        CornerRadius="8"
+                        Padding="14">
+                        <StackPanel Spacing="12">
+                            <TextBlock Text="Create Location" Style="{ThemeResource SubtitleTextBlockStyle}" />
+
+                            <Grid ColumnSpacing="8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <TextBox
+                                    Grid.Column="0"
+                                    Header="Site ID"
+                                    PlaceholderText="e.g. site-a"
+                                    Text="{x:Bind ViewModel.NewLocationSiteId, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                    AutomationProperties.Name="New Location Site ID" />
+                                <ComboBox
+                                    Grid.Column="1"
+                                    Header="Kind"
+                                    HorizontalAlignment="Stretch"
+                                    ItemsSource="{x:Bind ViewModel.LocationKindOptions}"
+                                    SelectedItem="{x:Bind ViewModel.NewLocationKind, Mode=TwoWay}"
+                                    AutomationProperties.Name="New Location Kind" />
+                            </Grid>
+
+                            <ComboBox
+                                Header="Parent Location"
+                                HorizontalAlignment="Stretch"
+                                ItemsSource="{x:Bind ViewModel.ParentLocationOptions, Mode=OneWay}"
+                                SelectedItem="{x:Bind ViewModel.SelectedParentLocation, Mode=TwoWay}"
+                                DisplayMemberPath="DisplayLabel"
+                                AutomationProperties.Name="New Location Parent" />
+
+                            <Grid ColumnSpacing="8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <TextBox
+                                    Grid.Column="0"
+                                    Header="Name"
+                                    PlaceholderText="e.g. Lab Room 204"
+                                    Text="{x:Bind ViewModel.NewLocationName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                    AutomationProperties.Name="New Location Name" />
+                                <TextBox
+                                    Grid.Column="1"
+                                    Header="Code"
+                                    PlaceholderText="e.g. LAB-204"
+                                    Text="{x:Bind ViewModel.NewLocationCode, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                    AutomationProperties.Name="New Location Code" />
+                            </Grid>
+
+                            <Button
+                                Content="Create Location"
+                                Command="{x:Bind ViewModel.CreateLocationCommand}"
+                                AutomationProperties.Name="Create Laboratory Location" />
+
+                            <MenuFlyoutSeparator />
+
+                            <TextBlock Text="Create Floor Plan" Style="{ThemeResource SubtitleTextBlockStyle}" />
+
+                            <ComboBox
+                                Header="Location"
+                                HorizontalAlignment="Stretch"
+                                ItemsSource="{x:Bind ViewModel.Locations, Mode=OneWay}"
+                                SelectedItem="{x:Bind ViewModel.SelectedNewFloorPlanLocation, Mode=TwoWay}"
+                                DisplayMemberPath="DisplayLabel"
+                                AutomationProperties.Name="New Floor Plan Location" />
+
+                            <Grid ColumnSpacing="8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="120" />
+                                </Grid.ColumnDefinitions>
+                                <TextBox
+                                    Grid.Column="0"
+                                    Header="Title"
+                                    PlaceholderText="e.g. Digital Forensics Lab 2"
+                                    Text="{x:Bind ViewModel.NewFloorPlanTitle, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                    AutomationProperties.Name="New Floor Plan Title" />
+                                <TextBox
+                                    Grid.Column="1"
+                                    Header="Site ID"
+                                    PlaceholderText="site-a"
+                                    Text="{x:Bind ViewModel.NewFloorPlanSiteId, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                    AutomationProperties.Name="New Floor Plan Site ID" />
+                            </Grid>
+
+                            <Grid ColumnSpacing="8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <TextBox
+                                    Grid.Column="0"
+                                    Header="Width (px)"
+                                    Text="{x:Bind ViewModel.NewFloorPlanWidthText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                    AutomationProperties.Name="New Floor Plan Width" />
+                                <TextBox
+                                    Grid.Column="1"
+                                    Header="Height (px)"
+                                    Text="{x:Bind ViewModel.NewFloorPlanHeightText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                    AutomationProperties.Name="New Floor Plan Height" />
+                                <TextBox
+                                    Grid.Column="2"
+                                    Header="Grid (px)"
+                                    Text="{x:Bind ViewModel.NewFloorPlanGridSizeText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                    AutomationProperties.Name="New Floor Plan Grid Size" />
+                            </Grid>
+
+                            <Button
+                                Content="Create Floor Plan"
+                                Style="{ThemeResource AccentButtonStyle}"
+                                Command="{x:Bind ViewModel.CreateFloorPlanCommand}"
+                                AutomationProperties.Name="Create Laboratory Floor Plan" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </Grid>
+        </StackPanel>
+    </ScrollViewer>
+</Page>

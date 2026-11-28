@@ -267,6 +267,16 @@ public static class ScopeAuthorizationService
         !string.IsNullOrWhiteSpace(reporterUserSid) &&
         !string.Equals(actor.UserSid, reporterUserSid, StringComparison.OrdinalIgnoreCase);
 
+    public static bool CanViewLaboratoryMap(ActorIdentity actor, string siteId) =>
+        !actor.IsDevice &&
+        actor.CanAccessSite(siteId) &&
+        actor.HasAnyRole(HiveRole.Administrator, HiveRole.Supervisor, HiveRole.Auditor, HiveRole.Examiner);
+
+    public static bool CanEditLaboratoryMap(ActorIdentity actor, string siteId) =>
+        !actor.IsDevice &&
+        actor.CanAccessSite(siteId) &&
+        actor.HasAnyRole(HiveRole.Administrator, HiveRole.Supervisor);
+
     public static bool CanSendHeartbeat(ActorIdentity actor, Guid deviceId) =>
         actor.IsDevice &&
         actor.DeviceId == deviceId;

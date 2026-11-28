@@ -32,6 +32,7 @@ public sealed partial class MainViewModel : ObservableObject
         public const string WorkstationDetail = "WorkstationDetail";
         public const string Resources = "Resources";
         public const string Assets = "Assets";
+        public const string Laboratory = "Laboratory";
         public const string Software = "Software";
         public const string Deployments = "Deployments";
         public const string Updates = "Updates";
@@ -365,6 +366,12 @@ public sealed partial class MainViewModel : ObservableObject
 
         AddNavItem(PageKeys.Resources, "Resources", Symbol.Manage);
         AddNavItem(PageKeys.Assets, "Assets", Symbol.Tag);
+
+        if (roles.Any(r => r is HiveRole.Examiner or HiveRole.Supervisor or HiveRole.Administrator or HiveRole.Auditor))
+        {
+            AddNavItem(PageKeys.Laboratory, "Lab Map", Symbol.Map);
+        }
+
         AddNavItem(PageKeys.Software, "Software", Symbol.Library);
 
         if (isSupervisorOrHigher)

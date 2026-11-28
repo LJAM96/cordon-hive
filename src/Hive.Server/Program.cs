@@ -105,6 +105,7 @@ if (usePostgres)
     builder.Services.AddSingleton<IPowerRepository, PostgresPowerRepository>();
     builder.Services.AddSingleton<IAssetRepository, PostgresAssetRepository>();
     builder.Services.AddSingleton<ISupportRepository, PostgresSupportRepository>();
+    builder.Services.AddSingleton<ILaboratoryMapRepository, PostgresLaboratoryMapRepository>();
 }
 else
 {
@@ -124,6 +125,7 @@ else
     builder.Services.AddSingleton<IPowerRepository, InMemoryPowerRepository>();
     builder.Services.AddSingleton<IAssetRepository, InMemoryAssetRepository>();
     builder.Services.AddSingleton<ISupportRepository, InMemorySupportRepository>();
+    builder.Services.AddSingleton<ILaboratoryMapRepository, InMemoryLaboratoryMapRepository>();
 }
 
 builder.Services.AddSingleton<EscrowVaultService>();

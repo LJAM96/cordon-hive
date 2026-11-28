@@ -957,12 +957,125 @@ public Task<ApiResult<OperationalStatusDto>> GetOperationalStatusAsync(
             includeIdempotencyHeader: true,
             cancellationToken);
 
-    public async Task<ApiResult<TicketAttachmentDto>> UploadSupportTicketAttachmentAsync(
+    public Task<ApiResult<TicketAttachmentDto>> UploadSupportTicketAttachmentAsync(
         Guid ticketId,
         string fileName,
         byte[] payload,
         string? contentType = null,
+        CancellationToken cancellationToken = default) =>
+        UploadMultipartAsync<TicketAttachmentDto>(
+            $"{ProtocolConstants.ApiPrefix}/support/tickets/{ticketId:D}/attachments",
+            fileName,
+            payload,
+            contentType,
+            "attachment",
+            cancellationToken);
+
+    public Task<ApiResult<IReadOnlyList<LocationDto>>> GetLocationsAsync(
+        string? siteId = null,
         CancellationToken cancellationToken = default)
+    {
+        var path = string.IsNullOrWhiteSpace(siteId)
+            ? $"{ProtocolConstants.ApiPrefix}/laboratory/locations"
+            : $"{ProtocolConstants.ApiPrefix}/laboratory/locations?siteId={Uri.EscapeDataString(siteId.Trim())}";
+        return GetListAsync<LocationDto>(path, "laboratory locations", cancellationToken);
+    }
+
+    public Task<ApiResult<LocationDto>> CreateLocationAsync(
+        CreateLocationRequest request,
+        CancellationToken cancellationToken = default) =>
+        SendJsonAsync<CreateLocationRequest, LocationDto>(
+            HttpMethod.Post,
+            $"{ProtocolConstants.ApiPrefix}/laboratory/locations",
+            request,
+            attachBearerToken: true,
+            allowRefreshRetry: true,
+            includeIdempotencyHeader: true,
+            cancellationToken);
+
+    public Task<ApiResult<IReadOnlyList<FloorPlanSummaryDto>>> GetFloorPlansAsync(
+        string? siteId = null,
+        CancellationToken cancellationToken = default)
+    {
+        var path = string.IsNullOrWhiteSpace(siteId)
+            ? $"{ProtocolConstants.ApiPrefix}/laboratory/floorplans"
+            : $"{ProtocolConstants.ApiPrefix}/laboratory/floorplans?siteId={Uri.EscapeDataString(siteId.Trim())}";
+        return GetListAsync<FloorPlanSummaryDto>(path, "floor plans", cancellationToken);
+    }
+
+    public Task<ApiResult<FloorPlanSummaryDto>> CreateFloorPlanAsync(
+        CreateFloorPlanRequest request,
+        CancellationToken cancellationToken = default) =>
+        SendJsonAsync<CreateFloorPlanRequest, FloorPlanSummaryDto>(
+            HttpMethod.Post,
+            $"{ProtocolConstants.ApiPrefix}/laboratory/floorplans",
+            request,
+            attachBearerToken: true,
+            allowRefreshRetry: true,
+            includeIdempotencyHeader: true,
+            cancellationToken);
+
+    public Task<ApiResult<FloorPlanDetailDto>> GetFloorPlanDetailAsync(
+        Guid floorPlanId,
+        CancellationToken cancellationToken = default) =>
+        GetJsonAsync<FloorPlanDetailDto>(
+            $"{ProtocolConstants.ApiPrefix}/laboratory/floorplans/{floorPlanId:D}",
+            cancellationToken);
+
+    public Task<ApiResult<FloorPlanDetailDto>> SaveFloorPlanLayoutAsync(
+        Guid floorPlanId,
+        SaveFloorPlanLayoutRequest request,
+        CancellationToken cancellationToken = default) =>
+        SendJsonAsync<SaveFloorPlanLayoutRequest, FloorPlanDetailDto>(
+            HttpMethod.Put,
+            $"{ProtocolConstants.ApiPrefix}/laboratory/floorplans/{floorPlanId:D}/layout",
+            request,
+            attachBearerToken: true,
+            allowRefreshRetry: true,
+            includeIdempotencyHeader: true,
+            cancellationToken);
+
+    public Task<ApiResult<FloorPlanDetailDto>> RevertFloorPlanRevisionAsync(
+        Guid floorPlanId,
+        RevertFloorPlanRevisionRequest request,
+        CancellationToken cancellationToken = default) =>
+        SendJsonAsync<RevertFloorPlanRevisionRequest, FloorPlanDetailDto>(
+            HttpMethod.Post,
+            $"{ProtocolConstants.ApiPrefix}/laboratory/floorplans/{floorPlanId:D}/revert",
+            request,
+            attachBearerToken: true,
+            allowRefreshRetry: true,
+            includeIdempotencyHeader: true,
+            cancellationToken);
+
+    public Task<ApiResult<FloorPlanSummaryDto>> UploadFloorPlanBackgroundAsync(
+        Guid floorPlanId,
+        string fileName,
+        byte[] payload,
+        string? contentType = null,
+        CancellationToken cancellationToken = default) =>
+        UploadMultipartAsync<FloorPlanSummaryDto>(
+            $"{ProtocolConstants.ApiPrefix}/laboratory/floorplans/{floorPlanId:D}/background",
+            fileName,
+            payload,
+            contentType,
+            "floor plan background",
+            cancellationToken);
+
+    public Task<ApiResult<byte[]>> GetFloorPlanBackgroundBytesAsync(
+        Guid floorPlanId,
+        CancellationToken cancellationToken = default) =>
+        GetBytesAsync(
+            $"{ProtocolConstants.ApiPrefix}/laboratory/floorplans/{floorPlanId:D}/background",
+            cancellationToken);
+
+    private async Task<ApiResult<TResponse>> UploadMultipartAsync<TResponse>(
+        string relativePath,
+        string fileName,
+        byte[] payload,
+        string? contentType,
+        string resourceLabel,
+        CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(fileName);
         ArgumentNullException.ThrowIfNull(payload);
@@ -977,9 +1090,7 @@ public Task<ApiResult<OperationalStatusDto>> GetOperationalStatusAsync(
             using var response = await SendWithAuthRetryAsync(
                 () =>
                 {
-                    var message = new HttpRequestMessage(
-                        HttpMethod.Post,
-                        BuildEndpointUri($"{ProtocolConstants.ApiPrefix}/support/tickets/{ticketId:D}/attachments"));
+                    var message = new HttpRequestMessage(HttpMethod.Post, BuildEndpointUri(relativePath));
                     message.Headers.Add(ProtocolConstants.CorrelationIdHeader, Guid.NewGuid().ToString("N"));
                     message.Headers.Add(ProtocolConstants.IdempotencyKeyHeader, idempotencyKey);
 
@@ -996,38 +1107,73 @@ public Task<ApiResult<OperationalStatusDto>> GetOperationalStatusAsync(
 
             if (!response.IsSuccessStatusCode)
             {
-                return MapHttpError<TicketAttachmentDto>(
+                return MapHttpError<TResponse>(
                     response.StatusCode,
                     await SafeReadErrorAsync(response, cancellationToken).ConfigureAwait(false));
             }
 
-            var dto = await response.Content.ReadFromJsonAsync<TicketAttachmentDto>(JsonOptions, cancellationToken).ConfigureAwait(false);
+            var dto = await response.Content.ReadFromJsonAsync<TResponse>(JsonOptions, cancellationToken).ConfigureAwait(false);
             if (dto is null)
             {
-                return ApiResult<TicketAttachmentDto>.Failure(
+                return ApiResult<TResponse>.Failure(
                     ApiErrorKind.InvalidResponse,
-                    "Empty attachment response from Hive server.");
+                    $"Empty {resourceLabel} response from Hive server.");
             }
 
-            return ApiResult<TicketAttachmentDto>.Success(dto, response.StatusCode);
+            return ApiResult<TResponse>.Success(dto, response.StatusCode);
         }
         catch (HttpRequestException ex)
         {
-            return ApiResult<TicketAttachmentDto>.Failure(
+            return ApiResult<TResponse>.Failure(
                 ApiErrorKind.Offline,
                 $"Hive server unreachable on LAN ({ex.Message}).");
         }
         catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            return ApiResult<TicketAttachmentDto>.Failure(
+            return ApiResult<TResponse>.Failure(
                 ApiErrorKind.Offline,
                 "Hive server request timed out.");
         }
         catch (JsonException)
         {
-            return ApiResult<TicketAttachmentDto>.Failure(
+            return ApiResult<TResponse>.Failure(
                 ApiErrorKind.InvalidResponse,
-                "Received invalid attachment JSON from Hive server.");
+                $"Received invalid {resourceLabel} JSON from Hive server.");
+        }
+    }
+
+    private async Task<ApiResult<byte[]>> GetBytesAsync(string relativePath, CancellationToken cancellationToken)
+    {
+        try
+        {
+            using var response = await SendWithAuthRetryAsync(
+                () =>
+                {
+                    var message = new HttpRequestMessage(HttpMethod.Get, BuildEndpointUri(relativePath));
+                    message.Headers.Add(ProtocolConstants.CorrelationIdHeader, Guid.NewGuid().ToString("N"));
+                    return message;
+                },
+                attachBearerToken: true,
+                allowRefreshRetry: true,
+                cancellationToken).ConfigureAwait(false);
+
+            if (!response.IsSuccessStatusCode)
+            {
+                return MapHttpError<byte[]>(
+                    response.StatusCode,
+                    await SafeReadErrorAsync(response, cancellationToken).ConfigureAwait(false));
+            }
+
+            var bytes = await response.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
+            return ApiResult<byte[]>.Success(bytes, response.StatusCode);
+        }
+        catch (HttpRequestException ex)
+        {
+            return ApiResult<byte[]>.Failure(ApiErrorKind.Offline, $"Hive server unreachable on LAN ({ex.Message}).");
+        }
+        catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return ApiResult<byte[]>.Failure(ApiErrorKind.Offline, "Hive server request timed out.");
         }
     }
 

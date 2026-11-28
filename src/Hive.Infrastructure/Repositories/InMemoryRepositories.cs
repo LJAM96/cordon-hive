@@ -60,6 +60,10 @@ public sealed class InMemoryHiveStore
     internal readonly Dictionary<Guid, List<TicketCommentDto>> SupportTicketComments = new();
     internal readonly Dictionary<Guid, List<TicketEventDto>> SupportTicketEvents = new();
     internal readonly Dictionary<Guid, List<StoredSupportAttachment>> SupportTicketAttachments = new();
+    internal readonly Dictionary<Guid, LocationDto> LabLocations = new();
+    internal readonly Dictionary<Guid, StoredFloorPlan> FloorPlans = new();
+    internal readonly Dictionary<Guid, List<StoredFloorPlanRevision>> FloorPlanRevisions = new();
+    internal readonly Dictionary<Guid, List<StoredAssetPlacement>> AssetPlacements = new();
 }
 
 public sealed class InMemoryDeviceRepository : IDeviceRepository
