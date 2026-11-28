@@ -53,3 +53,7 @@ See [Expansion contracts](EXPANSION_CONTRACTS.md) for proposed typed endpoint fa
 
 ## Resilience refinement
 See [Resilience and peer assistance](RESILIENCE_AND_PEER_ASSIST.md). Acknowledge observations only after durable transaction; idempotency binds actor/device and event/resource revision. Offline user intents require fresh authorisation; conflicts return 409, not silent overwrite. SignalR is a hint, durable sync is authoritative. Peer cache grants are a future typed transfer-only contract, never an install lease or general agent listener.
+
+## Cross-language agent compatibility
+
+R0 freezes the implemented v1 contract rather than assuming the sketches above are authoritative. Preserve REST route/method/auth semantics, JSON names/types/nullability/enum representation, UTC timestamps, signed canonical bytes and headers. The current user pipe uses a 4-byte little-endian signed length followed by UTF-8 JSON (1–65,536 bytes), camelCase web serializer defaults and nested `payloadJson` string; reject malformed/truncated frames and preserve caller SID/session checks. Verify actual C#↔Rust fixtures and live interoperability; no mandatory Protobuf or SignalR rewrite. See [Rust migration](../03_Implementation/RUST_AGENT_MIGRATION.md).

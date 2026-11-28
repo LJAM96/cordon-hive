@@ -25,7 +25,7 @@ All arrows are logical communication, not firewall rules. LAN provides transport
 | Component | Runtime and responsibility |
 |---|---|
 | Hive.App | Unelevated per interactive session; native UI, toast activation, widget, LocalJwt-authenticated actions |
-| Hive.Agent | Windows Service, least privilege, machine telemetry, inventory, durable sync, local protection state |
+| Hive.Agent | Current .NET Windows service; selected long-term Rust Windows service after migration gates; least privilege, telemetry, inventory, durable sync, local protection state |
 | Hive.Installer | Narrow privileged broker; verifies signed manifest and local safety permit, executes predefined install profiles |
 | Hive.Server | ASP.NET Core HTTP API and SignalR; auth, policies, event dispatch and package streaming |
 | Hive.Worker | Durable outbox dispatch, expiry, compliance recalculation and retention; may initially be hosted in server |
@@ -37,7 +37,7 @@ Installer broker cannot accept arbitrary commands; generic agent compromise shou
 
 ## Technology choices
 
-C#/.NET 10 LTS; Windows App SDK stable compatible release; CommunityToolkit.Mvvm; ASP.NET Core; Npgsql; SQLite; SignalR; Windows native performance APIs and targeted WMI/CIM; native Win32 interop; Velopack for eligible user app updates; signed managed MSI or enterprise deployment for Windows service/broker. Server-side services (`Hive.Server`, `Hive.Worker`) are built as cross-platform `.NET 10` non-root Linux containers (`mcr.microsoft.com/dotnet/aspnet:10.0`) packaged for **Docker Stack** (`docker stack deploy` / `docker compose`), while endpoint components (`Hive.App`, `Hive.Agent`, `Hive.Installer`) remain native Windows binaries. Pin SDK/runtime, container base image digests and packages, generate SBOM, record dependency licenses and verify offline installer/image availability. No Rust required initially. Avoid Redis/broker unless measured load or multi-instance requirements justify it.
+C#/.NET 10 LTS; Windows App SDK stable compatible release; CommunityToolkit.Mvvm; ASP.NET Core; Npgsql; SQLite; SignalR; Windows native performance APIs and targeted WMI/CIM; native Win32 interop; Velopack for eligible user app updates; signed managed MSI or enterprise deployment for Windows service/broker. Server-side services (`Hive.Server`, `Hive.Worker`) are built as cross-platform `.NET 10` non-root Linux containers (`mcr.microsoft.com/dotnet/aspnet:10.0`) packaged for **Docker Stack** (`docker stack deploy` / `docker compose`), while endpoint components (`Hive.App`, `Hive.Agent`, `Hive.Installer`) remain native Windows binaries. Pin SDK/runtime, container base image digests and packages, generate SBOM, record dependency licenses and verify offline installer/image availability. Rust is the selected long-term runtime for Hive.Agent only (ADR23). Existing .NET service remains the reference and deployment baseline until R0–R5 acceptance; no runtime change is implied by this documentation. C# remains the UI, server and restricted broker runtime. See [Rust agent migration](../03_Implementation/RUST_AGENT_MIGRATION.md). Avoid Redis/broker unless measured load or multi-instance requirements justify it.
 
 ## Deployment profiles
 

@@ -11,6 +11,7 @@ Status: v0.2 implementation baseline plus proposed v0.3 laboratory expansion. In
 | [Networking and Tailscale](02_Architecture/NETWORKING_TAILSCALE.md) | LAN baseline and deferred P8 hybrid design |
 | [Data model](02_Architecture/DATA_MODEL.md) | PostgreSQL, SQLite, persistence, retention |
 | [API and IPC contracts](02_Architecture/API_IPC_CONTRACTS.md) | HTTP, SignalR, named pipe and message semantics |
+| [Rust agent migration](03_Implementation/RUST_AGENT_MIGRATION.md) | Selected long-term endpoint runtime, interoperability, stages and acceptance gates |
 | [Agent and telemetry](03_Implementation/AGENT_TELEMETRY.md) | Collection, inventory, protection and resource budgets |
 | [Software management](03_Implementation/SOFTWARE_MANAGEMENT.md) | Validation, release policies and controlled execution |
 | [Notification system](03_Implementation/NOTIFICATIONS.md) | Durable delivery, completion and multi-session behaviour |

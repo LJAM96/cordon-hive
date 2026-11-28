@@ -67,3 +67,18 @@ Use non-evidential equipment and synthetic fixtures. Record actual results separ
 | V42 | FR30 (E14) | Evidential mass-storage blocking, `ProtectedModeActive` force-detach block and audited override, VirtualHere vs USBAnywhere (USB/IP) adapter swap & out-of-process crash isolation, MySQL→PostgreSQL migration reconciliation, hardened `hive-server` zero USB passthrough |
 
 All gates require non-evidential fixtures and explicit security/quality approval. Existing P7/P8 gates unchanged; V40/V41 do not block LAN release.
+
+## Native Rust agent verification (proposed)
+
+| ID | Requirement | Expected evidence |
+|---|---|---|
+| V43 | Contract and baseline | Commit-pinned C# fixtures, schemas, signing byte vectors, default settings, baseline test matrix; unknown/null/error/enum/timestamp parity |
+| V44 | Native service/collectors | SCM start/stop/recovery, restricted identity, bounded concurrency, collector parity and sanitisation, cancellation, handle/thread leaks, offline reproducible build |
+| V45 | PKI | Windows machine certificate and non-exportable key, RSA/ECDSA enrollment proof, mTLS, expiry/revocation/untrusted CA/name mismatch, renewal, no production HTTP or validation bypass |
+| V46 | Durable sync | SQLite migration/rollback with active state, queued critical events, cursors, lost acknowledgements, replay, queue caps and gap accounting; kill/power-loss fault injection, no duplicate privileged effects |
+| V47 | IPC and safety | C# UI↔Rust pipe interoperability, malformed/oversized frames, unauthorized/remote caller rejection, SID/session isolation, wake permit and expiry/replay, broker independent verification, fail-closed workload protection |
+| V48 | Release | Signed service executable, trusted manifest, offline dependency provenance, upgrade/rollback, no dual agents, mixed UI/server versions, revoked/downgraded package rejection |
+| V49 | Resource budget | Repeatable baseline/no agent/C# and Rust comparisons; idle, active imaging/hash/media, network outage/reconnect, latency, private bytes, private working set, CPU, handles, disk/network, throughput and long-run trend |
+| V50 | Rollout | Non-evidential pilot, recovery and kill switch exercised, operational IT/security/quality approvals, applicable P7/E tests rerun, documented rollback and reference retirement decision |
+
+No verification above is recorded as passed by the documentation PR.
