@@ -23,6 +23,10 @@ public sealed class AgentOptions
 
     public int InventoryIntervalMinutes { get; set; } = 15;
 
+    public bool EnableFleetIntelligenceCollection { get; set; } = false;
+
+    public int FleetPollIntervalMinutes { get; set; } = 15;
+
     public bool IncludeCurrentUserRegistry { get; set; } = false;
 
     public List<PortableAppRule> PortableApps { get; set; } = [];

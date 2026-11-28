@@ -93,6 +93,7 @@ if (usePostgres)
     builder.Services.AddSingleton<INotificationRepository, PostgresNotificationRepository>();
     builder.Services.AddSingleton<IEscrowCredentialRepository, PostgresEscrowCredentialRepository>();
     builder.Services.AddSingleton<IDeploymentRepository, PostgresDeploymentRepository>();
+    builder.Services.AddSingleton<IFleetIntelligenceRepository, PostgresFleetIntelligenceRepository>();
 }
 else
 {
@@ -107,6 +108,7 @@ else
     builder.Services.AddSingleton<INotificationRepository, InMemoryNotificationRepository>();
     builder.Services.AddSingleton<IEscrowCredentialRepository, InMemoryEscrowCredentialRepository>();
     builder.Services.AddSingleton<IDeploymentRepository, InMemoryDeploymentRepository>();
+    builder.Services.AddSingleton<IFleetIntelligenceRepository, InMemoryFleetIntelligenceRepository>();
 }
 
 builder.Services.AddSingleton<EscrowVaultService>();

@@ -196,6 +196,27 @@ public sealed class HiveApiClient : IDisposable
             cancellationToken);
     }
 
+    public Task<ApiResult<WorkstationHardwareResponse>> GetWorkstationHardwareAsync(
+        Guid deviceId,
+        CancellationToken cancellationToken = default) =>
+        GetJsonAsync<WorkstationHardwareResponse>(
+            $"{ProtocolConstants.ApiPrefix}/workstations/{deviceId:D}/hardware",
+            cancellationToken);
+
+    public Task<ApiResult<WorkstationOsResponse>> GetWorkstationOsAsync(
+        Guid deviceId,
+        CancellationToken cancellationToken = default) =>
+        GetJsonAsync<WorkstationOsResponse>(
+            $"{ProtocolConstants.ApiPrefix}/workstations/{deviceId:D}/os",
+            cancellationToken);
+
+    public Task<ApiResult<WorkstationHealthResponse>> GetWorkstationHealthAsync(
+        Guid deviceId,
+        CancellationToken cancellationToken = default) =>
+        GetJsonAsync<WorkstationHealthResponse>(
+            $"{ProtocolConstants.ApiPrefix}/workstations/{deviceId:D}/health",
+            cancellationToken);
+
     public Task<ApiResult<IReadOnlyList<SoftwareProductDto>>> GetSoftwareProductsAsync(
         CancellationToken cancellationToken = default) =>
         GetListAsync<SoftwareProductDto>(

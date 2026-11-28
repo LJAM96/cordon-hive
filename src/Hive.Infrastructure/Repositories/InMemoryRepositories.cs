@@ -1,7 +1,9 @@
+using Hive.Contracts;
 using Hive.Domain.Audit;
 using Hive.Domain.Deployments;
 using Hive.Domain.Devices;
 using Hive.Domain.Enrollment;
+using Hive.Domain.Fleet;
 
 namespace Hive.Infrastructure.Repositories;
 
@@ -31,6 +33,15 @@ public sealed class InMemoryHiveStore
     internal readonly Dictionary<Guid, DeploymentJob> DeploymentJobs = new();
     internal readonly Dictionary<Guid, DeploymentTarget> DeploymentTargets = new();
     internal readonly Dictionary<Guid, List<DeploymentAttempt>> DeploymentAttempts = new();
+    internal readonly Dictionary<Guid, HardwareObservationRecord> HardwareObservations = new();
+    internal readonly Dictionary<Guid, List<HardwareChangeDto>> HardwareChanges = new();
+    internal readonly Dictionary<Guid, OsObservationRecord> OsObservations = new();
+    internal readonly Dictionary<Guid, OsPolicy> OsPolicies = new();
+    internal readonly Dictionary<Guid, OsPolicyException> OsExceptions = new();
+    internal readonly Dictionary<Guid, List<HealthEventRecord>> HealthEvents = new();
+    internal readonly Dictionary<Guid, HashSet<string>> HealthEventFingerprints = new();
+    internal readonly Dictionary<Guid, DateTimeOffset?> HealthLastLogGapAtUtc = new();
+    internal readonly Dictionary<Guid, HealthRule> HealthRules = new();
 }
 
 public sealed class InMemoryDeviceRepository : IDeviceRepository

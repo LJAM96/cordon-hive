@@ -1,9 +1,11 @@
 using System.Collections.ObjectModel;
+using System.Net;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Hive.App.Services;
 using Hive.Contracts;
 using Hive.Domain.Devices;
+using Hive.Domain.Fleet;
 using Hive.Domain.Identity;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -61,8 +63,46 @@ public sealed class TelemetryTrendBucketItemViewModel
     }
 }
 
+public sealed class HardwareChangeItemViewModel
+{
+    public HardwareChangeItemViewModel(HardwareChangeDto dto)
+    {
+        ComponentSummaryText = $"{dto.ComponentCategory} / {dto.ComponentKey}";
+        ChangeType = string.IsNullOrWhiteSpace(dto.ChangeType) ? "Updated" : dto.ChangeType;
+        ConfidenceText = string.IsNullOrWhiteSpace(dto.Confidence) ? "Confidence: Unknown" : $"Confidence: {dto.Confidence}";
+        DetectedLocalText = dto.DetectedAtUtc.ToLocalTime().ToString("g");
+        AccessibilityName = $"{DetectedLocalText}: {ComponentSummaryText} {ChangeType} ({ConfidenceText})";
+    }
+
+    public string ComponentSummaryText { get; }
+    public string ChangeType { get; }
+    public string ConfidenceText { get; }
+    public string DetectedLocalText { get; }
+    public string AccessibilityName { get; }
+}
+
+public sealed class HealthEventItemViewModel
+{
+    public HealthEventItemViewModel(SanitizedHealthEventDto dto)
+    {
+        var count = Math.Max(1, dto.OccurrenceCount);
+        HeaderText = $"{dto.Provider} #{dto.EventId} ({dto.Level})";
+        ChannelCategoryText = $"{dto.Channel} · {dto.Category} · x{count}";
+        SanitisedReason = string.IsNullOrWhiteSpace(dto.SanitisedReason) ? "Event recorded." : dto.SanitisedReason;
+        OccurredLocalText = dto.OccurredAtUtc.ToLocalTime().ToString("g");
+        AccessibilityName = $"{OccurredLocalText}: {HeaderText}, {ChannelCategoryText}, {SanitisedReason}";
+    }
+
+    public string HeaderText { get; }
+    public string ChannelCategoryText { get; }
+    public string SanitisedReason { get; }
+    public string OccurredLocalText { get; }
+    public string AccessibilityName { get; }
+}
+
 public sealed partial class WorkstationDetailViewModel : ObservableObject
 {
+    private const string UnknownNotReportedText = "Unknown / Not reported";
     private readonly HiveApiClient _apiClient;
     private readonly MainViewModel _mainViewModel;
     private string _currentSiteId = string.Empty;
@@ -151,6 +191,63 @@ public sealed partial class WorkstationDetailViewModel : ObservableObject
     public partial Visibility EmptyRecentAuditVisibility { get; set; } = Visibility.Visible;
 
     [ObservableProperty]
+    public partial string HardwareStatusMessage { get; set; } = UnknownNotReportedText;
+
+    [ObservableProperty]
+    public partial string HardwareCpuSummaryText { get; set; } = UnknownNotReportedText;
+
+    [ObservableProperty]
+    public partial string HardwareMemorySummaryText { get; set; } = UnknownNotReportedText;
+
+    [ObservableProperty]
+    public partial string HardwareGpuSummaryText { get; set; } = UnknownNotReportedText;
+
+    [ObservableProperty]
+    public partial string HardwareDiskBoardSummaryText { get; set; } = UnknownNotReportedText;
+
+    [ObservableProperty]
+    public partial string HardwareObservedLocalText { get; set; } = UnknownNotReportedText;
+
+    [ObservableProperty]
+    public partial Visibility EmptyHardwareChangesVisibility { get; set; } = Visibility.Visible;
+
+    [ObservableProperty]
+    public partial string OsComplianceStatusText { get; set; } = UnknownNotReportedText;
+
+    [ObservableProperty]
+    public partial string OsComplianceGlyph { get; set; } = "\uE9CE";
+
+    [ObservableProperty]
+    public partial string OsBuildEditionText { get; set; } = UnknownNotReportedText;
+
+    [ObservableProperty]
+    public partial string OsBitLockerSummaryText { get; set; } = UnknownNotReportedText;
+
+    [ObservableProperty]
+    public partial string OsComplianceReasonText { get; set; } = UnknownNotReportedText;
+
+    [ObservableProperty]
+    public partial string OsEvaluatedLocalText { get; set; } = UnknownNotReportedText;
+
+    [ObservableProperty]
+    public partial string HealthOverallStatusText { get; set; } = UnknownNotReportedText;
+
+    [ObservableProperty]
+    public partial string HealthOverallGlyph { get; set; } = "\uE9CE";
+
+    [ObservableProperty]
+    public partial string HealthStatusSummaryText { get; set; } = UnknownNotReportedText;
+
+    [ObservableProperty]
+    public partial string HealthWarningsText { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial Visibility HealthWarningsVisibility { get; set; } = Visibility.Collapsed;
+
+    [ObservableProperty]
+    public partial Visibility EmptyHealthEventsVisibility { get; set; } = Visibility.Visible;
+
+    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanExecuteBreakGlassReveal))]
     public partial bool HasEscrowedCredential { get; set; }
 
@@ -231,6 +328,8 @@ public sealed partial class WorkstationDetailViewModel : ObservableObject
     public ObservableCollection<ProcessItemViewModel> Processes { get; } = [];
     public ObservableCollection<TelemetryTrendBucketItemViewModel> TelemetryTrendBuckets { get; } = [];
     public ObservableCollection<AuditEventItemViewModel> RecentAuditEvents { get; } = [];
+    public ObservableCollection<HardwareChangeItemViewModel> HardwareChanges { get; } = [];
+    public ObservableCollection<HealthEventItemViewModel> HealthEvents { get; } = [];
 
     public WorkstationDetailViewModel(HiveApiClient apiClient, MainViewModel mainViewModel)
     {
@@ -273,12 +372,18 @@ public sealed partial class WorkstationDetailViewModel : ObservableObject
             var telemetryTask = _apiClient.GetWorkstationTelemetryAsync(deviceId, 60, cancellationToken);
             var escrowTask = _apiClient.GetEscrowCredentialStatusAsync(deviceId, cancellationToken);
             var historyTask = _apiClient.GetWorkstationHistoryAsync(deviceId, hours: 24, bucketMinutes: 60, cancellationToken);
-            await Task.WhenAll(detailTask, telemetryTask, escrowTask, historyTask);
+            var hardwareTask = _apiClient.GetWorkstationHardwareAsync(deviceId, cancellationToken);
+            var osTask = _apiClient.GetWorkstationOsAsync(deviceId, cancellationToken);
+            var healthTask = _apiClient.GetWorkstationHealthAsync(deviceId, cancellationToken);
+            await Task.WhenAll(detailTask, telemetryTask, escrowTask, historyTask, hardwareTask, osTask, healthTask);
 
             var detailResult = detailTask.Result;
             var telemetryResult = telemetryTask.Result;
             var escrowResult = escrowTask.Result;
             var historyResult = historyTask.Result;
+            var hardwareResult = hardwareTask.Result;
+            var osResult = osTask.Result;
+            var healthResult = healthTask.Result;
 
             if (!detailResult.IsSuccess || detailResult.Value is null)
             {
@@ -338,6 +443,9 @@ public sealed partial class WorkstationDetailViewModel : ObservableObject
             UpdateRolePermissions();
             ApplyEscrowStatus(escrowResult);
             ApplyHistory(historyResult);
+            ApplyHardware(hardwareResult);
+            ApplyOs(osResult);
+            ApplyHealth(healthResult);
             StatusMessage = $"Loaded {detail.Hostname} ({ConnectivityText}).";
         }
         finally
@@ -707,6 +815,186 @@ public sealed partial class WorkstationDetailViewModel : ObservableObject
             $"Last {history.RangeHours}h ({history.BucketMinutes}m buckets): {TelemetryTrendBuckets.Count} bucket(s), {RecentAuditEvents.Count} recent audit event(s).";
     }
 
+    private void ApplyHardware(ApiResult<WorkstationHardwareResponse> hardwareResult)
+    {
+        HardwareChanges.Clear();
+
+        if (!hardwareResult.IsSuccess || hardwareResult.Value is null)
+        {
+            HardwareStatusMessage = hardwareResult.StatusCode == HttpStatusCode.NotFound
+                ? UnknownNotReportedText
+                : hardwareResult.ErrorMessage ?? UnknownNotReportedText;
+            HardwareCpuSummaryText = UnknownNotReportedText;
+            HardwareMemorySummaryText = UnknownNotReportedText;
+            HardwareGpuSummaryText = UnknownNotReportedText;
+            HardwareDiskBoardSummaryText = UnknownNotReportedText;
+            HardwareObservedLocalText = UnknownNotReportedText;
+            EmptyHardwareChangesVisibility = Visibility.Visible;
+            return;
+        }
+
+        var hardware = hardwareResult.Value;
+        var obs = hardware.LatestObservation;
+        if (obs is null)
+        {
+            HardwareStatusMessage = UnknownNotReportedText;
+            HardwareCpuSummaryText = UnknownNotReportedText;
+            HardwareMemorySummaryText = UnknownNotReportedText;
+            HardwareGpuSummaryText = UnknownNotReportedText;
+            HardwareDiskBoardSummaryText = UnknownNotReportedText;
+            HardwareObservedLocalText = UnknownNotReportedText;
+        }
+        else
+        {
+            HardwareCpuSummaryText = obs.Cpu is { } cpu
+                ? $"{cpu.Name} ({cpu.PhysicalCores}P/{cpu.LogicalCores}L)"
+                : UnknownNotReportedText;
+
+            HardwareMemorySummaryText = obs.Memory is { } mem
+                ? mem.SlotCount is > 0 && mem.ConfiguredSpeedMhz is > 0
+                    ? $"{TelemetryPresentation.FormatBytes(mem.TotalBytes)} ({mem.SlotCount} slots @ {mem.ConfiguredSpeedMhz} MHz)"
+                    : TelemetryPresentation.FormatBytes(mem.TotalBytes)
+                : UnknownNotReportedText;
+
+            HardwareGpuSummaryText = obs.Gpus.Count > 0
+                ? obs.Gpus.Count == 1
+                    ? obs.Gpus[0].Name
+                    : $"{obs.Gpus[0].Name} (+{obs.Gpus.Count - 1} more)"
+                : UnknownNotReportedText;
+
+            var boardText = obs.SystemBoard is { } board
+                ? string.Join(" ", new[] { board.Manufacturer, board.Model }.Where(static s => !string.IsNullOrWhiteSpace(s)))
+                : string.Empty;
+            var tpmText = obs.SystemBoard?.TpmReady == true
+                ? "TPM Ready"
+                : obs.SystemBoard?.TpmPresent == true
+                    ? "TPM Present"
+                    : "TPM Unknown";
+            HardwareDiskBoardSummaryText = obs.ManagedDisks.Count > 0 || !string.IsNullOrWhiteSpace(boardText)
+                ? $"{obs.ManagedDisks.Count} disk(s) · {(string.IsNullOrWhiteSpace(boardText) ? "Board Unknown" : boardText)} ({tpmText})"
+                : UnknownNotReportedText;
+
+            HardwareObservedLocalText = $"Observed {obs.ObservedAtUtc.ToLocalTime():g} · {obs.Source} ({obs.Confidence})";
+            HardwareStatusMessage = $"Inventory snapshot recorded ({hardware.RecentChanges.Count} recent change(s)).";
+        }
+
+        foreach (var change in hardware.RecentChanges.OrderByDescending(static c => c.DetectedAtUtc).Take(20))
+        {
+            HardwareChanges.Add(new HardwareChangeItemViewModel(change));
+        }
+
+        EmptyHardwareChangesVisibility = HardwareChanges.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void ApplyOs(ApiResult<WorkstationOsResponse> osResult)
+    {
+        if (!osResult.IsSuccess || osResult.Value is null)
+        {
+            OsComplianceStatusText = UnknownNotReportedText;
+            OsComplianceGlyph = "\uE9CE";
+            OsBuildEditionText = UnknownNotReportedText;
+            OsBitLockerSummaryText = UnknownNotReportedText;
+            OsComplianceReasonText = osResult.StatusCode == HttpStatusCode.NotFound
+                ? UnknownNotReportedText
+                : osResult.ErrorMessage ?? UnknownNotReportedText;
+            OsEvaluatedLocalText = UnknownNotReportedText;
+            return;
+        }
+
+        var os = osResult.Value;
+        OsComplianceStatusText = string.IsNullOrWhiteSpace(os.ComplianceStatus)
+            ? UnknownNotReportedText
+            : os.ComplianceStatus;
+        OsComplianceGlyph = os.ComplianceStatus switch
+        {
+            nameof(WindowsOsComplianceStatus.Compliant) => "\uE73E",
+            nameof(WindowsOsComplianceStatus.Outdated) or nameof(WindowsOsComplianceStatus.AheadUnapproved) => "\uE7BA",
+            nameof(WindowsOsComplianceStatus.PolicyConflict) => "\uE783",
+            nameof(WindowsOsComplianceStatus.Exempt) => "\uE72E",
+            _ => "\uE9CE"
+        };
+
+        if (os.LatestObservation is { } obs)
+        {
+            var edition = string.IsNullOrWhiteSpace(obs.Edition) ? "Windows" : obs.Edition;
+            var version = string.IsNullOrWhiteSpace(obs.DisplayVersion) ? string.Empty : $" {obs.DisplayVersion}";
+            var arch = string.IsNullOrWhiteSpace(obs.Architecture) ? string.Empty : $" ({obs.Architecture})";
+            var build = obs.BuildNumber is { } b && obs.Ubr is { } u
+                ? $"Build {b}.{u}"
+                : "Build Unknown";
+            OsBuildEditionText = $"{edition}{version}{arch} · {build}";
+
+            var sanitizedBitLocker = WindowsOsPolicyEvaluator.SanitizeBitLockerStatus(obs.BitLockerStatus);
+            var rebootText = obs.PendingRestart == true
+                ? "Reboot Pending"
+                : obs.PendingRestart == false
+                    ? "No Reboot Pending"
+                    : "Reboot Unknown";
+            OsBitLockerSummaryText = $"BitLocker: {sanitizedBitLocker} · {rebootText} · {obs.ObservedKbs.Count} KB(s)";
+        }
+        else
+        {
+            OsBuildEditionText = UnknownNotReportedText;
+            OsBitLockerSummaryText = UnknownNotReportedText;
+        }
+
+        OsComplianceReasonText = string.IsNullOrWhiteSpace(os.ComplianceReason)
+            ? UnknownNotReportedText
+            : os.ComplianceReason;
+        OsEvaluatedLocalText = $"Evaluated {os.EvaluatedAtUtc.ToLocalTime():g}";
+    }
+
+    private void ApplyHealth(ApiResult<WorkstationHealthResponse> healthResult)
+    {
+        HealthEvents.Clear();
+
+        if (!healthResult.IsSuccess || healthResult.Value is null)
+        {
+            HealthOverallStatusText = UnknownNotReportedText;
+            HealthOverallGlyph = "\uE9CE";
+            HealthStatusSummaryText = healthResult.StatusCode == HttpStatusCode.NotFound
+                ? UnknownNotReportedText
+                : healthResult.ErrorMessage ?? UnknownNotReportedText;
+            HealthWarningsText = string.Empty;
+            HealthWarningsVisibility = Visibility.Collapsed;
+            EmptyHealthEventsVisibility = Visibility.Visible;
+            return;
+        }
+
+        var health = healthResult.Value;
+        HealthOverallStatusText = string.IsNullOrWhiteSpace(health.OverallHealthStatus)
+            ? UnknownNotReportedText
+            : health.OverallHealthStatus;
+        HealthOverallGlyph = HealthOverallStatusText switch
+        {
+            "Healthy" => "\uE73E",
+            "Warning" => "\uE7BA",
+            "Critical" => "\uE783",
+            _ => "\uE9CE"
+        };
+
+        var gapText = health.HasRecentLogGap ? "Recent log gap detected" : "No recent log gap";
+        HealthStatusSummaryText = $"{gapText} · {health.RecentEvents.Count} recent sanitized event(s)";
+
+        if (health.ActiveWarnings.Count > 0)
+        {
+            HealthWarningsText = string.Join(" • ", health.ActiveWarnings);
+            HealthWarningsVisibility = Visibility.Visible;
+        }
+        else
+        {
+            HealthWarningsText = string.Empty;
+            HealthWarningsVisibility = Visibility.Collapsed;
+        }
+
+        foreach (var ev in health.RecentEvents.OrderByDescending(static e => e.OccurredAtUtc).Take(20))
+        {
+            HealthEvents.Add(new HealthEventItemViewModel(ev));
+        }
+
+        EmptyHealthEventsVisibility = HealthEvents.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
     private void ClearDetails()
     {
         _currentSiteId = string.Empty;
@@ -745,10 +1033,31 @@ public sealed partial class WorkstationDetailViewModel : ObservableObject
         Processes.Clear();
         TelemetryTrendBuckets.Clear();
         RecentAuditEvents.Clear();
+        HardwareChanges.Clear();
+        HealthEvents.Clear();
         EmptySessionsVisibility = Visibility.Visible;
         EmptyVolumesVisibility = Visibility.Visible;
         EmptyProcessesVisibility = Visibility.Visible;
         EmptyTrendBucketsVisibility = Visibility.Visible;
         EmptyRecentAuditVisibility = Visibility.Visible;
+        HardwareStatusMessage = UnknownNotReportedText;
+        HardwareCpuSummaryText = UnknownNotReportedText;
+        HardwareMemorySummaryText = UnknownNotReportedText;
+        HardwareGpuSummaryText = UnknownNotReportedText;
+        HardwareDiskBoardSummaryText = UnknownNotReportedText;
+        HardwareObservedLocalText = UnknownNotReportedText;
+        EmptyHardwareChangesVisibility = Visibility.Visible;
+        OsComplianceStatusText = UnknownNotReportedText;
+        OsComplianceGlyph = "\uE9CE";
+        OsBuildEditionText = UnknownNotReportedText;
+        OsBitLockerSummaryText = UnknownNotReportedText;
+        OsComplianceReasonText = UnknownNotReportedText;
+        OsEvaluatedLocalText = UnknownNotReportedText;
+        HealthOverallStatusText = UnknownNotReportedText;
+        HealthOverallGlyph = "\uE9CE";
+        HealthStatusSummaryText = UnknownNotReportedText;
+        HealthWarningsText = string.Empty;
+        HealthWarningsVisibility = Visibility.Collapsed;
+        EmptyHealthEventsVisibility = Visibility.Visible;
     }
 }

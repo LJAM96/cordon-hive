@@ -183,6 +183,11 @@ public static class ScopeAuthorizationService
         !actor.IsDevice &&
         actor.HasAnyRole(HiveRole.Administrator, HiveRole.Auditor, HiveRole.Supervisor);
 
+    public static bool CanManageFleetPolicies(ActorIdentity actor, string siteId) =>
+        !actor.IsDevice &&
+        actor.HasAnyRole(HiveRole.Administrator, HiveRole.SoftwareAdmin) &&
+        (string.Equals(siteId, "*", StringComparison.Ordinal) || actor.CanAccessSite(siteId));
+
     public static bool CanSendHeartbeat(ActorIdentity actor, Guid deviceId) =>
         actor.IsDevice &&
         actor.DeviceId == deviceId;
