@@ -64,5 +64,6 @@ Use non-evidential equipment and synthetic fixtures. Record actual results separ
 | V39 | E11 | Real PostgreSQL representative fleet rates and peak reconnect bursts, query latency, connection limits, WAL/index/disk growth, aggregation/retention, workload overhead, restore and measured capacity |
 | V40 | E12 optional | Wrong source/receiver/digest/zone, expired/replayed/revoked grant, corrupt bytes, arbitrary path rejection, cache quota, interrupted download, central fallback, workload throttling, withdrawal, no peer install authority; measure egress/LAN/throughput |
 | V41 | E13 optional | Primary/API failure, partition and fencing, lag, failback/rejoin, PITR independent of replica, artifact/key consistency, worker duplication, SignalR resync, revoked lease and emergency stop, measure RPO/RTO |
+| V42 | FR30 (E14) | Evidential mass-storage blocking, `ProtectedModeActive` force-detach block and audited override, VirtualHere vs USBAnywhere (USB/IP) adapter swap & out-of-process crash isolation, MySQL→PostgreSQL migration reconciliation, hardened `hive-server` zero USB passthrough |
 
 All gates require non-evidential fixtures and explicit security/quality approval. Existing P7/P8 gates unchanged; V40/V41 do not block LAN release.

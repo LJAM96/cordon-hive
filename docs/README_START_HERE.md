@@ -39,6 +39,7 @@ MUST denotes a required design invariant; SHOULD denotes a preferred implementat
 | [Assets, support and laboratory](03_Implementation/ASSETS_SUPPORT_LABORATORY.md) | Equipment, tickets, requests, QR and floor plans |
 | [Lifecycle, software centre and quality](03_Implementation/LIFECYCLE_SOFTWARE_CENTRE_QUALITY.md) | Signed updates, catalogue and validation |
 | [Forensic operations](03_Implementation/FORENSIC_OPERATIONS.md) | Adapter capability and workload protection |
+| [Cordon USB integration](03_Implementation/CORDON_USB_INTEGRATION.md) | Proposed E14 merge of Cordon USB UI/DB/CLI behind pluggable transport |
 | [Expansion contracts](02_Architecture/EXPANSION_CONTRACTS.md) | Proposed persistence, REST, IPC and events |
 
 Read the expansion requirements and specifications with the existing architecture and roadmap. These are unimplemented proposals; do not treat the existing P7 gate as satisfied or introduce Tailscale before P8.
