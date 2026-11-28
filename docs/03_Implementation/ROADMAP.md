@@ -55,3 +55,18 @@ E1/E2 may proceed in parallel; E3 and E4 after E1; E5/E6 after E4; E7 and E8 coo
 | E14 Cordon USB integration | FR30; P5 workload guard, E4 assets/E6 lab map optional; merges Cordon USB UI/PostgreSQL/CLI behind `IUsbTransportAdapter` (VirtualHere / USBAnywhere USB/IP) | V42; storage-media block, `ProtectedModeActive` detach guard, transport crash isolation, MySQL→PostgreSQL reconciliation, hardened `hive-server` unchanged |
 
 E11 extends existing resilience without redefining completed historical P7 code or delaying its live acceptance for optional features. E12/E13 are independent optional investments, not mandatory expansion or P8 prerequisites. E3 wake relay remains centrally authorised. Distributed forensic compute is future feasibility only; no implementation package or evidence transfer authorised. See [Resilience and peer assistance](../02_Architecture/RESILIENCE_AND_PEER_ASSIST.md).
+
+## Native agent migration (selected direction; not implemented)
+
+R0–R5 are a distinct workstream, not a renumbering of P/E phases. Prioritise R0/R1 before expanding agent-facing E7–E10/E14 contracts. Server/UI-only work can continue. Existing C# P7 acceptance may proceed independently; Rust production use requires its own full acceptance and relevant P7/E gates rerun. P8 remains deferred.
+
+| Stage | Deliverables | Gate |
+|---|---|---|
+| R0 | Freeze actual agent contracts, baseline C# behaviour and performance; inventory all agent-facing dependencies and feature flags | V43 baseline and fixtures reviewed |
+| R1 | Rust workspace, offline locked build, SCM lifecycle, native collectors, bounded scheduler, local synthetic-only harness | V43, V44; no privileged or live fleet effects |
+| R2 | Windows PKI enrollment/mTLS, SQLite compatibility, durable upload, heartbeat and revocation | V45, V46 |
+| R3 | Existing user IPC, software inventory, fleet/event health and wake parity; workload safety and broker boundaries; outstanding agent-facing requirements | V44–V47 |
+| R4 | Signed packaging, upgrade/rollback, mixed-version compatibility, resource and forensic throughput comparison | V48, V49 |
+| R5 | Non-evidential pilot then separately approved lab rollout and reference retirement | V50 and applicable P7/E gates |
+
+See [Rust agent migration](RUST_AGENT_MIGRATION.md) for detailed scope, implementation order, stop conditions and verification evidence.

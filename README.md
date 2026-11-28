@@ -9,3 +9,5 @@ Initial deployment is LAN-only: the server-side platform (`Hive.Server` / `Hive.
 Start with [the documentation index](docs/README_START_HERE.md). All decisions are proposed unless marked as a requirement. This documentation update does not change production infrastructure or application code.
 
 Architecture refinement: central PostgreSQL authority with endpoint-local SQLite and protected offline cache. Optional peer-assisted package transport and server-side HA are future gated capabilities, not baseline requirements. See [resilience design](docs/02_Architecture/RESILIENCE_AND_PEER_ASSIST.md).
+
+Long-term endpoint runtime decision: migrate `Hive.Agent` to a native Rust Windows service in gated stages; the existing .NET agent remains the reference and release baseline until parity, performance, security and rollback acceptance. WinUI, the restricted installer broker and ASP.NET Core server remain C#. See [Rust agent migration](docs/03_Implementation/RUST_AGENT_MIGRATION.md).

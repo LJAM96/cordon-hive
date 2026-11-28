@@ -79,3 +79,18 @@ Open decisions: approved sensor libraries/vendors, lab VLAN and power states, up
 | ADR22 | Merge Cordon USB control plane into Hive; isolate USB transport via `IUsbTransportAdapter` (E14) | Unifies WinUI app, LocalJwt/RBAC, audit trail, and MySQL→PostgreSQL data into one system while keeping VirtualHere/USBAnywhere (USB/IP) daemons, host CLIs, and kernel `VHCI` drivers out of hardened `hive-server` and `Hive.Agent`; zero changes to Hive control plane when completing USB/IP migration |
 
 Risks: queue exhaustion/duplicate effects (V38), database overload (V39), cache supply chain or lateral network exposure (V40), split-brain/replication lag/key loss (V41), evidential storage redirection, unsigned/unstable USB/IP kernel driver, or force-detached license dongle mid-acquisition (V42). Agree fleet size, retention, network budgets, RPO/RTO, failover ownership, USB/IP driver signing, and redistribution terms before deployment. Distributed forensic compute remains separately governed future feasibility. See [Resilience and peer assistance](../02_Architecture/RESILIENCE_AND_PEER_ASSIST.md) and [Cordon USB integration](../03_Implementation/CORDON_USB_INTEGRATION.md).
+
+## ADR23 — Rust endpoint agent (maintainer-selected direction)
+
+Use Rust for the long-term Hive.Agent Windows service, retaining C# for Hive.App, Hive.Server, Hive.Worker, Hive.Installer and shared domain/UI code. Native AOT is an optional benchmark comparator, not a prerequisite or parallel production implementation. The decision is architectural, not a claim of measured speed or safety; production approval remains gated.
+
+| Risk | Severity | Control |
+|---|---|---|
+| Windows certificate identity or trust regression | Critical | Native Windows certificate store/non-exportable key proof, negative TLS tests; V45 |
+| Cross-language signature/IPC drift | Critical | Byte-exact signed fixtures, bounded IPC, SID/session and DACL tests; V43/V47 |
+| SQLite cursor or queue loss during upgrade | High | Single writer, crash-safe checkpoint, reversible migration and rollback; V46/V48 |
+| Resource or evidence interference | Critical | Non-evidential workload tests, explicit safety gate; V49 |
+| Rust dependency supply chain or unsafe Win32 wrappers | High | Pinned dependencies, offline vendoring, SBOM, licence/security review, narrow audited unsafe boundaries; V44/V48 |
+| Duplicated agent maintenance | Medium | Reference frozen except security/compatibility fixes; retire after V50 approval |
+ 
+See [Rust agent migration](../03_Implementation/RUST_AGENT_MIGRATION.md).

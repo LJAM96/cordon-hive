@@ -38,3 +38,7 @@ See [Fleet intelligence](FLEET_INTELLIGENCE.md) and [Forensic operations](FORENS
 
 ## Outage behaviour
 Local collectors, protection and bounded diagnostics continue independently of the API. Preserve critical journal transitions, coalesce routine metrics with gap counters, backoff and reconcile with durable server acknowledgements. Never start new privileged activity on stale policy. See [Resilience and peer assistance](../02_Architecture/RESILIENCE_AND_PEER_ASSIST.md).
+
+## Native agent migration
+
+The maintainer-selected long-term agent runtime is Rust. Preserve collector semantics, privacy, protection, default cadence and configuration during parity; tune only against measured results. Proposed native target: idle private working set ≤30 MiB, average CPU ≤0.1% of total machine logical capacity, and ≤1% throughput regression on representative non-evidential workloads, subject to reproducibility and approval. Existing P2 targets and C# acceptance remain unchanged. Safety probes and critical events cannot be throttled away. See [migration plan](RUST_AGENT_MIGRATION.md).

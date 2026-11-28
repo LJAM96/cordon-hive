@@ -8,6 +8,10 @@
 
 ---
 
+## Native agent workstream — selected, not started
+
+R0–R5 plan in [Rust agent migration](docs/03_Implementation/RUST_AGENT_MIGRATION.md). Rust is selected for the long-term Windows service only; the existing C# agent and reported historical test results remain unchanged. Next: R0 contract/baseline inventory and R1 synthetic native service prototype alongside E7 server/UI work. No Rust code, CI results or live acceptance claimed. P8 remains deferred.
+
 ## Proposed v0.3 expansion backlog (`E1`–`E13`)
 
 See [FR15–FR29](docs/01_Product/LABORATORY_EXPANSION.md) and [E1–E13](docs/03_Implementation/ROADMAP.md). P7 live acceptance remains outstanding; P8 remains separately gated. [Resilience architecture](docs/02_Architecture/RESILIENCE_AND_PEER_ASSIST.md) retains central PostgreSQL, endpoint-local SQLite and fail-closed offline operation; E11 resilience/capacity, E12 optional peer package transport and E13 optional HA are proposed only. No P2P database or distributed compute implementation is authorised.
