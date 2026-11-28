@@ -19,15 +19,19 @@ public sealed partial class NotificationWidgetWindow : Window, IWidgetHost
     private const double FlyoutGapDip = 4.0;
 
     private readonly DispatcherTimer _autoCollapseTimer;
+    private readonly ExperimentalTaskbarDockController _dockController = new(experimentalDockingEnabled: false);
     private TrayIconFallbackHost? _trayFallback;
     private TaskbarSnapshot? _lastSnapshot;
-    private DockPlacementResult? _collapsedPlacement;
+    private PixelRect _collapsedBounds = PixelRect.Empty;
     private bool _usingTrayFallback;
+    private bool _hasShown;
     private bool _disposed;
 
     public NotificationBadgeState BadgeState { get; } = new();
 
     public bool IsUsingTrayFallback => _usingTrayFallback;
+
+    public TaskbarDockMode CurrentDockMode => _dockController.CurrentMode;
 
     public event EventHandler? OpenNotificationsRequested;
 
@@ -90,6 +94,20 @@ public sealed partial class NotificationWidgetWindow : Window, IWidgetHost
         }
     }
 
+    public void SetExperimentalDockingEnabled(bool enabled)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _dockController.SetExperimentalDockingEnabled(enabled);
+        if (_hasShown)
+        {
+            RefreshPlacement();
+        }
+    }
+
     public void ShowAtTaskbar()
     {
         if (_disposed)
@@ -97,6 +115,7 @@ public sealed partial class NotificationWidgetWindow : Window, IWidgetHost
             return;
         }
 
+        _hasShown = true;
         RefreshPlacement();
     }
 
@@ -115,28 +134,34 @@ public sealed partial class NotificationWidgetWindow : Window, IWidgetHost
             var collapsedW = Math.Max(48, DockGeometryCalculator.DipsToPixels(CollapsedWidthDip, snapshot.Monitor.DpiScale));
             var collapsedH = Math.Max(28, DockGeometryCalculator.DipsToPixels(CollapsedHeightDip, snapshot.Monitor.DpiScale));
 
-            var placement = DockGeometryCalculator.ComputeOverlayPlacement(
-                snapshot.Monitor,
-                snapshot.TaskbarBounds,
-                snapshot.Edge,
+            var decision = _dockController.Evaluate(
+                snapshot,
                 collapsedW,
                 collapsedH,
-                snapshot.IsAutoHide);
+                isFullscreenAppActive: false,
+                dockHostAvailable: true);
 
-            _collapsedPlacement = placement;
+            _collapsedBounds = decision.Bounds;
 
-            if (placement.FallbackToTrayRecommended || placement.OverlayBounds.IsEmpty)
+            if (!decision.Visible)
+            {
+                HideOverlayForFullscreen();
+                return;
+            }
+
+            if (decision.Mode == TaskbarDockMode.TrayFallback || decision.Bounds.IsEmpty)
             {
                 ActivateTrayFallback();
                 return;
             }
 
             DeactivateTrayFallback();
-            PositionAppWindow(BadgeState.IsFlyoutOpen ? ComputeExpandedRect(snapshot, placement.OverlayBounds) : placement.OverlayBounds);
+            PositionAppWindow(BadgeState.IsFlyoutOpen ? ComputeExpandedRect(snapshot, decision.Bounds) : decision.Bounds);
             AppWindow.Show(false);
         }
         catch
         {
+            _dockController.OnExplorerRestarted();
             ActivateTrayFallback();
         }
     }
@@ -158,9 +183,9 @@ public sealed partial class NotificationWidgetWindow : Window, IWidgetHost
         BadgeState.IsFlyoutOpen = true;
         FlyoutPanel.Visibility = Visibility.Visible;
 
-        if (_lastSnapshot is { } snapshot && _collapsedPlacement is { } placement)
+        if (_lastSnapshot is { } snapshot && !_collapsedBounds.IsEmpty)
         {
-            var expanded = ComputeExpandedRect(snapshot, placement.OverlayBounds);
+            var expanded = ComputeExpandedRect(snapshot, _collapsedBounds);
             PositionAppWindow(expanded);
         }
 
@@ -184,9 +209,9 @@ public sealed partial class NotificationWidgetWindow : Window, IWidgetHost
             return;
         }
 
-        if (_collapsedPlacement is { } placement && !placement.OverlayBounds.IsEmpty)
+        if (!_collapsedBounds.IsEmpty)
         {
-            PositionAppWindow(placement.OverlayBounds);
+            PositionAppWindow(_collapsedBounds);
         }
     }
 
@@ -284,6 +309,23 @@ public sealed partial class NotificationWidgetWindow : Window, IWidgetHost
             Math.Clamp(y, monitor.Y, maxY),
             clampedW,
             clampedH);
+    }
+
+    private void HideOverlayForFullscreen()
+    {
+        _autoCollapseTimer.Stop();
+        BadgeState.IsFlyoutOpen = false;
+        FlyoutPanel.Visibility = Visibility.Collapsed;
+        DeactivateTrayFallback();
+
+        try
+        {
+            AppWindow.Hide();
+        }
+        catch
+        {
+            // Ignore hide errors when window cannot be hidden.
+        }
     }
 
     private void ActivateTrayFallback()

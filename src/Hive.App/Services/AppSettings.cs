@@ -7,8 +7,17 @@ public sealed class AppSettings
     public const string DefaultBaseUrl = "https://localhost:5001";
     public const int DefaultTimeoutSeconds = 15;
 
+    private static readonly JsonSerializerOptions SaveJsonOptions = new(JsonSerializerDefaults.Web)
+    {
+        WriteIndented = true
+    };
+
     public string BaseUrl { get; private set; } = DefaultBaseUrl;
     public int RequestTimeoutSeconds { get; private set; } = DefaultTimeoutSeconds;
+    public bool EnableExperimentalTaskbarDocking { get; set; } = false;
+
+    private static string UserSettingsPath =>
+        Path.Combine(DpapiStorageHelper.DefaultAppDataDirectory, "user-settings.json");
 
     public bool TrySetBaseUrl(string? candidateUrl, out string? validationError)
     {
@@ -34,15 +43,61 @@ public sealed class AppSettings
     {
         var settings = new AppSettings();
         var configPath = Path.Combine(AppContext.BaseDirectory, "appsettings.json");
-        if (!File.Exists(configPath))
+        ApplySettingsFile(settings, configPath);
+        ApplySettingsFile(settings, UserSettingsPath);
+        return settings;
+    }
+
+    public void Save()
+    {
+        try
         {
-            return settings;
+            var directory = Path.GetDirectoryName(UserSettingsPath);
+            if (!string.IsNullOrWhiteSpace(directory))
+            {
+                Directory.CreateDirectory(directory);
+            }
+
+            var payload = new PersistedAppSettings(
+                new PersistedHiveServerSection(
+                    BaseUrl,
+                    RequestTimeoutSeconds,
+                    EnableExperimentalTaskbarDocking),
+                EnableExperimentalTaskbarDocking);
+
+            var json = JsonSerializer.Serialize(payload, SaveJsonOptions);
+            var tempPath = $"{UserSettingsPath}.{Guid.NewGuid():N}.tmp";
+            try
+            {
+                File.WriteAllText(tempPath, json);
+                File.Move(tempPath, UserSettingsPath, overwrite: true);
+            }
+            finally
+            {
+                if (File.Exists(tempPath))
+                {
+                    File.Delete(tempPath);
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Keep in-memory settings active if local user settings cannot be persisted.
+        }
+    }
+
+    private static void ApplySettingsFile(AppSettings settings, string filePath)
+    {
+        if (!File.Exists(filePath))
+        {
+            return;
         }
 
         try
         {
-            using var stream = File.OpenRead(configPath);
+            using var stream = File.OpenRead(filePath);
             using var doc = JsonDocument.Parse(stream);
+
             if (doc.RootElement.TryGetProperty("HiveServer", out var serverSection))
             {
                 if (serverSection.TryGetProperty("BaseUrl", out var urlProp) &&
@@ -57,13 +112,32 @@ public sealed class AppSettings
                 {
                     settings.RequestTimeoutSeconds = timeout;
                 }
+
+                if (serverSection.TryGetProperty("EnableExperimentalTaskbarDocking", out var serverDockProp) &&
+                    serverDockProp.ValueKind is JsonValueKind.True or JsonValueKind.False)
+                {
+                    settings.EnableExperimentalTaskbarDocking = serverDockProp.GetBoolean();
+                }
+            }
+
+            if (doc.RootElement.TryGetProperty("EnableExperimentalTaskbarDocking", out var rootDockProp) &&
+                rootDockProp.ValueKind is JsonValueKind.True or JsonValueKind.False)
+            {
+                settings.EnableExperimentalTaskbarDocking = rootDockProp.GetBoolean();
             }
         }
         catch
         {
             // Fall back to safe LAN defaults if local settings cannot be parsed.
         }
-
-        return settings;
     }
+
+    private sealed record PersistedHiveServerSection(
+        string BaseUrl,
+        int RequestTimeoutSeconds,
+        bool EnableExperimentalTaskbarDocking);
+
+    private sealed record PersistedAppSettings(
+        PersistedHiveServerSection HiveServer,
+        bool EnableExperimentalTaskbarDocking);
 }

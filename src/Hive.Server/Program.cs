@@ -4,6 +4,7 @@ using System.Security.Cryptography.X509Certificates;
 using Hive.Domain.Devices;
 using Hive.Infrastructure.Migrations;
 using Hive.Infrastructure.Repositories;
+using Hive.Notifications;
 using Hive.Server.Authentication;
 using Hive.Server.Endpoints;
 using Hive.Server.Hubs;
@@ -52,10 +53,13 @@ builder.Services.Configure<TelemetryRetentionOptions>(
     builder.Configuration.GetSection(TelemetryRetentionOptions.SectionName));
 builder.Services.Configure<EnrollmentOptions>(
     builder.Configuration.GetSection(EnrollmentOptions.SectionName));
+builder.Services.Configure<PublisherRegistryOptions>(
+    builder.Configuration.GetSection(PublisherRegistryOptions.SectionName));
 builder.Services.AddSingleton<JwtTokenService>();
 builder.Services.AddSingleton<IPackageArtifactStore, FileSystemPackageArtifactStore>();
 builder.Services.AddSingleton<ReleaseSigningService>();
 builder.Services.AddSingleton<DeploymentControlState>();
+builder.Services.AddSingleton<PublisherRegistryService>();
 
 var storageProvider = builder.Configuration["Storage:Provider"];
 var connectionString = builder.Configuration.GetConnectionString("HivePostgres")
@@ -106,6 +110,7 @@ else
 }
 
 builder.Services.AddSingleton<EscrowVaultService>();
+builder.Services.AddSingleton<INotificationPublisherContract, HiveNotificationPublisherService>();
 
 var useTestingHeaderAuth = builder.Environment.IsEnvironment("Testing") &&
                            builder.Configuration.GetValue<bool>("Authentication:EnableTestingHeaderAuth");

@@ -53,6 +53,7 @@ public partial class App : Application
         }
 
         var widget = new NotificationWidgetWindow();
+        widget.SetExperimentalDockingEnabled(Settings.EnableExperimentalTaskbarDocking);
         widget.OpenNotificationsRequested += (_, _) => ActivateMainWindowToNotifications();
         widget.Closed += (_, _) =>
         {
@@ -67,6 +68,17 @@ public partial class App : Application
         SyncWidgetWithViewModel();
         widget.ShowAtTaskbar();
         NotificationsViewModel.UpdateWidgetStatusLabel(isOpen: true, widget.IsUsingTrayFallback);
+    }
+
+    public static void ApplyExperimentalTaskbarDocking(bool enabled)
+    {
+        if (_widgetWindow is null)
+        {
+            return;
+        }
+
+        _widgetWindow.SetExperimentalDockingEnabled(enabled);
+        NotificationsViewModel.UpdateWidgetStatusLabel(isOpen: true, _widgetWindow.IsUsingTrayFallback);
     }
 
     public static void CloseNotificationWidget()

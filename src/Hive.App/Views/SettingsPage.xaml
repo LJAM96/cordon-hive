@@ -177,6 +177,36 @@
                 BorderThickness="1"
                 CornerRadius="8"
                 Padding="16">
+                <StackPanel Spacing="10">
+                    <TextBlock Text="Experimental Taskbar Docking (P9)" Style="{ThemeResource BodyStrongTextBlockStyle}" />
+                    <TextBlock
+                        Text="Opt-in taskbar docking for the compact notification widget pill. Defaults to OFF and falls back safely to the work-area overlay or system tray icon on auto-hide taskbars, fullscreen apps, or Explorer restarts."
+                        Style="{ThemeResource CaptionTextBlockStyle}"
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        TextWrapping="Wrap" />
+
+                    <ToggleSwitch
+                        x:Name="ExperimentalTaskbarDockingToggle"
+                        Header="Enable experimental taskbar docking"
+                        OnContent="Enabled (with automatic overlay/tray fallback)"
+                        OffContent="Disabled (default safe overlay/tray mode)"
+                        Toggled="ExperimentalTaskbarDockingToggle_Toggled"
+                        AutomationProperties.Name="Experimental Taskbar Docking Toggle" />
+
+                    <TextBlock
+                        x:Name="TaskbarDockingStatusText"
+                        Style="{ThemeResource CaptionTextBlockStyle}"
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        TextWrapping="Wrap" />
+                </StackPanel>
+            </Border>
+
+            <Border
+                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                BorderThickness="1"
+                CornerRadius="8"
+                Padding="16">
                 <StackPanel Spacing="6">
                     <TextBlock Text="Client Execution Context" Style="{ThemeResource BodyStrongTextBlockStyle}" />
                     <TextBlock

@@ -172,6 +172,66 @@
                             Click="RotateEscrowButton_Click"
                             AutomationProperties.Name="Update or Rotate Escrow" />
                     </StackPanel>
+
+                    <Border
+                        Visibility="{x:Bind ViewModel.RequestRdpVisibility, Mode=OneWay}"
+                        Background="{ThemeResource LayerFillColorAltBrush}"
+                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                        BorderThickness="1"
+                        CornerRadius="6"
+                        Padding="12">
+                        <StackPanel Spacing="8">
+                            <TextBlock
+                                Text="Collaborative Remote Assistance (User-Consented)"
+                                Style="{ThemeResource BodyStrongTextBlockStyle}" />
+                            <TextBlock
+                                Text="Generates a user-consented Windows Remote Assistance (msra.exe) offer. Fails closed when offline, in Protected Forensic Work Mode, or without an active interactive session."
+                                Style="{ThemeResource CaptionTextBlockStyle}"
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                TextWrapping="Wrap" />
+
+                            <Grid ColumnSpacing="8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+
+                                <TextBox
+                                    Grid.Column="0"
+                                    Header="Operational Reason"
+                                    PlaceholderText="e.g. Collaborative troubleshooting with active examiner"
+                                    Text="{x:Bind ViewModel.RemoteAssistanceReason, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                    AutomationProperties.Name="Collaborative Remote Assistance Reason" />
+
+                                <Button
+                                    Grid.Column="1"
+                                    Content="Collaborative Remote Assistance (User-Consented)"
+                                    VerticalAlignment="Bottom"
+                                    Command="{x:Bind ViewModel.RequestRemoteAssistanceCommand}"
+                                    AutomationProperties.Name="Collaborative Remote Assistance (User-Consented)" />
+                            </Grid>
+
+                            <StackPanel
+                                Spacing="4"
+                                Visibility="{x:Bind ViewModel.RemoteAssistanceInvitationVisibility, Mode=OneWay}">
+                                <TextBox
+                                    Header="Invitation Command"
+                                    Text="{x:Bind ViewModel.RemoteAssistanceInvitationCommand, Mode=OneWay}"
+                                    IsReadOnly="True"
+                                    FontFamily="Consolas"
+                                    AutomationProperties.Name="Remote Assistance Invitation Command" />
+                                <TextBlock
+                                    Text="{x:Bind ViewModel.RemoteAssistanceExpiryText, Mode=OneWay}"
+                                    Style="{ThemeResource CaptionTextBlockStyle}"
+                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                <TextBlock
+                                    Text="{x:Bind ViewModel.RemoteAssistanceConsentWarningText, Mode=OneWay}"
+                                    Style="{ThemeResource CaptionTextBlockStyle}"
+                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                    TextWrapping="Wrap" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
                 </StackPanel>
             </Border>
 
@@ -324,6 +384,82 @@
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
+                </StackPanel>
+            </Border>
+
+            <Border
+                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                BorderThickness="1"
+                CornerRadius="8"
+                Padding="16">
+                <StackPanel Spacing="12">
+                    <StackPanel Spacing="2">
+                        <TextBlock Text="24h Telemetry Trend &amp; Recent Audit History" Style="{ThemeResource SubtitleTextBlockStyle}" />
+                        <TextBlock
+                            Text="{x:Bind ViewModel.HistoryStatusMessage, Mode=OneWay}"
+                            Style="{ThemeResource CaptionTextBlockStyle}"
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                            TextWrapping="Wrap" />
+                    </StackPanel>
+
+                    <StackPanel Spacing="6">
+                        <TextBlock Text="24h Aggregated Telemetry Trend" Style="{ThemeResource BodyStrongTextBlockStyle}" />
+                        <TextBlock
+                            Text="No 24h telemetry trend buckets recorded yet."
+                            Visibility="{x:Bind ViewModel.EmptyTrendBucketsVisibility, Mode=OneWay}"
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+
+                        <ItemsControl ItemsSource="{x:Bind ViewModel.TelemetryTrendBuckets, Mode=OneWay}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:TelemetryTrendBucketItemViewModel">
+                                    <Grid Padding="0,4" ColumnSpacing="12" AutomationProperties.Name="{x:Bind AccessibilityName}">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="140" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="120" />
+                                            <ColumnDefinition Width="95" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="0" Text="{x:Bind BucketWindowText}" Style="{ThemeResource BodyStrongTextBlockStyle}" />
+                                        <TextBlock Grid.Column="1" Text="{x:Bind CpuSummaryText}" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Grid.Column="2" Text="{x:Bind MemorySummaryText}" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Grid.Column="3" Text="{x:Bind DiskSummaryText}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Grid.Column="4" Text="{x:Bind SampleCountText}" HorizontalAlignment="Right" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+
+                    <StackPanel Spacing="6">
+                        <TextBlock Text="Recent Device Audit Trail" Style="{ThemeResource BodyStrongTextBlockStyle}" />
+                        <TextBlock
+                            Text="No recent audit events recorded for this workstation."
+                            Visibility="{x:Bind ViewModel.EmptyRecentAuditVisibility, Mode=OneWay}"
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+
+                        <ItemsControl ItemsSource="{x:Bind ViewModel.RecentAuditEvents, Mode=OneWay}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:AuditEventItemViewModel">
+                                    <Grid Padding="0,4" ColumnSpacing="12" AutomationProperties.Name="{x:Bind AccessibilityName}">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="155" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="150" />
+                                            <ColumnDefinition Width="90" />
+                                            <ColumnDefinition Width="130" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="0" Text="{x:Bind OccurredAtUtcText}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                        <TextBlock Grid.Column="1" Text="{x:Bind Action}" Style="{ThemeResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Grid.Column="2" Text="{x:Bind ActorId}" Style="{ThemeResource CaptionTextBlockStyle}" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Grid.Column="3" Text="{x:Bind Result}" Style="{ThemeResource CaptionTextBlockStyle}" />
+                                        <TextBlock Grid.Column="4" Text="{x:Bind CorrelationId}" HorizontalAlignment="Right" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" />
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
                 </StackPanel>
             </Border>
         </StackPanel>

@@ -27,6 +27,7 @@ public sealed partial class SettingsPage : Page
 
     private bool _isLoadingWorkstations;
     private bool _isSubmittingEscrow;
+    private bool _isInitializingDockingToggle;
 
     public MainViewModel MainVm => App.MainViewModel;
 
@@ -43,6 +44,17 @@ public sealed partial class SettingsPage : Page
         AccountStatusText.Text = MainVm.IsSignedIn
             ? $"Active session: {MainVm.SignedInUserSummary}"
             : "No active authenticated session.";
+
+        _isInitializingDockingToggle = true;
+        try
+        {
+            ExperimentalTaskbarDockingToggle.IsOn = App.Settings.EnableExperimentalTaskbarDocking;
+        }
+        finally
+        {
+            _isInitializingDockingToggle = false;
+        }
+        UpdateTaskbarDockingStatusText(App.Settings.EnableExperimentalTaskbarDocking);
 
         await LoadAssignedWorkstationsAsync();
     }
@@ -98,6 +110,7 @@ public sealed partial class SettingsPage : Page
             return;
         }
 
+        App.Settings.Save();
         SettingsStatusText.Text = $"Updated endpoint to {App.Settings.BaseUrl}. Reconnecting...";
         await App.MainViewModel.InitializeCommand.ExecuteAsync(null);
         SettingsStatusText.Text = $"Endpoint: {App.Settings.BaseUrl} — {App.MainViewModel.BannerTitle}";
@@ -106,6 +119,27 @@ public sealed partial class SettingsPage : Page
             : MainVm.BannerMessage;
 
         await LoadAssignedWorkstationsAsync();
+    }
+
+    private void ExperimentalTaskbarDockingToggle_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (_isInitializingDockingToggle)
+        {
+            return;
+        }
+
+        var enabled = ExperimentalTaskbarDockingToggle.IsOn;
+        App.Settings.EnableExperimentalTaskbarDocking = enabled;
+        App.Settings.Save();
+        App.ApplyExperimentalTaskbarDocking(enabled);
+        UpdateTaskbarDockingStatusText(enabled);
+    }
+
+    private void UpdateTaskbarDockingStatusText(bool enabled)
+    {
+        TaskbarDockingStatusText.Text = enabled
+            ? "Experimental taskbar docking is ON. Automatically falls back to work-area overlay or system tray on auto-hide taskbars or Explorer restart."
+            : "Experimental taskbar docking is OFF (default). Notification widget uses safe work-area overlay or system tray fallback.";
     }
 
     private async void RefreshEscrowWorkstationsButton_Click(object sender, RoutedEventArgs e)

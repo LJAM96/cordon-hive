@@ -183,6 +183,19 @@ public sealed class HiveApiClient : IDisposable
             cancellationToken);
     }
 
+    public Task<ApiResult<WorkstationHistoryResponse>> GetWorkstationHistoryAsync(
+        Guid deviceId,
+        int hours = 24,
+        int bucketMinutes = 60,
+        CancellationToken cancellationToken = default)
+    {
+        var safeHours = Math.Clamp(hours, 1, 168);
+        var safeBucketMinutes = Math.Clamp(bucketMinutes, 5, 1440);
+        return GetJsonAsync<WorkstationHistoryResponse>(
+            $"{ProtocolConstants.ApiPrefix}/workstations/{deviceId:D}/history?hours={safeHours}&bucketMinutes={safeBucketMinutes}",
+            cancellationToken);
+    }
+
     public Task<ApiResult<IReadOnlyList<SoftwareProductDto>>> GetSoftwareProductsAsync(
         CancellationToken cancellationToken = default) =>
         GetListAsync<SoftwareProductDto>(
@@ -389,6 +402,19 @@ public sealed class HiveApiClient : IDisposable
             allowRefreshRetry: true,
             includeIdempotencyHeader: true,
             ct);
+
+    public Task<ApiResult<RemoteAssistanceOfferResponse>> RequestRemoteAssistanceAsync(
+        Guid deviceId,
+        RemoteAssistanceOfferRequest request,
+        CancellationToken cancellationToken = default) =>
+        SendJsonAsync<RemoteAssistanceOfferRequest, RemoteAssistanceOfferResponse>(
+            HttpMethod.Post,
+            $"{ProtocolConstants.ApiPrefix}/workstations/{deviceId:D}/remote-assistance",
+            request,
+            attachBearerToken: true,
+            allowRefreshRetry: true,
+            includeIdempotencyHeader: true,
+            cancellationToken);
 
     public Task<ApiResult<EscrowCredentialStatusDto>> GetEscrowCredentialStatusAsync(
         Guid deviceId,

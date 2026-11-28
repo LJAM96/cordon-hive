@@ -27,6 +27,40 @@ public sealed class SessionItemViewModel
     public string HeaderText => $"Session {SessionId} ({SessionState})";
 }
 
+public sealed class TelemetryTrendBucketItemViewModel
+{
+    public TelemetryTrendBucketItemViewModel(TelemetryTrendBucketDto dto)
+    {
+        BucketWindowText = dto.BucketStartUtc.ToLocalTime().ToString("g");
+        CpuSummaryText = FormatAvgMax("CPU", dto.AvgCpuPercent, dto.MaxCpuPercent);
+        MemorySummaryText = FormatAvgMax("RAM", dto.AvgMemoryUsedPercent, dto.MaxMemoryUsedPercent);
+        DiskSummaryText = dto.AvgDiskActivePercent is { } disk
+            ? $"Disk: {disk:0.0}% avg"
+            : "Disk: Unknown";
+        SampleCountText = $"{dto.SampleCount} sample(s)";
+        AccessibilityName = $"{BucketWindowText}: {CpuSummaryText}, {MemorySummaryText}, {DiskSummaryText}, {SampleCountText}";
+    }
+
+    public string BucketWindowText { get; }
+    public string CpuSummaryText { get; }
+    public string MemorySummaryText { get; }
+    public string DiskSummaryText { get; }
+    public string SampleCountText { get; }
+    public string AccessibilityName { get; }
+
+    private static string FormatAvgMax(string label, double? avg, double? max)
+    {
+        if (avg is null)
+        {
+            return $"{label}: Unknown";
+        }
+
+        return max is { } maxVal
+            ? $"{label}: {avg.Value:0.0}% avg / {maxVal:0.0}% max"
+            : $"{label}: {avg.Value:0.0}% avg";
+    }
+}
+
 public sealed partial class WorkstationDetailViewModel : ObservableObject
 {
     private readonly HiveApiClient _apiClient;
@@ -38,6 +72,7 @@ public sealed partial class WorkstationDetailViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(CanExecuteRemoteAccessAction))]
     [NotifyPropertyChangedFor(nameof(CanExecuteBreakGlassReveal))]
     [NotifyPropertyChangedFor(nameof(CanExecuteManageEscrow))]
+    [NotifyCanExecuteChangedFor(nameof(RequestRemoteAssistanceCommand))]
     public partial Guid SelectedDeviceId { get; set; }
 
     [ObservableProperty]
@@ -107,6 +142,15 @@ public sealed partial class WorkstationDetailViewModel : ObservableObject
     public partial Visibility EmptyProcessesVisibility { get; set; } = Visibility.Visible;
 
     [ObservableProperty]
+    public partial string HistoryStatusMessage { get; set; } = "No 24h history loaded.";
+
+    [ObservableProperty]
+    public partial Visibility EmptyTrendBucketsVisibility { get; set; } = Visibility.Visible;
+
+    [ObservableProperty]
+    public partial Visibility EmptyRecentAuditVisibility { get; set; } = Visibility.Visible;
+
+    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanExecuteBreakGlassReveal))]
     public partial bool HasEscrowedCredential { get; set; }
 
@@ -122,6 +166,7 @@ public sealed partial class WorkstationDetailViewModel : ObservableObject
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(RequestRdpVisibility))]
     [NotifyPropertyChangedFor(nameof(CanExecuteRemoteAccessAction))]
+    [NotifyCanExecuteChangedFor(nameof(RequestRemoteAssistanceCommand))]
     public partial bool CanRequestRdp { get; set; }
 
     [ObservableProperty]
@@ -138,7 +183,21 @@ public sealed partial class WorkstationDetailViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(CanExecuteRemoteAccessAction))]
     [NotifyPropertyChangedFor(nameof(CanExecuteBreakGlassReveal))]
     [NotifyPropertyChangedFor(nameof(CanExecuteManageEscrow))]
+    [NotifyCanExecuteChangedFor(nameof(RequestRemoteAssistanceCommand))]
     public partial bool IsRemoteAccessBusy { get; set; }
+
+    [ObservableProperty]
+    public partial string RemoteAssistanceReason { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(RemoteAssistanceInvitationVisibility))]
+    public partial string RemoteAssistanceInvitationCommand { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string RemoteAssistanceConsentWarningText { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string RemoteAssistanceExpiryText { get; set; } = string.Empty;
 
     [ObservableProperty]
     public partial bool IsRemoteAccessFeedbackOpen { get; set; }
@@ -155,6 +214,8 @@ public sealed partial class WorkstationDetailViewModel : ObservableObject
     public Visibility RequestRdpVisibility => CanRequestRdp ? Visibility.Visible : Visibility.Collapsed;
     public Visibility BreakGlassCustodyVisibility => CanAccessBreakGlass ? Visibility.Visible : Visibility.Collapsed;
     public Visibility ManageEscrowVisibility => CanManageEscrow ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility RemoteAssistanceInvitationVisibility =>
+        string.IsNullOrWhiteSpace(RemoteAssistanceInvitationCommand) ? Visibility.Collapsed : Visibility.Visible;
 
     public bool CanExecuteRemoteAccessAction =>
         CanRequestRdp && SelectedDeviceId != Guid.Empty && !IsRemoteAccessBusy;
@@ -168,6 +229,8 @@ public sealed partial class WorkstationDetailViewModel : ObservableObject
     public ObservableCollection<SessionItemViewModel> ActiveSessions { get; } = [];
     public ObservableCollection<VolumeItemViewModel> Volumes { get; } = [];
     public ObservableCollection<ProcessItemViewModel> Processes { get; } = [];
+    public ObservableCollection<TelemetryTrendBucketItemViewModel> TelemetryTrendBuckets { get; } = [];
+    public ObservableCollection<AuditEventItemViewModel> RecentAuditEvents { get; } = [];
 
     public WorkstationDetailViewModel(HiveApiClient apiClient, MainViewModel mainViewModel)
     {
@@ -209,11 +272,13 @@ public sealed partial class WorkstationDetailViewModel : ObservableObject
             var detailTask = _apiClient.GetWorkstationDetailAsync(deviceId, cancellationToken);
             var telemetryTask = _apiClient.GetWorkstationTelemetryAsync(deviceId, 60, cancellationToken);
             var escrowTask = _apiClient.GetEscrowCredentialStatusAsync(deviceId, cancellationToken);
-            await Task.WhenAll(detailTask, telemetryTask, escrowTask);
+            var historyTask = _apiClient.GetWorkstationHistoryAsync(deviceId, hours: 24, bucketMinutes: 60, cancellationToken);
+            await Task.WhenAll(detailTask, telemetryTask, escrowTask, historyTask);
 
             var detailResult = detailTask.Result;
             var telemetryResult = telemetryTask.Result;
             var escrowResult = escrowTask.Result;
+            var historyResult = historyTask.Result;
 
             if (!detailResult.IsSuccess || detailResult.Value is null)
             {
@@ -272,6 +337,7 @@ public sealed partial class WorkstationDetailViewModel : ObservableObject
             ApplyTelemetry(telemetry, telemetryResult, isOffline);
             UpdateRolePermissions();
             ApplyEscrowStatus(escrowResult);
+            ApplyHistory(historyResult);
             StatusMessage = $"Loaded {detail.Hostname} ({ConnectivityText}).";
         }
         finally
@@ -297,6 +363,93 @@ public sealed partial class WorkstationDetailViewModel : ObservableObject
                 SelectedDeviceId,
                 new RdpRequest(reason.Trim(), useEscrowedCredential),
                 cancellationToken);
+        }
+        finally
+        {
+            IsRemoteAccessBusy = false;
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(CanExecuteRemoteAccessAction))]
+    public async Task RequestRemoteAssistanceAsync()
+    {
+        RemoteAssistanceInvitationCommand = string.Empty;
+        RemoteAssistanceConsentWarningText = string.Empty;
+        RemoteAssistanceExpiryText = string.Empty;
+
+        if (SelectedDeviceId == Guid.Empty)
+        {
+            SetRemoteAccessFeedback(InfoBarSeverity.Warning, "No Workstation Selected", "Select a workstation first.");
+            return;
+        }
+
+        if (!CanRequestRdp)
+        {
+            SetRemoteAccessFeedback(InfoBarSeverity.Error, "Permission Denied", "Your role cannot initiate Remote Assistance for this site.");
+            return;
+        }
+
+        var trimmedReason = RemoteAssistanceReason?.Trim() ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(trimmedReason))
+        {
+            SetRemoteAccessFeedback(
+                InfoBarSeverity.Warning,
+                "Operational Reason Required",
+                "Enter an operational reason in the Remote Assistance reason field before requesting a user-consented session.");
+            return;
+        }
+
+        IsRemoteAccessBusy = true;
+        try
+        {
+            var result = await _apiClient.RequestRemoteAssistanceAsync(
+                SelectedDeviceId,
+                new RemoteAssistanceOfferRequest(trimmedReason, RequireUserConsent: true));
+
+            if (!result.IsSuccess || result.Value is null)
+            {
+                SetRemoteAccessFeedback(
+                    InfoBarSeverity.Error,
+                    "Remote Assistance Request Failed",
+                    result.ErrorMessage ?? "Hive server rejected the Remote Assistance request.");
+                return;
+            }
+
+            var offer = result.Value;
+            if (!offer.Allowed)
+            {
+                var denyReason = string.IsNullOrWhiteSpace(offer.DenyReason) ? "policy_denied" : offer.DenyReason;
+                var detail = offer.Warnings.Count > 0
+                    ? $"{denyReason} — {string.Join(" ", offer.Warnings)}"
+                    : $"Denied fail-closed ({denyReason}).";
+                SetRemoteAccessFeedback(
+                    InfoBarSeverity.Warning,
+                    "Remote Assistance Denied (Fail-Closed)",
+                    detail);
+                return;
+            }
+
+            if (string.IsNullOrWhiteSpace(offer.InvitationCommand))
+            {
+                SetRemoteAccessFeedback(
+                    InfoBarSeverity.Error,
+                    "Invalid Remote Assistance Response",
+                    "Server authorized Remote Assistance without returning a valid invitation command.");
+                return;
+            }
+
+            var warningsText = offer.Warnings.Count > 0
+                ? string.Join(" ", offer.Warnings)
+                : "Collaborative Remote Assistance requires interactive consent from the signed-in workstation user.";
+
+            RemoteAssistanceInvitationCommand = offer.InvitationCommand;
+            RemoteAssistanceConsentWarningText = warningsText;
+            RemoteAssistanceExpiryText = $"Mode: {offer.Mode} · Expires {offer.ExpiresAtUtc.ToLocalTime():g}";
+
+            SetRemoteAccessFeedback(
+                InfoBarSeverity.Success,
+                "Collaborative Remote Assistance Ready (User-Consented)",
+                $"Command: {offer.InvitationCommand} — {warningsText}");
         }
         finally
         {
@@ -524,6 +677,36 @@ public sealed partial class WorkstationDetailViewModel : ObservableObject
                 : "Connected, awaiting first telemetry sample.";
     }
 
+    private void ApplyHistory(ApiResult<WorkstationHistoryResponse> historyResult)
+    {
+        TelemetryTrendBuckets.Clear();
+        RecentAuditEvents.Clear();
+
+        if (!historyResult.IsSuccess || historyResult.Value is null)
+        {
+            HistoryStatusMessage = historyResult.ErrorMessage ?? "24h telemetry trend and audit history unavailable.";
+            EmptyTrendBucketsVisibility = Visibility.Visible;
+            EmptyRecentAuditVisibility = Visibility.Visible;
+            return;
+        }
+
+        var history = historyResult.Value;
+        foreach (var bucket in history.TelemetryBuckets)
+        {
+            TelemetryTrendBuckets.Add(new TelemetryTrendBucketItemViewModel(bucket));
+        }
+
+        foreach (var audit in history.RecentAuditEvents)
+        {
+            RecentAuditEvents.Add(new AuditEventItemViewModel(audit));
+        }
+
+        EmptyTrendBucketsVisibility = TelemetryTrendBuckets.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        EmptyRecentAuditVisibility = RecentAuditEvents.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        HistoryStatusMessage =
+            $"Last {history.RangeHours}h ({history.BucketMinutes}m buckets): {TelemetryTrendBuckets.Count} bucket(s), {RecentAuditEvents.Count} recent audit event(s).";
+    }
+
     private void ClearDetails()
     {
         _currentSiteId = string.Empty;
@@ -544,6 +727,7 @@ public sealed partial class WorkstationDetailViewModel : ObservableObject
         DiskMetricText = TelemetryPresentation.UnavailableOfflineText;
         TelemetrySampledLocalText = "No sample recorded";
         ProcessSnapshotHeaderText = "Running Processes";
+        HistoryStatusMessage = "No 24h history loaded.";
         HasEscrowedCredential = false;
         EscrowedAccountUsername = string.Empty;
         EscrowStatusText = "Not Escrowed";
@@ -551,12 +735,20 @@ public sealed partial class WorkstationDetailViewModel : ObservableObject
         CanAccessBreakGlass = false;
         CanManageEscrow = false;
         RemoteAccessScopeNote = "Select a workstation to evaluate LAN RDP and break-glass custody permissions.";
+        RemoteAssistanceReason = string.Empty;
+        RemoteAssistanceInvitationCommand = string.Empty;
+        RemoteAssistanceConsentWarningText = string.Empty;
+        RemoteAssistanceExpiryText = string.Empty;
         IsRemoteAccessFeedbackOpen = false;
         ActiveSessions.Clear();
         Volumes.Clear();
         Processes.Clear();
+        TelemetryTrendBuckets.Clear();
+        RecentAuditEvents.Clear();
         EmptySessionsVisibility = Visibility.Visible;
         EmptyVolumesVisibility = Visibility.Visible;
         EmptyProcessesVisibility = Visibility.Visible;
+        EmptyTrendBucketsVisibility = Visibility.Visible;
+        EmptyRecentAuditVisibility = Visibility.Visible;
     }
 }
