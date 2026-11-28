@@ -369,6 +369,30 @@ public sealed class HiveApiClient : IDisposable
             cancellationToken,
             idempotencyKey: Guid.NewGuid().ToString("N"));
 
+    public Task<ApiResult<IReadOnlyList<ComponentReleaseDto>>> GetComponentReleasesAsync(
+        CancellationToken cancellationToken = default) =>
+        GetListAsync<ComponentReleaseDto>(
+            $"{ProtocolConstants.ApiPrefix}/component-releases",
+            "component releases",
+            cancellationToken);
+
+    public Task<ApiResult<IReadOnlyList<UpdateRingDto>>> GetUpdateRingsAsync(
+        string? siteId = null,
+        CancellationToken cancellationToken = default)
+    {
+        var path = string.IsNullOrWhiteSpace(siteId)
+            ? $"{ProtocolConstants.ApiPrefix}/update-rings"
+            : $"{ProtocolConstants.ApiPrefix}/update-rings?siteId={Uri.EscapeDataString(siteId.Trim())}";
+        return GetListAsync<UpdateRingDto>(path, "update rings", cancellationToken);
+    }
+
+    public Task<ApiResult<IReadOnlyList<ComponentUpdateAttemptDto>>> GetComponentRolloutAttemptsAsync(
+        CancellationToken cancellationToken = default) =>
+        GetListAsync<ComponentUpdateAttemptDto>(
+            $"{ProtocolConstants.ApiPrefix}/component-rollouts/attempts",
+            "component rollout attempts",
+            cancellationToken);
+
     public Task<ApiResult<NotificationSyncResponse>> SyncMyNotificationsAsync(
         string? cursor,
         CancellationToken ct = default)

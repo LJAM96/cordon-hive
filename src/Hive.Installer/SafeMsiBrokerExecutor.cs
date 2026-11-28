@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Security.Cryptography;
 using Hive.Contracts;
 using Hive.Domain.Deployments;
 using Microsoft.Extensions.Options;
@@ -275,55 +274,18 @@ public sealed class SafeMsiBrokerExecutor
         string stagedPackagePath,
         SignedReleaseManifest manifest)
     {
-        if (string.IsNullOrWhiteSpace(stagedPackagePath) ||
-            !stagedPackagePath.EndsWith(".msi", StringComparison.OrdinalIgnoreCase))
-        {
-            return new BrokerExecutionResult(
+        var failure = StagedMsiValidator.Validate(
+            stagedPackagePath,
+            manifest.PackageSizeBytes,
+            manifest.PackageSha256);
+
+        return failure is null
+            ? null
+            : new BrokerExecutionResult(
                 Accepted: false,
                 ResultingState: DeploymentState.Failed,
-                ReasonCode: "staged_package_invalid_extension",
+                ReasonCode: failure.ReasonCode,
                 ExitCode: null,
-                Message: "Staged installer package must be a valid .msi file path.");
-        }
-
-        if (!File.Exists(stagedPackagePath))
-        {
-            return new BrokerExecutionResult(
-                Accepted: false,
-                ResultingState: DeploymentState.Failed,
-                ReasonCode: "staged_package_missing",
-                ExitCode: null,
-                Message: "Staged MSI package does not exist on disk.");
-        }
-
-        var fileInfo = new FileInfo(stagedPackagePath);
-        if (fileInfo.Length != manifest.PackageSizeBytes)
-        {
-            return new BrokerExecutionResult(
-                Accepted: false,
-                ResultingState: DeploymentState.Failed,
-                ReasonCode: "staged_package_size_mismatch",
-                ExitCode: null,
-                Message: $"Staged MSI size ({fileInfo.Length} bytes) does not match manifest size ({manifest.PackageSizeBytes} bytes).");
-        }
-
-        string actualSha256;
-        using (var stream = new FileStream(stagedPackagePath, FileMode.Open, FileAccess.Read, FileShare.Read))
-        {
-            var hashBytes = SHA256.HashData(stream);
-            actualSha256 = Convert.ToHexString(hashBytes).ToLowerInvariant();
-        }
-
-        if (!string.Equals(actualSha256, manifest.PackageSha256, StringComparison.OrdinalIgnoreCase))
-        {
-            return new BrokerExecutionResult(
-                Accepted: false,
-                ResultingState: DeploymentState.Failed,
-                ReasonCode: "staged_package_sha256_mismatch",
-                ExitCode: null,
-                Message: $"Staged MSI SHA-256 '{actualSha256}' does not match manifest '{manifest.PackageSha256}'.");
-        }
-
-        return null;
+                Message: failure.Message);
     }
 }

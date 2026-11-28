@@ -4,6 +4,7 @@ using Hive.Domain.Deployments;
 using Hive.Domain.Devices;
 using Hive.Domain.Enrollment;
 using Hive.Domain.Fleet;
+using Hive.Domain.Lifecycle;
 
 namespace Hive.Infrastructure.Repositories;
 
@@ -42,6 +43,11 @@ public sealed class InMemoryHiveStore
     internal readonly Dictionary<Guid, HashSet<string>> HealthEventFingerprints = new();
     internal readonly Dictionary<Guid, DateTimeOffset?> HealthLastLogGapAtUtc = new();
     internal readonly Dictionary<Guid, HealthRule> HealthRules = new();
+    internal readonly Dictionary<Guid, ComponentReleaseRecord> ComponentReleases = new();
+    internal readonly Dictionary<Guid, UpdateRingDto> UpdateRings = new();
+    internal readonly Dictionary<Guid, ComponentRollbackPermitDto> ComponentRollbackPermits = new();
+    internal readonly Dictionary<Guid, ComponentUpdateAttemptDto> ComponentUpdateAttempts = new();
+    internal readonly List<ComponentUpdateEventRecord> ComponentUpdateEvents = new();
 }
 
 public sealed class InMemoryDeviceRepository : IDeviceRepository

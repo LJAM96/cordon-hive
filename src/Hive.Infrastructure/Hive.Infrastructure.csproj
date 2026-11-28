@@ -24,5 +24,6 @@
     <EmbeddedResource Include="Migrations\0006_RemoteAccessEscrow.sql" />
     <EmbeddedResource Include="Migrations\0007_SafeDeployments.sql" />
     <EmbeddedResource Include="Migrations\0008_FleetFoundations.sql" />
+    <EmbeddedResource Include="Migrations\0009_SignedLifecycle.sql" />
   </ItemGroup>
 </Project>

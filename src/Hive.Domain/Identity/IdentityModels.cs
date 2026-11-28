@@ -188,6 +188,24 @@ public static class ScopeAuthorizationService
         actor.HasAnyRole(HiveRole.Administrator, HiveRole.SoftwareAdmin) &&
         (string.Equals(siteId, "*", StringComparison.Ordinal) || actor.CanAccessSite(siteId));
 
+    public static bool CanPublishComponentRelease(ActorIdentity actor) =>
+        !actor.IsDevice &&
+        actor.HasAnyRole(HiveRole.Administrator, HiveRole.SoftwareAdmin);
+
+    /// <summary>
+    /// Enforces dual-control separation: component release publishers cannot approve their own release.
+    /// </summary>
+    public static bool CanApproveComponentRelease(ActorIdentity actor, string createdBySid) =>
+        !actor.IsDevice &&
+        actor.HasAnyRole(HiveRole.Administrator, HiveRole.SoftwareApprover) &&
+        !string.IsNullOrWhiteSpace(createdBySid) &&
+        !string.Equals(actor.UserSid, createdBySid, StringComparison.OrdinalIgnoreCase);
+
+    public static bool CanManageUpdateRings(ActorIdentity actor, string siteId) =>
+        !actor.IsDevice &&
+        actor.HasAnyRole(HiveRole.Administrator, HiveRole.SoftwareAdmin) &&
+        actor.CanAccessSite(siteId);
+
     public static bool CanSendHeartbeat(ActorIdentity actor, Guid deviceId) =>
         actor.IsDevice &&
         actor.DeviceId == deviceId;

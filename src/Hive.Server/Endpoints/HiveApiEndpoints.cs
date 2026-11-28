@@ -79,6 +79,7 @@ public static class HiveApiEndpoints
         api.MapDeploymentEndpoints();
         api.MapExtensionsEndpoints();
         api.MapFleetIntelligenceEndpoints();
+        api.MapComponentLifecycleEndpoints();
         endpoints.MapOperationsEndpoints();
 
         return endpoints;

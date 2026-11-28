@@ -1,14 +1,123 @@
+using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Hive.App.Services;
 using Hive.Contracts;
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
 namespace Hive.App.ViewModels;
 
+public sealed class ComponentReleaseItemViewModel
+{
+    public ComponentReleaseItemViewModel(ComponentReleaseDto dto)
+    {
+        ReleaseId = dto.ReleaseId;
+        Component = dto.Component;
+        Version = dto.Version;
+        Architecture = dto.Architecture;
+        MonotonicSequence = dto.MonotonicSequence;
+        ApprovalState = dto.ApprovalState;
+        IsRevoked = dto.IsRevoked;
+
+        HeaderText = $"{dto.Component} v{dto.Version} ({dto.Architecture})";
+        StatusText = dto.IsRevoked ? "Revoked" : dto.ApprovalState;
+
+        var keyId = dto.SignedEnvelope?.Manifest.KeyId;
+        var keyText = string.IsNullOrWhiteSpace(keyId) ? "Unsigned" : $"Key {keyId}";
+        var reasonText = dto.IsRevoked && !string.IsNullOrWhiteSpace(dto.RevocationReason)
+            ? $" · Reason: {dto.RevocationReason}"
+            : string.Empty;
+        MetadataText = $"Seq {dto.MonotonicSequence} · {StatusText} · {keyText} · Created {dto.CreatedAtUtc.ToLocalTime():g}{reasonText}";
+        AccessibilityName = $"{HeaderText}, {StatusText}, sequence {dto.MonotonicSequence}";
+    }
+
+    public Guid ReleaseId { get; }
+    public string Component { get; }
+    public string Version { get; }
+    public string Architecture { get; }
+    public long MonotonicSequence { get; }
+    public string ApprovalState { get; }
+    public bool IsRevoked { get; }
+    public string HeaderText { get; }
+    public string StatusText { get; }
+    public string MetadataText { get; }
+    public string AccessibilityName { get; }
+}
+
+public sealed class UpdateRingItemViewModel
+{
+    public UpdateRingItemViewModel(UpdateRingDto dto)
+    {
+        RingId = dto.RingId;
+        Name = dto.Name;
+        SiteId = dto.SiteId;
+        Stage = dto.Stage;
+        IsPaused = dto.IsPaused;
+        FailureCount = dto.FailureCount;
+        FailurePauseThreshold = dto.FailurePauseThreshold;
+
+        HeaderText = $"{dto.Name} ({dto.SiteId})";
+        StatusText = dto.IsPaused ? "PAUSED" : "Active";
+        StatusGlyph = dto.IsPaused ? "\uE769" : "\uE768";
+        MetadataText = $"Stage: {dto.Stage} · Max concurrent: {dto.MaxConcurrentDevices} · Failures: {dto.FailureCount}/{dto.FailurePauseThreshold}";
+        AccessibilityName = $"{HeaderText}, {StatusText}, stage {dto.Stage}, {dto.FailureCount} of {dto.FailurePauseThreshold} failures";
+    }
+
+    public Guid RingId { get; }
+    public string Name { get; }
+    public string SiteId { get; }
+    public string Stage { get; }
+    public bool IsPaused { get; }
+    public int FailureCount { get; }
+    public int FailurePauseThreshold { get; }
+    public string HeaderText { get; }
+    public string StatusText { get; }
+    public string StatusGlyph { get; }
+    public string MetadataText { get; }
+    public string AccessibilityName { get; }
+}
+
+public sealed class ComponentRolloutAttemptItemViewModel
+{
+    public ComponentRolloutAttemptItemViewModel(ComponentUpdateAttemptDto dto)
+    {
+        AttemptId = dto.AttemptId;
+        ReleaseId = dto.ReleaseId;
+        RingId = dto.RingId;
+        DeviceId = dto.DeviceId;
+        Component = dto.Component;
+        Version = dto.Version;
+        MonotonicSequence = dto.MonotonicSequence;
+        State = dto.State;
+        LastReasonCode = dto.LastReasonCode;
+
+        HeaderText = $"{dto.Component} v{dto.Version} · {dto.State}";
+        var deviceShort = dto.DeviceId.ToString("D")[..8];
+        var reasonPart = string.IsNullOrWhiteSpace(dto.LastReasonCode) ? "no reason code" : dto.LastReasonCode;
+        var rollbackPart = dto.RollbackPermitId.HasValue ? " · Rollback permit" : string.Empty;
+        MetadataText = $"Seq {dto.MonotonicSequence} · Device {deviceShort} · {reasonPart}{rollbackPart} · {dto.UpdatedAtUtc.ToLocalTime():g}";
+        AccessibilityName = $"{HeaderText}, sequence {dto.MonotonicSequence}, device {deviceShort}, {reasonPart}";
+    }
+
+    public Guid AttemptId { get; }
+    public Guid ReleaseId { get; }
+    public Guid RingId { get; }
+    public Guid DeviceId { get; }
+    public string Component { get; }
+    public string Version { get; }
+    public long MonotonicSequence { get; }
+    public string State { get; }
+    public string? LastReasonCode { get; }
+    public string HeaderText { get; }
+    public string MetadataText { get; }
+    public string AccessibilityName { get; }
+}
+
 public sealed partial class UpdatesViewModel : ObservableObject
 {
     private readonly LocalAgentIpcClient _ipcClient;
+    private readonly HiveApiClient _apiClient;
     private readonly MainViewModel _mainViewModel;
 
     [ObservableProperty]
@@ -74,6 +183,22 @@ public sealed partial class UpdatesViewModel : ObservableObject
     [ObservableProperty]
     public partial string FeedbackMessage { get; set; } = string.Empty;
 
+    [ObservableProperty]
+    public partial string LifecycleStatusText { get; set; } = "Checking signed component lifecycle...";
+
+    [ObservableProperty]
+    public partial Visibility EmptyReleasesVisibility { get; set; } = Visibility.Visible;
+
+    [ObservableProperty]
+    public partial Visibility EmptyRingsVisibility { get; set; } = Visibility.Visible;
+
+    [ObservableProperty]
+    public partial Visibility EmptyAttemptsVisibility { get; set; } = Visibility.Visible;
+
+    public ObservableCollection<ComponentReleaseItemViewModel> ComponentReleases { get; } = [];
+    public ObservableCollection<UpdateRingItemViewModel> UpdateRings { get; } = [];
+    public ObservableCollection<ComponentRolloutAttemptItemViewModel> ComponentRolloutAttempts { get; } = [];
+
     public bool IsNotBusy => !IsBusy;
 
     public bool CanEnableLock =>
@@ -115,9 +240,13 @@ public sealed partial class UpdatesViewModel : ObservableObject
         ? $"Signed in: {user.DisplayName} ({user.UserSid})"
         : "Local IPC works even when central server is offline";
 
-    public UpdatesViewModel(LocalAgentIpcClient ipcClient, MainViewModel mainViewModel)
+    public UpdatesViewModel(
+        LocalAgentIpcClient ipcClient,
+        HiveApiClient apiClient,
+        MainViewModel mainViewModel)
     {
         _ipcClient = ipcClient;
+        _apiClient = apiClient;
         _mainViewModel = mainViewModel;
     }
 
@@ -143,8 +272,12 @@ public sealed partial class UpdatesViewModel : ObservableObject
         IsBusy = true;
         try
         {
-            var result = await _ipcClient.GetProtectionLockAsync();
-            ApplyIpcResult(result);
+            var ipcTask = _ipcClient.GetProtectionLockAsync();
+            var lifecycleTask = LoadComponentLifecycleAsync();
+
+            await Task.WhenAll(ipcTask, lifecycleTask);
+
+            ApplyIpcResult(ipcTask.Result);
             LastRefreshedLocalText = $"Updated {DateTimeOffset.Now:g}";
             OnPropertyChanged(nameof(SignedInAccountSummary));
         }
@@ -204,6 +337,115 @@ public sealed partial class UpdatesViewModel : ObservableObject
         finally
         {
             IsBusy = false;
+        }
+    }
+
+    private async Task LoadComponentLifecycleAsync()
+    {
+        if (!_mainViewModel.IsSignedIn && !_apiClient.HasStoredSession)
+        {
+            ClearLifecycleCollections();
+            LifecycleStatusText = "Sign in to load signed component releases, update rings, and rollout attempts. Local protection lock remains active.";
+            return;
+        }
+
+        try
+        {
+            var releasesTask = _apiClient.GetComponentReleasesAsync();
+            var ringsTask = _apiClient.GetUpdateRingsAsync();
+            var attemptsTask = _apiClient.GetComponentRolloutAttemptsAsync();
+
+            await Task.WhenAll(releasesTask, ringsTask, attemptsTask);
+
+            var releasesResult = releasesTask.Result;
+            var ringsResult = ringsTask.Result;
+            var attemptsResult = attemptsTask.Result;
+
+            UpdateCollection(
+                ComponentReleases,
+                releasesResult.IsSuccess && releasesResult.Value is not null
+                    ? releasesResult.Value
+                        .OrderByDescending(r => r.MonotonicSequence)
+                        .ThenByDescending(r => r.CreatedAtUtc)
+                        .Select(r => new ComponentReleaseItemViewModel(r))
+                    : []);
+
+            UpdateCollection(
+                UpdateRings,
+                ringsResult.IsSuccess && ringsResult.Value is not null
+                    ? ringsResult.Value
+                        .OrderBy(r => r.SiteId, StringComparer.OrdinalIgnoreCase)
+                        .ThenBy(r => r.Name, StringComparer.OrdinalIgnoreCase)
+                        .Select(r => new UpdateRingItemViewModel(r))
+                    : []);
+
+            UpdateCollection(
+                ComponentRolloutAttempts,
+                attemptsResult.IsSuccess && attemptsResult.Value is not null
+                    ? attemptsResult.Value
+                        .OrderByDescending(a => a.UpdatedAtUtc)
+                        .Take(25)
+                        .Select(a => new ComponentRolloutAttemptItemViewModel(a))
+                    : []);
+
+            UpdateEmptyVisibilities();
+
+            LifecycleStatusText = BuildLifecycleStatusSummary(releasesResult, ringsResult, attemptsResult);
+        }
+        catch (Exception)
+        {
+            ClearLifecycleCollections();
+            LifecycleStatusText = "Component lifecycle feed temporarily unavailable. Local protection lock remains active.";
+        }
+    }
+
+    private string BuildLifecycleStatusSummary(
+        ApiResult<IReadOnlyList<ComponentReleaseDto>> releasesResult,
+        ApiResult<IReadOnlyList<UpdateRingDto>> ringsResult,
+        ApiResult<IReadOnlyList<ComponentUpdateAttemptDto>> attemptsResult)
+    {
+        if (releasesResult.IsSuccess || ringsResult.IsSuccess || attemptsResult.IsSuccess)
+        {
+            return $"Loaded {ComponentReleases.Count} release(s), {UpdateRings.Count} ring(s), {ComponentRolloutAttempts.Count} recent attempt(s).";
+        }
+
+        var firstFailure = new[]
+        {
+            releasesResult.ErrorKind,
+            ringsResult.ErrorKind,
+            attemptsResult.ErrorKind
+        }.FirstOrDefault(k => k != ApiErrorKind.None);
+
+        return firstFailure switch
+        {
+            ApiErrorKind.Unauthorized => "Sign in to view signed component lifecycle state. Local protection lock remains active.",
+            ApiErrorKind.Forbidden => "Current role lacks permission for component lifecycle endpoints. Local protection lock remains active.",
+            ApiErrorKind.Offline => "Hive server offline — component lifecycle state unavailable. Local protection lock remains active.",
+            _ => "Unable to load component lifecycle state from Hive server. Local protection lock remains active."
+        };
+    }
+
+    private void ClearLifecycleCollections()
+    {
+        ComponentReleases.Clear();
+        UpdateRings.Clear();
+        ComponentRolloutAttempts.Clear();
+        UpdateEmptyVisibilities();
+    }
+
+    private void UpdateEmptyVisibilities()
+    {
+        EmptyReleasesVisibility = ComponentReleases.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        EmptyRingsVisibility = UpdateRings.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        EmptyAttemptsVisibility = ComponentRolloutAttempts.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private static void UpdateCollection<T>(ObservableCollection<T> target, IEnumerable<T> items)
+    {
+        target.Clear();
+        foreach (var item in items)
+        {
+            target.Add(item);
         }
     }
 
