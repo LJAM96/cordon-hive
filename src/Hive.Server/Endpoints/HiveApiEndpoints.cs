@@ -80,6 +80,7 @@ public static class HiveApiEndpoints
         api.MapExtensionsEndpoints();
         api.MapFleetIntelligenceEndpoints();
         api.MapComponentLifecycleEndpoints();
+        api.MapPowerEndpoints();
         endpoints.MapOperationsEndpoints();
 
         return endpoints;
@@ -287,6 +288,8 @@ public static class HiveApiEndpoints
         HeartbeatRequest request,
         HttpContext context,
         IDeviceRepository deviceRepository,
+        IPowerRepository powerRepository,
+        IAuditRepository auditRepository,
         IOutboxRepository outboxRepository,
         TimeProvider timeProvider,
         CancellationToken cancellationToken)
@@ -328,6 +331,37 @@ public static class HiveApiEndpoints
         if (updated is null)
         {
             return ForbiddenProblem("Device is not active.");
+        }
+
+        var confirmedWakes = await powerRepository.ConfirmAwaitingWakeForDeviceAsync(
+            deviceId,
+            nowUtc,
+            cancellationToken);
+
+        if (confirmedWakes.Count > 0)
+        {
+            var correlationId = CorrelationIdMiddleware.GetCorrelationId(context);
+            foreach (var confirmedWake in confirmedWakes)
+            {
+                await auditRepository.AppendAsync(
+                    AuditEvent.Create(
+                        "Device",
+                        deviceId.ToString("D"),
+                        "WakeConfirmedByHeartbeat",
+                        "WakeRequest",
+                        confirmedWake.WakeRequestId.ToString("D"),
+                        "Confirmed",
+                        updated.SiteId,
+                        correlationId,
+                        nowUtc,
+                        JsonSerializer.Serialize(new
+                        {
+                            targetDeviceId = confirmedWake.TargetDeviceId,
+                            bootId = request.BootId,
+                            confirmedAtUtc = confirmedWake.ConfirmedAtUtc
+                        })),
+                    cancellationToken);
+            }
         }
 
         await outboxRepository.EnqueueAsync(

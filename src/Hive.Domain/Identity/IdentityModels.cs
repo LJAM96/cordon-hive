@@ -206,6 +206,16 @@ public static class ScopeAuthorizationService
         actor.HasAnyRole(HiveRole.Administrator, HiveRole.SoftwareAdmin) &&
         actor.CanAccessSite(siteId);
 
+    public static bool CanRequestWake(ActorIdentity actor, string siteId) =>
+        !actor.IsDevice &&
+        actor.HasAnyRole(HiveRole.Administrator, HiveRole.Supervisor, HiveRole.RemoteAccess) &&
+        actor.CanAccessSite(siteId);
+
+    public static bool CanApproveWakeCapability(ActorIdentity actor, string siteId) =>
+        !actor.IsDevice &&
+        actor.HasRole(HiveRole.Administrator) &&
+        actor.CanAccessSite(siteId);
+
     public static bool CanSendHeartbeat(ActorIdentity actor, Guid deviceId) =>
         actor.IsDevice &&
         actor.DeviceId == deviceId;

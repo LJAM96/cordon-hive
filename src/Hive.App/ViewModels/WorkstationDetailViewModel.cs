@@ -100,6 +100,52 @@ public sealed class HealthEventItemViewModel
     public string AccessibilityName { get; }
 }
 
+public sealed class WakeRequestItemViewModel
+{
+    public WakeRequestItemViewModel(WakeRequestDto dto, bool canCancel, Func<Guid, Task>? cancelCallback)
+    {
+        WakeRequestId = dto.WakeRequestId;
+        State = string.IsNullOrWhiteSpace(dto.State) ? "Unknown" : dto.State;
+        Reason = string.IsNullOrWhiteSpace(dto.Reason) ? "No reason recorded." : dto.Reason;
+        RequestedBySid = string.IsNullOrWhiteSpace(dto.RequestedBySid) ? "Unknown" : dto.RequestedBySid;
+        CreatedLocalText = dto.CreatedAtUtc.ToLocalTime().ToString("g");
+        HeaderText = $"{State} · {CreatedLocalText}";
+
+        var relayPart = dto.AssignedRelayDeviceId is { } relayId
+            ? $"Relay {relayId:D}"
+            : "Relay unassigned";
+        var statusDetail = !string.IsNullOrWhiteSpace(dto.LastMessage)
+            ? dto.LastMessage
+            : dto.ConfirmedAtUtc is { } confirmedAt
+                ? $"Confirmed by heartbeat {confirmedAt.ToLocalTime():g}"
+                : dto.SentAtUtc is { } sentAt
+                    ? $"Magic packet sent {sentAt.ToLocalTime():g} (awaiting heartbeat)"
+                    : $"Expires {dto.ExpiresAtUtc.ToLocalTime():g}";
+        MetaText = $"By {RequestedBySid} · {relayPart} · {statusDetail}";
+
+        var isCancellableState = string.Equals(State, "Requested", StringComparison.OrdinalIgnoreCase) ||
+                                 string.Equals(State, "Queued", StringComparison.OrdinalIgnoreCase);
+        CancelVisibility = canCancel && isCancellableState && cancelCallback is not null
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+        CancelCommand = cancelCallback is not null
+            ? new AsyncRelayCommand(() => cancelCallback(WakeRequestId))
+            : null;
+        AccessibilityName = $"{HeaderText}, {Reason}, {MetaText}";
+    }
+
+    public Guid WakeRequestId { get; }
+    public string State { get; }
+    public string Reason { get; }
+    public string RequestedBySid { get; }
+    public string CreatedLocalText { get; }
+    public string HeaderText { get; }
+    public string MetaText { get; }
+    public Visibility CancelVisibility { get; }
+    public IAsyncRelayCommand? CancelCommand { get; }
+    public string AccessibilityName { get; }
+}
+
 public sealed partial class WorkstationDetailViewModel : ObservableObject
 {
     private const string UnknownNotReportedText = "Unknown / Not reported";
@@ -112,7 +158,9 @@ public sealed partial class WorkstationDetailViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(CanExecuteRemoteAccessAction))]
     [NotifyPropertyChangedFor(nameof(CanExecuteBreakGlassReveal))]
     [NotifyPropertyChangedFor(nameof(CanExecuteManageEscrow))]
+    [NotifyPropertyChangedFor(nameof(CanExecuteRequestWake))]
     [NotifyCanExecuteChangedFor(nameof(RequestRemoteAssistanceCommand))]
+    [NotifyCanExecuteChangedFor(nameof(RequestWakeCommand))]
     public partial Guid SelectedDeviceId { get; set; }
 
     [ObservableProperty]
@@ -308,6 +356,49 @@ public sealed partial class WorkstationDetailViewModel : ObservableObject
     [ObservableProperty]
     public partial string RemoteAccessFeedbackMessage { get; set; } = string.Empty;
 
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanExecuteRequestWake))]
+    [NotifyCanExecuteChangedFor(nameof(RequestWakeCommand))]
+    public partial bool CanRequestWake { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanExecuteRequestWake))]
+    [NotifyCanExecuteChangedFor(nameof(RequestWakeCommand))]
+    public partial bool IsWakeBusy { get; set; }
+
+    [ObservableProperty]
+    public partial string WakeScopeNote { get; set; } = "Select a workstation to inspect Wake on LAN capability and recent wake requests.";
+
+    [ObservableProperty]
+    public partial string WakeApprovalStatusText { get; set; } = UnknownNotReportedText;
+
+    [ObservableProperty]
+    public partial string WakeMacAddressText { get; set; } = UnknownNotReportedText;
+
+    [ObservableProperty]
+    public partial string WakeSubnetText { get; set; } = UnknownNotReportedText;
+
+    [ObservableProperty]
+    public partial string WakePowerStatesText { get; set; } = UnknownNotReportedText;
+
+    [ObservableProperty]
+    public partial string WakeReason { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial Visibility EmptyWakeRequestsVisibility { get; set; } = Visibility.Visible;
+
+    [ObservableProperty]
+    public partial bool IsWakeFeedbackOpen { get; set; }
+
+    [ObservableProperty]
+    public partial InfoBarSeverity WakeFeedbackSeverity { get; set; } = InfoBarSeverity.Informational;
+
+    [ObservableProperty]
+    public partial string WakeFeedbackTitle { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string WakeFeedbackMessage { get; set; } = string.Empty;
+
     public Visibility RequestRdpVisibility => CanRequestRdp ? Visibility.Visible : Visibility.Collapsed;
     public Visibility BreakGlassCustodyVisibility => CanAccessBreakGlass ? Visibility.Visible : Visibility.Collapsed;
     public Visibility ManageEscrowVisibility => CanManageEscrow ? Visibility.Visible : Visibility.Collapsed;
@@ -323,6 +414,9 @@ public sealed partial class WorkstationDetailViewModel : ObservableObject
     public bool CanExecuteManageEscrow =>
         CanManageEscrow && SelectedDeviceId != Guid.Empty && !IsRemoteAccessBusy;
 
+    public bool CanExecuteRequestWake =>
+        CanRequestWake && SelectedDeviceId != Guid.Empty && !IsWakeBusy;
+
     public ObservableCollection<SessionItemViewModel> ActiveSessions { get; } = [];
     public ObservableCollection<VolumeItemViewModel> Volumes { get; } = [];
     public ObservableCollection<ProcessItemViewModel> Processes { get; } = [];
@@ -330,6 +424,7 @@ public sealed partial class WorkstationDetailViewModel : ObservableObject
     public ObservableCollection<AuditEventItemViewModel> RecentAuditEvents { get; } = [];
     public ObservableCollection<HardwareChangeItemViewModel> HardwareChanges { get; } = [];
     public ObservableCollection<HealthEventItemViewModel> HealthEvents { get; } = [];
+    public ObservableCollection<WakeRequestItemViewModel> WakeRequests { get; } = [];
 
     public WorkstationDetailViewModel(HiveApiClient apiClient, MainViewModel mainViewModel)
     {
@@ -346,6 +441,7 @@ public sealed partial class WorkstationDetailViewModel : ObservableObject
     {
         SelectedDeviceId = deviceId;
         IsRemoteAccessFeedbackOpen = false;
+        IsWakeFeedbackOpen = false;
 
         if (!_mainViewModel.CanNavigateTo(MainViewModel.PageKeys.WorkstationDetail))
         {
@@ -375,7 +471,18 @@ public sealed partial class WorkstationDetailViewModel : ObservableObject
             var hardwareTask = _apiClient.GetWorkstationHardwareAsync(deviceId, cancellationToken);
             var osTask = _apiClient.GetWorkstationOsAsync(deviceId, cancellationToken);
             var healthTask = _apiClient.GetWorkstationHealthAsync(deviceId, cancellationToken);
-            await Task.WhenAll(detailTask, telemetryTask, escrowTask, historyTask, hardwareTask, osTask, healthTask);
+            var wakeCapabilityTask = _apiClient.GetWakeCapabilityAsync(deviceId, cancellationToken);
+            var wakeRequestsTask = _apiClient.GetWakeRequestsAsync(deviceId, cancellationToken);
+            await Task.WhenAll(
+                detailTask,
+                telemetryTask,
+                escrowTask,
+                historyTask,
+                hardwareTask,
+                osTask,
+                healthTask,
+                wakeCapabilityTask,
+                wakeRequestsTask);
 
             var detailResult = detailTask.Result;
             var telemetryResult = telemetryTask.Result;
@@ -384,6 +491,8 @@ public sealed partial class WorkstationDetailViewModel : ObservableObject
             var hardwareResult = hardwareTask.Result;
             var osResult = osTask.Result;
             var healthResult = healthTask.Result;
+            var wakeCapabilityResult = wakeCapabilityTask.Result;
+            var wakeRequestsResult = wakeRequestsTask.Result;
 
             if (!detailResult.IsSuccess || detailResult.Value is null)
             {
@@ -446,6 +555,8 @@ public sealed partial class WorkstationDetailViewModel : ObservableObject
             ApplyHardware(hardwareResult);
             ApplyOs(osResult);
             ApplyHealth(healthResult);
+            ApplyWakeCapability(wakeCapabilityResult);
+            ApplyWakeRequests(wakeRequestsResult);
             StatusMessage = $"Loaded {detail.Hostname} ({ConnectivityText}).";
         }
         finally
@@ -632,6 +743,112 @@ public sealed partial class WorkstationDetailViewModel : ObservableObject
         IsRemoteAccessFeedbackOpen = true;
     }
 
+    public void SetWakeFeedback(InfoBarSeverity severity, string title, string message)
+    {
+        WakeFeedbackSeverity = severity;
+        WakeFeedbackTitle = title;
+        WakeFeedbackMessage = message;
+        IsWakeFeedbackOpen = true;
+    }
+
+    [RelayCommand(CanExecute = nameof(CanExecuteRequestWake))]
+    public async Task RequestWakeAsync()
+    {
+        if (SelectedDeviceId == Guid.Empty)
+        {
+            SetWakeFeedback(InfoBarSeverity.Warning, "No Workstation Selected", "Select a workstation first.");
+            return;
+        }
+
+        if (!CanRequestWake)
+        {
+            SetWakeFeedback(
+                InfoBarSeverity.Error,
+                "Permission Denied",
+                "Your role cannot request Wake on LAN for this site.");
+            return;
+        }
+
+        var trimmedReason = WakeReason?.Trim() ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(trimmedReason))
+        {
+            SetWakeFeedback(
+                InfoBarSeverity.Warning,
+                "Operational Reason Required",
+                "Enter a wake reason before dispatching a Wake on LAN request.");
+            return;
+        }
+
+        IsWakeBusy = true;
+        try
+        {
+            var result = await _apiClient.RequestWakeAsync(
+                SelectedDeviceId,
+                new CreateWakeRequest(trimmedReason));
+
+            if (!result.IsSuccess || result.Value is null)
+            {
+                SetWakeFeedback(
+                    InfoBarSeverity.Error,
+                    "Wake on LAN Request Rejected",
+                    result.ErrorMessage ?? "Hive server rejected the Wake on LAN request.");
+                return;
+            }
+
+            WakeReason = string.Empty;
+            var wake = result.Value;
+            var relayText = wake.AssignedRelayDeviceId is { } relayId
+                ? $"Assigned relay: {relayId:D}."
+                : "Awaiting eligible wired relay pickup.";
+
+            SetWakeFeedback(
+                InfoBarSeverity.Success,
+                $"Wake Request {wake.State}",
+                $"Request {wake.WakeRequestId:D} queued ({relayText}). Power-on is confirmed only after an authenticated workstation heartbeat arrives.");
+
+            var refreshRequests = await _apiClient.GetWakeRequestsAsync(SelectedDeviceId);
+            ApplyWakeRequests(refreshRequests);
+        }
+        finally
+        {
+            IsWakeBusy = false;
+        }
+    }
+
+    private async Task CancelWakeRequestAsync(Guid wakeRequestId)
+    {
+        if (SelectedDeviceId == Guid.Empty || IsWakeBusy)
+        {
+            return;
+        }
+
+        IsWakeBusy = true;
+        try
+        {
+            var result = await _apiClient.CancelWakeRequestAsync(wakeRequestId);
+            if (!result.IsSuccess || result.Value is null)
+            {
+                SetWakeFeedback(
+                    InfoBarSeverity.Error,
+                    "Cancel Wake Request Failed",
+                    result.ErrorMessage ?? "Hive server could not cancel the wake request.");
+                return;
+            }
+
+            SetWakeFeedback(
+                InfoBarSeverity.Informational,
+                "Wake Request Cancelled",
+                $"Wake request {result.Value.WakeRequestId:D} is now {result.Value.State}.");
+
+            var refreshRequests = await _apiClient.GetWakeRequestsAsync(SelectedDeviceId);
+            ApplyWakeRequests(refreshRequests);
+        }
+        finally
+        {
+            IsWakeBusy = false;
+        }
+    }
+
     private void UpdateRolePermissions()
     {
         var actor = BuildCurrentActor();
@@ -640,7 +857,9 @@ public sealed partial class WorkstationDetailViewModel : ObservableObject
             CanRequestRdp = false;
             CanAccessBreakGlass = false;
             CanManageEscrow = false;
+            CanRequestWake = false;
             RemoteAccessScopeNote = "Remote access and break-glass custody permissions are unavailable.";
+            WakeScopeNote = "Wake on LAN permissions are unavailable.";
             return;
         }
 
@@ -650,6 +869,11 @@ public sealed partial class WorkstationDetailViewModel : ObservableObject
             actor,
             _currentSiteId,
             _currentAssignedUserSid);
+        CanRequestWake = ScopeAuthorizationService.CanRequestWake(actor, _currentSiteId);
+
+        WakeScopeNote = CanRequestWake
+            ? "Requires an admin-approved wired MAC/subnet capability and an active online wired relay in the same site/subnet."
+            : "No Wake on LAN request permission for your role in this site (Administrator, Supervisor, or RemoteAccess required).";
 
         if (!CanRequestRdp && !CanAccessBreakGlass && !CanManageEscrow)
         {
@@ -995,6 +1219,64 @@ public sealed partial class WorkstationDetailViewModel : ObservableObject
         EmptyHealthEventsVisibility = HealthEvents.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
+    private void ApplyWakeCapability(ApiResult<WakeCapabilityDto> wakeCapabilityResult)
+    {
+        if (!wakeCapabilityResult.IsSuccess || wakeCapabilityResult.Value is null)
+        {
+            WakeApprovalStatusText = wakeCapabilityResult.StatusCode == HttpStatusCode.NotFound
+                ? UnknownNotReportedText
+                : wakeCapabilityResult.ErrorMessage ?? UnknownNotReportedText;
+            WakeMacAddressText = UnknownNotReportedText;
+            WakeSubnetText = UnknownNotReportedText;
+            WakePowerStatesText = UnknownNotReportedText;
+            return;
+        }
+
+        var cap = wakeCapabilityResult.Value;
+        WakeApprovalStatusText = cap.IsApproved
+            ? cap.IsApprovedRelay
+                ? "Approved (Relay Eligible)"
+                : "Approved"
+            : "Not Approved (Admin approval required)";
+
+        var nicType = cap.IsWiredEthernet ? "Wired" : "Non-wired";
+        var iface = string.IsNullOrWhiteSpace(cap.InterfaceName) ? nicType : $"{cap.InterfaceName} · {nicType}";
+        WakeMacAddressText = string.IsNullOrWhiteSpace(cap.MacAddress)
+            ? UnknownNotReportedText
+            : $"{cap.MacAddress} ({iface})";
+
+        WakeSubnetText = !string.IsNullOrWhiteSpace(cap.SubnetCidr) && !string.IsNullOrWhiteSpace(cap.BroadcastAddress)
+            ? $"{cap.SubnetCidr} (Broadcast {cap.BroadcastAddress})"
+            : !string.IsNullOrWhiteSpace(cap.SubnetCidr)
+                ? cap.SubnetCidr
+                : UnknownNotReportedText;
+
+        var sleep = string.IsNullOrWhiteSpace(cap.SleepCapability) ? "Unknown" : cap.SleepCapability;
+        var hibernate = string.IsNullOrWhiteSpace(cap.HibernateCapability) ? "Unknown" : cap.HibernateCapability;
+        var shutdown = string.IsNullOrWhiteSpace(cap.ShutdownCapability) ? "Unknown" : cap.ShutdownCapability;
+        WakePowerStatesText = $"Sleep: {sleep} · Hibernate: {hibernate} · Shutdown: {shutdown}";
+    }
+
+    private void ApplyWakeRequests(ApiResult<IReadOnlyList<WakeRequestDto>> wakeRequestsResult)
+    {
+        WakeRequests.Clear();
+
+        if (!wakeRequestsResult.IsSuccess || wakeRequestsResult.Value is null)
+        {
+            EmptyWakeRequestsVisibility = Visibility.Visible;
+            return;
+        }
+
+        foreach (var req in wakeRequestsResult.Value
+                     .OrderByDescending(static r => r.CreatedAtUtc)
+                     .Take(10))
+        {
+            WakeRequests.Add(new WakeRequestItemViewModel(req, CanRequestWake, CancelWakeRequestAsync));
+        }
+
+        EmptyWakeRequestsVisibility = WakeRequests.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
     private void ClearDetails()
     {
         _currentSiteId = string.Empty;
@@ -1022,7 +1304,16 @@ public sealed partial class WorkstationDetailViewModel : ObservableObject
         CanRequestRdp = false;
         CanAccessBreakGlass = false;
         CanManageEscrow = false;
+        CanRequestWake = false;
+        IsWakeBusy = false;
         RemoteAccessScopeNote = "Select a workstation to evaluate LAN RDP and break-glass custody permissions.";
+        WakeScopeNote = "Select a workstation to inspect Wake on LAN capability and recent wake requests.";
+        WakeApprovalStatusText = UnknownNotReportedText;
+        WakeMacAddressText = UnknownNotReportedText;
+        WakeSubnetText = UnknownNotReportedText;
+        WakePowerStatesText = UnknownNotReportedText;
+        WakeReason = string.Empty;
+        IsWakeFeedbackOpen = false;
         RemoteAssistanceReason = string.Empty;
         RemoteAssistanceInvitationCommand = string.Empty;
         RemoteAssistanceConsentWarningText = string.Empty;
@@ -1035,6 +1326,7 @@ public sealed partial class WorkstationDetailViewModel : ObservableObject
         RecentAuditEvents.Clear();
         HardwareChanges.Clear();
         HealthEvents.Clear();
+        WakeRequests.Clear();
         EmptySessionsVisibility = Visibility.Visible;
         EmptyVolumesVisibility = Visibility.Visible;
         EmptyProcessesVisibility = Visibility.Visible;
@@ -1059,5 +1351,6 @@ public sealed partial class WorkstationDetailViewModel : ObservableObject
         HealthWarningsText = string.Empty;
         HealthWarningsVisibility = Visibility.Collapsed;
         EmptyHealthEventsVisibility = Visibility.Visible;
+        EmptyWakeRequestsVisibility = Visibility.Visible;
     }
 }

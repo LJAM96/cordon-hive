@@ -25,5 +25,6 @@
     <EmbeddedResource Include="Migrations\0007_SafeDeployments.sql" />
     <EmbeddedResource Include="Migrations\0008_FleetFoundations.sql" />
     <EmbeddedResource Include="Migrations\0009_SignedLifecycle.sql" />
+    <EmbeddedResource Include="Migrations\0010_PowerWakeOnLan.sql" />
   </ItemGroup>
 </Project>

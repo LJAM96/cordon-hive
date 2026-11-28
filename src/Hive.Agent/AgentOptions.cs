@@ -27,6 +27,12 @@ public sealed class AgentOptions
 
     public int FleetPollIntervalMinutes { get; set; } = 15;
 
+    public bool EnableWakeRelay { get; set; } = false;
+
+    public int WakeRelayPollIntervalSeconds { get; set; } = 15;
+
+    public List<string> AllowedWakeRelaySubnets { get; set; } = [];
+
     public bool IncludeCurrentUserRegistry { get; set; } = false;
 
     public List<PortableAppRule> PortableApps { get; set; } = [];

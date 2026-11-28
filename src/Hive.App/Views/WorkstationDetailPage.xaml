@@ -235,6 +235,132 @@
                 </StackPanel>
             </Border>
 
+            <Border
+                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                BorderThickness="1"
+                CornerRadius="8"
+                Padding="16">
+                <StackPanel Spacing="12">
+                    <Grid ColumnSpacing="12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0" Spacing="2">
+                            <TextBlock Text="Power &amp; Wake on LAN (E3)" Style="{ThemeResource SubtitleTextBlockStyle}" />
+                            <TextBlock
+                                Text="{x:Bind ViewModel.WakeScopeNote, Mode=OneWay}"
+                                Style="{ThemeResource CaptionTextBlockStyle}"
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                TextWrapping="Wrap" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Spacing="2" HorizontalAlignment="Right">
+                            <TextBlock
+                                Text="Capability Approval"
+                                Style="{ThemeResource CaptionTextBlockStyle}"
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                HorizontalAlignment="Right" />
+                            <TextBlock
+                                Text="{x:Bind ViewModel.WakeApprovalStatusText, Mode=OneWay}"
+                                Style="{ThemeResource BodyStrongTextBlockStyle}"
+                                HorizontalAlignment="Right"
+                                AutomationProperties.Name="Wake Capability Approval Status" />
+                        </StackPanel>
+                    </Grid>
+
+                    <TextBlock
+                        Text="Note: Offline ≠ Powered Off"
+                        Style="{ThemeResource CaptionTextBlockStyle}"
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+
+                    <InfoBar
+                        IsOpen="{x:Bind ViewModel.IsWakeFeedbackOpen, Mode=TwoWay}"
+                        Severity="{x:Bind ViewModel.WakeFeedbackSeverity, Mode=OneWay}"
+                        Title="{x:Bind ViewModel.WakeFeedbackTitle, Mode=OneWay}"
+                        Message="{x:Bind ViewModel.WakeFeedbackMessage, Mode=OneWay}"
+                        AutomationProperties.Name="Wake on LAN Status Banner" />
+
+                    <Grid ColumnSpacing="16" RowSpacing="8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+
+                        <StackPanel Grid.Column="0" Spacing="2">
+                            <TextBlock Text="MAC Address" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            <TextBlock Text="{x:Bind ViewModel.WakeMacAddressText, Mode=OneWay}" Style="{ThemeResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" />
+                        </StackPanel>
+
+                        <StackPanel Grid.Column="1" Spacing="2">
+                            <TextBlock Text="LAN Subnet &amp; Broadcast" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            <TextBlock Text="{x:Bind ViewModel.WakeSubnetText, Mode=OneWay}" Style="{ThemeResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" />
+                        </StackPanel>
+
+                        <StackPanel Grid.Column="2" Spacing="2">
+                            <TextBlock Text="Sleep / Hibernate / Shutdown" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            <TextBlock Text="{x:Bind ViewModel.WakePowerStatesText, Mode=OneWay}" Style="{ThemeResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Grid>
+
+                    <Grid ColumnSpacing="8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+
+                        <TextBox
+                            Grid.Column="0"
+                            Header="Wake Reason"
+                            PlaceholderText="e.g. Scheduled extraction or patching readiness"
+                            Text="{x:Bind ViewModel.WakeReason, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                            AutomationProperties.Name="Wake Reason" />
+
+                        <Button
+                            Grid.Column="1"
+                            Content="Send Wake on LAN"
+                            Style="{ThemeResource AccentButtonStyle}"
+                            VerticalAlignment="Bottom"
+                            Command="{x:Bind ViewModel.RequestWakeCommand}"
+                            AutomationProperties.Name="Send Wake on LAN" />
+                    </Grid>
+
+                    <StackPanel Spacing="6">
+                        <TextBlock Text="Recent Wake Requests" Style="{ThemeResource BodyStrongTextBlockStyle}" />
+                        <TextBlock
+                            Text="No wake requests recorded for this workstation."
+                            Visibility="{x:Bind ViewModel.EmptyWakeRequestsVisibility, Mode=OneWay}"
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+
+                        <ItemsControl ItemsSource="{x:Bind ViewModel.WakeRequests, Mode=OneWay}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:WakeRequestItemViewModel">
+                                    <Grid Padding="0,4" ColumnSpacing="12" AutomationProperties.Name="{x:Bind AccessibilityName}">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Grid.Column="0" Spacing="2">
+                                            <TextBlock Text="{x:Bind HeaderText}" Style="{ThemeResource BodyStrongTextBlockStyle}" />
+                                            <TextBlock Text="{x:Bind Reason}" Style="{ThemeResource CaptionTextBlockStyle}" TextWrapping="Wrap" />
+                                            <TextBlock Text="{x:Bind MetaText}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+                                        </StackPanel>
+                                        <Button
+                                            Grid.Column="1"
+                                            Content="Cancel"
+                                            VerticalAlignment="Center"
+                                            Visibility="{x:Bind CancelVisibility}"
+                                            Command="{x:Bind CancelCommand}"
+                                            AutomationProperties.Name="Cancel Wake Request" />
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
             <Grid ColumnSpacing="12" RowSpacing="12">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />

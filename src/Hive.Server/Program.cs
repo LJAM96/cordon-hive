@@ -51,6 +51,8 @@ builder.Services.Configure<DeploymentSigningOptions>(
     builder.Configuration.GetSection(DeploymentSigningOptions.SectionName));
 builder.Services.Configure<ComponentSigningOptions>(
     builder.Configuration.GetSection(ComponentSigningOptions.SectionName));
+builder.Services.Configure<WakePermitSigningOptions>(
+    builder.Configuration.GetSection(WakePermitSigningOptions.SectionName));
 builder.Services.Configure<TelemetryRetentionOptions>(
     builder.Configuration.GetSection(TelemetryRetentionOptions.SectionName));
 builder.Services.Configure<EnrollmentOptions>(
@@ -61,6 +63,7 @@ builder.Services.AddSingleton<JwtTokenService>();
 builder.Services.AddSingleton<IPackageArtifactStore, FileSystemPackageArtifactStore>();
 builder.Services.AddSingleton<ReleaseSigningService>();
 builder.Services.AddSingleton<ComponentReleaseSigningService>();
+builder.Services.AddSingleton<WakePermitSigningService>();
 builder.Services.AddSingleton<DeploymentControlState>();
 builder.Services.AddSingleton<PublisherRegistryService>();
 
@@ -98,6 +101,7 @@ if (usePostgres)
     builder.Services.AddSingleton<IDeploymentRepository, PostgresDeploymentRepository>();
     builder.Services.AddSingleton<IFleetIntelligenceRepository, PostgresFleetIntelligenceRepository>();
     builder.Services.AddSingleton<IComponentLifecycleRepository, PostgresComponentLifecycleRepository>();
+    builder.Services.AddSingleton<IPowerRepository, PostgresPowerRepository>();
 }
 else
 {
@@ -114,6 +118,7 @@ else
     builder.Services.AddSingleton<IDeploymentRepository, InMemoryDeploymentRepository>();
     builder.Services.AddSingleton<IFleetIntelligenceRepository, InMemoryFleetIntelligenceRepository>();
     builder.Services.AddSingleton<IComponentLifecycleRepository, InMemoryComponentLifecycleRepository>();
+    builder.Services.AddSingleton<IPowerRepository, InMemoryPowerRepository>();
 }
 
 builder.Services.AddSingleton<EscrowVaultService>();

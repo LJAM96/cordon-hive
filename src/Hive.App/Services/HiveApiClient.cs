@@ -461,6 +461,48 @@ public sealed class HiveApiClient : IDisposable
             includeIdempotencyHeader: true,
             cancellationToken);
 
+    public Task<ApiResult<WakeCapabilityDto>> GetWakeCapabilityAsync(
+        Guid deviceId,
+        CancellationToken cancellationToken = default) =>
+        GetJsonAsync<WakeCapabilityDto>(
+            $"{ProtocolConstants.ApiPrefix}/workstations/{deviceId:D}/wake-capability",
+            cancellationToken);
+
+    public Task<ApiResult<WakeRequestDto>> RequestWakeAsync(
+        Guid deviceId,
+        CreateWakeRequest request,
+        CancellationToken cancellationToken = default) =>
+        SendJsonAsync<CreateWakeRequest, WakeRequestDto>(
+            HttpMethod.Post,
+            $"{ProtocolConstants.ApiPrefix}/workstations/{deviceId:D}/wake",
+            request,
+            attachBearerToken: true,
+            allowRefreshRetry: true,
+            includeIdempotencyHeader: true,
+            cancellationToken);
+
+    public Task<ApiResult<IReadOnlyList<WakeRequestDto>>> GetWakeRequestsAsync(
+        Guid? targetDeviceId = null,
+        CancellationToken cancellationToken = default)
+    {
+        var path = targetDeviceId is { } did
+            ? $"{ProtocolConstants.ApiPrefix}/wake-requests?targetDeviceId={did:D}"
+            : $"{ProtocolConstants.ApiPrefix}/wake-requests";
+        return GetListAsync<WakeRequestDto>(path, "wake requests", cancellationToken);
+    }
+
+    public Task<ApiResult<WakeRequestDto>> CancelWakeRequestAsync(
+        Guid wakeRequestId,
+        CancellationToken cancellationToken = default) =>
+        SendJsonAsync<object, WakeRequestDto>(
+            HttpMethod.Post,
+            $"{ProtocolConstants.ApiPrefix}/wake-requests/{wakeRequestId:D}/cancel",
+            new { },
+            attachBearerToken: true,
+            allowRefreshRetry: true,
+            includeIdempotencyHeader: true,
+            cancellationToken);
+
     public Task<ApiResult<EscrowCredentialStatusDto>> GetEscrowCredentialStatusAsync(
         Guid deviceId,
         CancellationToken ct = default) =>

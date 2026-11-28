@@ -2,6 +2,7 @@ using Hive.Agent;
 using Hive.Infrastructure.Sqlite;
 using Hive.Windows.Fleet;
 using Hive.Windows.Inventory;
+using Hive.Windows.Power;
 using Hive.Windows.SystemInfo;
 using Hive.Windows.Telemetry;
 using Microsoft.Extensions.Configuration;
@@ -62,6 +63,8 @@ builder.Services.AddSingleton<ISoftwareInventoryCollector, WindowsSoftwareInvent
 builder.Services.AddSingleton<IHardwareInventoryCollector, WindowsHardwareInventoryCollector>();
 builder.Services.AddSingleton<IOsObservationCollector, WindowsOsObservationCollector>();
 builder.Services.AddSingleton<IEventLogHealthCollector, WindowsEventLogHealthCollector>();
+builder.Services.AddSingleton<IUdpBroadcastTransport, WindowsUdpBroadcastTransport>();
+builder.Services.AddSingleton<WakeOnLanRelayExecutor>();
 builder.Services.AddSingleton<AgentRuntimeState>();
 builder.Services.AddSingleton<AgentHttpClientFactory>();
 builder.Services.AddSingleton(sp => sp.GetRequiredService<AgentHttpClientFactory>().CreateClient());
@@ -70,6 +73,7 @@ builder.Services.AddHostedService<HeartbeatWorker>();
 builder.Services.AddHostedService<TelemetryWorker>();
 builder.Services.AddHostedService<InventoryWorker>();
 builder.Services.AddHostedService<FleetIntelligenceWorker>();
+builder.Services.AddHostedService<WakeRelayWorker>();
 builder.Services.AddHostedService<AgentUserIpcWorker>();
 
 var host = builder.Build();

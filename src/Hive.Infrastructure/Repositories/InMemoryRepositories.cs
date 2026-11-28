@@ -48,6 +48,9 @@ public sealed class InMemoryHiveStore
     internal readonly Dictionary<Guid, ComponentRollbackPermitDto> ComponentRollbackPermits = new();
     internal readonly Dictionary<Guid, ComponentUpdateAttemptDto> ComponentUpdateAttempts = new();
     internal readonly List<ComponentUpdateEventRecord> ComponentUpdateEvents = new();
+    internal readonly Dictionary<Guid, WakeCapabilityDto> WakeCapabilities = new();
+    internal readonly Dictionary<Guid, WakeRequestRecord> WakeRequests = new();
+    internal readonly List<WakeAttemptRecord> WakeAttempts = new();
 }
 
 public sealed class InMemoryDeviceRepository : IDeviceRepository
