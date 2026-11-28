@@ -243,6 +243,30 @@ public static class ScopeAuthorizationService
         actor.HasAnyRole(HiveRole.Administrator, HiveRole.Supervisor, HiveRole.Auditor) &&
         actor.CanAccessSite(siteId);
 
+    public static bool CanViewTicket(ActorIdentity actor, string siteId, string reporterUserSid)
+    {
+        if (actor.IsDevice || !actor.CanAccessSite(siteId))
+        {
+            return false;
+        }
+
+        return actor.HasAnyRole(HiveRole.Administrator, HiveRole.Supervisor, HiveRole.Auditor) ||
+               (!string.IsNullOrWhiteSpace(reporterUserSid) &&
+                string.Equals(actor.UserSid, reporterUserSid, StringComparison.OrdinalIgnoreCase));
+    }
+
+    public static bool CanManageSupportQueue(ActorIdentity actor, string siteId) =>
+        !actor.IsDevice &&
+        actor.HasAnyRole(HiveRole.Administrator, HiveRole.Supervisor) &&
+        actor.CanAccessSite(siteId);
+
+    public static bool CanApproveSupportRequest(ActorIdentity actor, string siteId, string reporterUserSid) =>
+        !actor.IsDevice &&
+        actor.HasAnyRole(HiveRole.Administrator, HiveRole.Supervisor) &&
+        actor.CanAccessSite(siteId) &&
+        !string.IsNullOrWhiteSpace(reporterUserSid) &&
+        !string.Equals(actor.UserSid, reporterUserSid, StringComparison.OrdinalIgnoreCase);
+
     public static bool CanSendHeartbeat(ActorIdentity actor, Guid deviceId) =>
         actor.IsDevice &&
         actor.DeviceId == deviceId;

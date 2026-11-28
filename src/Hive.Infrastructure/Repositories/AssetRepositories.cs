@@ -890,25 +890,61 @@ public sealed class PostgresAssetRepository : IAssetRepository
         DateTimeOffset nowUtc,
         CancellationToken cancellationToken = default)
     {
+        await using var conn = await _dataSource.OpenConnectionAsync(cancellationToken);
+        await using var tx = await conn.BeginTransactionAsync(cancellationToken);
+
+        var result = await TransferAssetInTransactionAsync(
+            conn,
+            tx,
+            assetId,
+            assignedUserSid,
+            assignedDeviceId,
+            newLocationLabel,
+            reason,
+            expectedRowVersion,
+            actorSid,
+            nowUtc,
+            cancellationToken);
+
+        if (result.Status == AssetMutationStatus.Success)
+        {
+            await tx.CommitAsync(cancellationToken);
+        }
+        else
+        {
+            await tx.RollbackAsync(cancellationToken);
+        }
+
+        return result;
+    }
+
+    internal static async Task<AssetMutationResult> TransferAssetInTransactionAsync(
+        NpgsqlConnection conn,
+        NpgsqlTransaction tx,
+        Guid assetId,
+        string? assignedUserSid,
+        Guid? assignedDeviceId,
+        string? newLocationLabel,
+        string reason,
+        long expectedRowVersion,
+        string actorSid,
+        DateTimeOffset nowUtc,
+        CancellationToken cancellationToken = default)
+    {
         var normalizedUser = RepositoryNormalization.NormalizeOptional(assignedUserSid);
         var normalizedLocation = RepositoryNormalization.NormalizeOptional(newLocationLabel);
         var trimmedReason = reason.Trim();
         var hasAssignee = normalizedUser is not null || assignedDeviceId.HasValue;
 
-        await using var conn = await _dataSource.OpenConnectionAsync(cancellationToken);
-        await using var tx = await conn.BeginTransactionAsync(cancellationToken);
-
         var existing = await LoadAssetForUpdateAsync(conn, tx, assetId, cancellationToken);
         if (existing is null)
         {
-            await tx.RollbackAsync(cancellationToken);
             return new AssetMutationResult(AssetMutationStatus.NotFound, null, $"Asset '{assetId:D}' was not found.");
         }
 
         if (existing.RowVersion != expectedRowVersion)
         {
             var hydrated = await LoadDetailAsync(conn, tx, assetId, cancellationToken);
-            await tx.RollbackAsync(cancellationToken);
             return new AssetMutationResult(
                 AssetMutationStatus.ConcurrencyConflict,
                 hydrated,
@@ -920,7 +956,6 @@ public sealed class PostgresAssetRepository : IAssetRepository
         if (targetStatus is null)
         {
             var hydrated = await LoadDetailAsync(conn, tx, assetId, cancellationToken);
-            await tx.RollbackAsync(cancellationToken);
             return new AssetMutationResult(
                 AssetMutationStatus.IllegalTransition,
                 hydrated,
@@ -1005,8 +1040,6 @@ public sealed class PostgresAssetRepository : IAssetRepository
             cancellationToken);
 
         var updated = await LoadDetailAsync(conn, tx, assetId, cancellationToken);
-        await tx.CommitAsync(cancellationToken);
-
         return new AssetMutationResult(AssetMutationStatus.Success, updated);
     }
 

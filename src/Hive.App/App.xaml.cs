@@ -14,6 +14,7 @@ public partial class App : Application
     public static HiveApiClient ApiClient { get; } = new(Settings);
     public static LocalAgentIpcClient LocalAgentIpcClient { get; } = new();
     public static UserNotificationCache NotificationCache { get; } = new();
+    public static UserSupportDraftStore SupportDraftStore { get; } = new();
     public static AppToastNotifier ToastNotifier { get; } = new();
     public static MainViewModel MainViewModel { get; } = new(ApiClient, Settings);
     public static WorkstationsViewModel WorkstationsViewModel { get; } = new(ApiClient, MainViewModel);
@@ -25,6 +26,7 @@ public partial class App : Application
     public static AuditViewModel AuditViewModel { get; } = new(ApiClient, MainViewModel);
     public static UpdatesViewModel UpdatesViewModel { get; } = new(LocalAgentIpcClient, ApiClient, MainViewModel);
     public static NotificationsViewModel NotificationsViewModel { get; } = new(ApiClient, MainViewModel, NotificationCache, ToastNotifier);
+    public static SupportViewModel SupportViewModel { get; } = new(ApiClient, LocalAgentIpcClient, MainViewModel, SupportDraftStore);
     public static MainWindow? MainWindowInstance { get; private set; }
 
     public App()

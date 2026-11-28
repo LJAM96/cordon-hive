@@ -36,6 +36,7 @@ public sealed partial class MainViewModel : ObservableObject
         public const string Deployments = "Deployments";
         public const string Updates = "Updates";
         public const string Notifications = "Notifications";
+        public const string Support = "Support";
         public const string Audit = "Audit";
         public const string Settings = "Settings";
     }
@@ -56,6 +57,7 @@ public sealed partial class MainViewModel : ObservableObject
         PageKeys.Software,
         PageKeys.Updates,
         PageKeys.Notifications,
+        PageKeys.Support,
         PageKeys.Settings
     };
 
@@ -372,6 +374,7 @@ public sealed partial class MainViewModel : ObservableObject
 
         AddNavItem(PageKeys.Updates, "Updates", Symbol.Sync);
         AddNavItem(PageKeys.Notifications, "Notifications", Symbol.Mail);
+        AddNavItem(PageKeys.Support, "Support", Symbol.Help);
 
         if (isSupervisorOrHigher)
         {

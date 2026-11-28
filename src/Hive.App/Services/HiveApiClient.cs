@@ -876,6 +876,161 @@ public Task<ApiResult<OperationalStatusDto>> GetOperationalStatusAsync(
             $"{ProtocolConstants.ApiPrefix}/assets/{assetId:D}/qr-payload",
             cancellationToken);
 
+    public Task<ApiResult<IReadOnlyList<SupportTicketDto>>> GetSupportTicketsAsync(
+        string? siteId = null,
+        CancellationToken cancellationToken = default)
+    {
+        var path = string.IsNullOrWhiteSpace(siteId)
+            ? $"{ProtocolConstants.ApiPrefix}/support/tickets"
+            : $"{ProtocolConstants.ApiPrefix}/support/tickets?siteId={Uri.EscapeDataString(siteId.Trim())}";
+        return GetListAsync<SupportTicketDto>(path, "support tickets", cancellationToken);
+    }
+
+    public Task<ApiResult<SupportTicketDto>> GetSupportTicketAsync(
+        Guid ticketId,
+        CancellationToken cancellationToken = default) =>
+        GetJsonAsync<SupportTicketDto>(
+            $"{ProtocolConstants.ApiPrefix}/support/tickets/{ticketId:D}",
+            cancellationToken);
+
+    public Task<ApiResult<SupportTicketDto>> CreateSupportTicketAsync(
+        CreateSupportTicketRequest request,
+        CancellationToken cancellationToken = default) =>
+        SendJsonAsync<CreateSupportTicketRequest, SupportTicketDto>(
+            HttpMethod.Post,
+            $"{ProtocolConstants.ApiPrefix}/support/tickets",
+            request,
+            attachBearerToken: true,
+            allowRefreshRetry: true,
+            includeIdempotencyHeader: true,
+            cancellationToken);
+
+    public Task<ApiResult<TicketCommentDto>> AddSupportTicketCommentAsync(
+        Guid ticketId,
+        AddTicketCommentRequest request,
+        CancellationToken cancellationToken = default) =>
+        SendJsonAsync<AddTicketCommentRequest, TicketCommentDto>(
+            HttpMethod.Post,
+            $"{ProtocolConstants.ApiPrefix}/support/tickets/{ticketId:D}/comments",
+            request,
+            attachBearerToken: true,
+            allowRefreshRetry: true,
+            includeIdempotencyHeader: true,
+            cancellationToken);
+
+    public Task<ApiResult<SupportTicketDto>> UpdateSupportTicketWorkflowAsync(
+        Guid ticketId,
+        UpdateTicketWorkflowRequest request,
+        CancellationToken cancellationToken = default) =>
+        SendJsonAsync<UpdateTicketWorkflowRequest, SupportTicketDto>(
+            HttpMethod.Post,
+            $"{ProtocolConstants.ApiPrefix}/support/tickets/{ticketId:D}/workflow",
+            request,
+            attachBearerToken: true,
+            allowRefreshRetry: true,
+            includeIdempotencyHeader: true,
+            cancellationToken);
+
+    public Task<ApiResult<SupportTicketDto>> ApproveSupportTicketAsync(
+        Guid ticketId,
+        ApproveTicketRequest request,
+        CancellationToken cancellationToken = default) =>
+        SendJsonAsync<ApproveTicketRequest, SupportTicketDto>(
+            HttpMethod.Post,
+            $"{ProtocolConstants.ApiPrefix}/support/tickets/{ticketId:D}/approve",
+            request,
+            attachBearerToken: true,
+            allowRefreshRetry: true,
+            includeIdempotencyHeader: true,
+            cancellationToken);
+
+    public Task<ApiResult<SupportTicketDto>> FulfillEquipmentRequestAsync(
+        Guid ticketId,
+        FulfillEquipmentRequest request,
+        CancellationToken cancellationToken = default) =>
+        SendJsonAsync<FulfillEquipmentRequest, SupportTicketDto>(
+            HttpMethod.Post,
+            $"{ProtocolConstants.ApiPrefix}/support/tickets/{ticketId:D}/fulfill-equipment",
+            request,
+            attachBearerToken: true,
+            allowRefreshRetry: true,
+            includeIdempotencyHeader: true,
+            cancellationToken);
+
+    public async Task<ApiResult<TicketAttachmentDto>> UploadSupportTicketAttachmentAsync(
+        Guid ticketId,
+        string fileName,
+        byte[] payload,
+        string? contentType = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(fileName);
+        ArgumentNullException.ThrowIfNull(payload);
+
+        try
+        {
+            var idempotencyKey = Guid.NewGuid().ToString("N");
+            var effectiveContentType = string.IsNullOrWhiteSpace(contentType)
+                ? "application/octet-stream"
+                : contentType.Trim();
+
+            using var response = await SendWithAuthRetryAsync(
+                () =>
+                {
+                    var message = new HttpRequestMessage(
+                        HttpMethod.Post,
+                        BuildEndpointUri($"{ProtocolConstants.ApiPrefix}/support/tickets/{ticketId:D}/attachments"));
+                    message.Headers.Add(ProtocolConstants.CorrelationIdHeader, Guid.NewGuid().ToString("N"));
+                    message.Headers.Add(ProtocolConstants.IdempotencyKeyHeader, idempotencyKey);
+
+                    var multipart = new MultipartFormDataContent();
+                    var fileContent = new ByteArrayContent(payload);
+                    fileContent.Headers.ContentType = MediaTypeHeaderValue.Parse(effectiveContentType);
+                    multipart.Add(fileContent, "file", Path.GetFileName(fileName));
+                    message.Content = multipart;
+                    return message;
+                },
+                attachBearerToken: true,
+                allowRefreshRetry: true,
+                cancellationToken).ConfigureAwait(false);
+
+            if (!response.IsSuccessStatusCode)
+            {
+                return MapHttpError<TicketAttachmentDto>(
+                    response.StatusCode,
+                    await SafeReadErrorAsync(response, cancellationToken).ConfigureAwait(false));
+            }
+
+            var dto = await response.Content.ReadFromJsonAsync<TicketAttachmentDto>(JsonOptions, cancellationToken).ConfigureAwait(false);
+            if (dto is null)
+            {
+                return ApiResult<TicketAttachmentDto>.Failure(
+                    ApiErrorKind.InvalidResponse,
+                    "Empty attachment response from Hive server.");
+            }
+
+            return ApiResult<TicketAttachmentDto>.Success(dto, response.StatusCode);
+        }
+        catch (HttpRequestException ex)
+        {
+            return ApiResult<TicketAttachmentDto>.Failure(
+                ApiErrorKind.Offline,
+                $"Hive server unreachable on LAN ({ex.Message}).");
+        }
+        catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return ApiResult<TicketAttachmentDto>.Failure(
+                ApiErrorKind.Offline,
+                "Hive server request timed out.");
+        }
+        catch (JsonException)
+        {
+            return ApiResult<TicketAttachmentDto>.Failure(
+                ApiErrorKind.InvalidResponse,
+                "Received invalid attachment JSON from Hive server.");
+        }
+    }
+
 private static List<string> BuildAuditQueryParameters(
     string? siteId,
     string? action,

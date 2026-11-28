@@ -1,0 +1,730 @@
+<Page
+    x:Class="Hive.App.Views.SupportPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:vm="using:Hive.App.ViewModels">
+
+    <ScrollViewer>
+        <StackPanel Spacing="16" Padding="4">
+            <!-- Header -->
+            <Grid ColumnSpacing="12" RowSpacing="8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Column="0" Spacing="2">
+                    <TextBlock
+                        Text="IT Support &amp; Equipment Requests"
+                        Style="{ThemeResource TitleTextBlockStyle}"
+                        AutomationProperties.Name="Support Desk Heading" />
+                    <StackPanel Orientation="Horizontal" Spacing="16">
+                        <TextBlock
+                            Text="{x:Bind ViewModel.RoleScopeSummaryText, Mode=OneWay}"
+                            Style="{ThemeResource BodyStrongTextBlockStyle}" />
+                        <TextBlock
+                            Text="{x:Bind ViewModel.LastRefreshedLocalText, Mode=OneWay}"
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    </StackPanel>
+                </StackPanel>
+
+                <Button
+                    Grid.Column="1"
+                    Content="Sync Drafts"
+                    IsEnabled="{x:Bind ViewModel.IsNotBusy, Mode=OneWay}"
+                    Command="{x:Bind ViewModel.SyncDraftsCommand}"
+                    VerticalAlignment="Center"
+                    AutomationProperties.Name="Sync Offline Support Drafts" />
+
+                <Button
+                    Grid.Column="2"
+                    Content="Refresh"
+                    Style="{ThemeResource AccentButtonStyle}"
+                    IsEnabled="{x:Bind ViewModel.IsNotBusy, Mode=OneWay}"
+                    Command="{x:Bind ViewModel.RefreshCommand}"
+                    VerticalAlignment="Center"
+                    AutomationProperties.Name="Refresh Support Tickets" />
+            </Grid>
+
+            <InfoBar
+                IsOpen="{x:Bind ViewModel.IsFeedbackOpen, Mode=TwoWay}"
+                Severity="{x:Bind ViewModel.FeedbackSeverity, Mode=OneWay}"
+                Title="{x:Bind ViewModel.FeedbackTitle, Mode=OneWay}"
+                Message="{x:Bind ViewModel.FeedbackMessage, Mode=OneWay}"
+                AutomationProperties.Name="Support Status Banner" />
+
+            <!-- Pending Offline Drafts (DPAPI encrypted per-user SID) -->
+            <Border
+                Visibility="{x:Bind ViewModel.PendingDraftsVisibility, Mode=OneWay}"
+                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                BorderThickness="1"
+                CornerRadius="8"
+                Padding="16">
+                <StackPanel Spacing="10">
+                    <Grid>
+                        <TextBlock Text="Offline Support Drafts (DPAPI Encrypted)" Style="{ThemeResource SubtitleTextBlockStyle}" />
+                        <TextBlock
+                            Text="{x:Bind ViewModel.PendingDraftsCountText, Mode=OneWay}"
+                            HorizontalAlignment="Right"
+                            VerticalAlignment="Center"
+                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    </Grid>
+
+                    <ListView
+                        ItemsSource="{x:Bind ViewModel.PendingDrafts, Mode=OneWay}"
+                        SelectionMode="None"
+                        MaxHeight="220"
+                        AutomationProperties.Name="Pending Support Drafts List">
+                        <ListView.ItemTemplate>
+                            <DataTemplate x:DataType="vm:SupportDraftItemViewModel">
+                                <Grid ColumnSpacing="12" Padding="4,8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0" Spacing="2">
+                                        <TextBlock Text="{x:Bind Title}" Style="{ThemeResource BodyStrongTextBlockStyle}" />
+                                        <TextBlock Text="{x:Bind Summary}" Style="{ThemeResource CaptionTextBlockStyle}" />
+                                        <TextBlock
+                                            Text="{x:Bind ErrorText}"
+                                            Style="{ThemeResource CaptionTextBlockStyle}"
+                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                            TextWrapping="Wrap" />
+                                    </StackPanel>
+                                    <Button
+                                        Grid.Column="1"
+                                        Content="Edit"
+                                        Tag="{x:Bind}"
+                                        Click="LoadDraftButton_Click"
+                                        VerticalAlignment="Center" />
+                                    <Button
+                                        Grid.Column="2"
+                                        Content="Delete"
+                                        Tag="{x:Bind}"
+                                        Click="DeleteDraftButton_Click"
+                                        VerticalAlignment="Center" />
+                                </Grid>
+                            </DataTemplate>
+                        </ListView.ItemTemplate>
+                    </ListView>
+                </StackPanel>
+            </Border>
+
+            <Grid ColumnSpacing="16" RowSpacing="16">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="1.25*" />
+                    <ColumnDefinition Width="1.35*" />
+                </Grid.ColumnDefinitions>
+
+                <!-- Left Column: Ticket Queue + Create Ticket Form -->
+                <StackPanel Grid.Column="0" Spacing="16">
+                    <!-- Ticket Queue -->
+                    <Border
+                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                        BorderThickness="1"
+                        CornerRadius="8"
+                        Padding="16">
+                        <StackPanel Spacing="10">
+                            <TextBlock Text="Ticket Queue" Style="{ThemeResource SubtitleTextBlockStyle}" />
+
+                            <Grid ColumnSpacing="8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="1*" />
+                                    <ColumnDefinition Width="1*" />
+                                    <ColumnDefinition Width="1.3*" />
+                                </Grid.ColumnDefinitions>
+
+                                <ComboBox
+                                    Grid.Column="0"
+                                    Header="Status"
+                                    HorizontalAlignment="Stretch"
+                                    ItemsSource="{x:Bind ViewModel.StatusFilterOptions}"
+                                    SelectedItem="{x:Bind ViewModel.FilterStatus, Mode=TwoWay}"
+                                    AutomationProperties.Name="Filter Tickets By Status" />
+
+                                <TextBox
+                                    Grid.Column="1"
+                                    Header="Site Filter"
+                                    PlaceholderText="e.g. site-a"
+                                    Text="{x:Bind ViewModel.FilterSiteId, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                    AutomationProperties.Name="Filter Tickets By Site" />
+
+                                <TextBox
+                                    Grid.Column="2"
+                                    Header="Search"
+                                    PlaceholderText="Number, title, description..."
+                                    Text="{x:Bind ViewModel.SearchQuery, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                    AutomationProperties.Name="Search Support Tickets" />
+                            </Grid>
+
+                            <TextBlock
+                                Text="No support tickets match the current filter within your role and site scope."
+                                Visibility="{x:Bind ViewModel.EmptyTicketsVisibility, Mode=OneWay}"
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                TextWrapping="Wrap" />
+
+                            <ListView
+                                ItemsSource="{x:Bind ViewModel.Tickets, Mode=OneWay}"
+                                SelectedItem="{x:Bind ViewModel.SelectedTicket, Mode=TwoWay}"
+                                MaxHeight="380"
+                                AutomationProperties.Name="Support Tickets List">
+                                <ListView.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:SupportTicketItemViewModel">
+                                        <Border
+                                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                            BorderThickness="0,0,0,1"
+                                            Padding="6,10"
+                                            AutomationProperties.Name="{x:Bind AccessibilityName}">
+                                            <Grid ColumnSpacing="10">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+
+                                                <StackPanel Grid.Column="0" Spacing="3">
+                                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                                        <TextBlock Text="{x:Bind TicketNumber}" Style="{ThemeResource BodyStrongTextBlockStyle}" />
+                                                        <TextBlock Text="{x:Bind TicketType}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                                        <TextBlock Text="{x:Bind Severity}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                                    </StackPanel>
+                                                    <TextBlock Text="{x:Bind Title}" TextWrapping="Wrap" />
+                                                    <StackPanel Orientation="Horizontal" Spacing="10">
+                                                        <TextBlock Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}">
+                                                            <Run Text="Site: " />
+                                                            <Run Text="{x:Bind SiteId}" />
+                                                        </TextBlock>
+                                                        <TextBlock Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}">
+                                                            <Run Text="Reporter: " />
+                                                            <Run Text="{x:Bind ReporterDisplayName}" />
+                                                        </TextBlock>
+                                                        <TextBlock
+                                                            Text="{x:Bind QuantitySummary}"
+                                                            Style="{ThemeResource CaptionTextBlockStyle}"
+                                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                                    </StackPanel>
+                                                </StackPanel>
+
+                                                <StackPanel Grid.Column="1" HorizontalAlignment="Right" Spacing="2">
+                                                    <TextBlock Text="{x:Bind Status}" Style="{ThemeResource BodyStrongTextBlockStyle}" HorizontalAlignment="Right" />
+                                                    <TextBlock
+                                                        Text="{x:Bind ApprovalState}"
+                                                        Style="{ThemeResource CaptionTextBlockStyle}"
+                                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                        HorizontalAlignment="Right" />
+                                                    <TextBlock
+                                                        Text="{x:Bind UpdatedLocalText}"
+                                                        Style="{ThemeResource CaptionTextBlockStyle}"
+                                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                        HorizontalAlignment="Right" />
+                                                </StackPanel>
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ListView.ItemTemplate>
+                            </ListView>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Create Support Ticket / Equipment Request Form -->
+                    <Border
+                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                        BorderThickness="1"
+                        CornerRadius="8"
+                        Padding="16">
+                        <StackPanel Spacing="10">
+                            <TextBlock Text="New Support Ticket / Equipment Request" Style="{ThemeResource SubtitleTextBlockStyle}" />
+
+                            <Grid ColumnSpacing="8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+
+                                <TextBox
+                                    Grid.Column="0"
+                                    Header="Site ID"
+                                    PlaceholderText="e.g. site-a"
+                                    Text="{x:Bind ViewModel.NewSiteId, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                    AutomationProperties.Name="New Ticket Site ID" />
+
+                                <ComboBox
+                                    Grid.Column="1"
+                                    Header="Ticket Type"
+                                    HorizontalAlignment="Stretch"
+                                    ItemsSource="{x:Bind ViewModel.TicketTypeOptions}"
+                                    SelectedItem="{x:Bind ViewModel.SelectedTicketType, Mode=TwoWay}"
+                                    AutomationProperties.Name="New Ticket Type" />
+
+                                <ComboBox
+                                    Grid.Column="2"
+                                    Header="Severity"
+                                    HorizontalAlignment="Stretch"
+                                    ItemsSource="{x:Bind ViewModel.SeverityOptions}"
+                                    SelectedItem="{x:Bind ViewModel.SelectedSeverity, Mode=TwoWay}"
+                                    AutomationProperties.Name="New Ticket Severity" />
+                            </Grid>
+
+                            <TextBox
+                                Header="Title"
+                                PlaceholderText="Short summary of fault, incident, or equipment request"
+                                Text="{x:Bind ViewModel.NewTitle, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                AutomationProperties.Name="New Ticket Title" />
+
+                            <TextBox
+                                Header="Description"
+                                PlaceholderText="Include lab workstation details (never include case exhibit filenames or secrets)"
+                                AcceptsReturn="True"
+                                TextWrapping="Wrap"
+                                MinHeight="72"
+                                Text="{x:Bind ViewModel.NewDescription, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                AutomationProperties.Name="New Ticket Description" />
+
+                            <Grid ColumnSpacing="8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+
+                                <TextBox
+                                    Grid.Column="0"
+                                    Header="Related Asset ID (optional GUID)"
+                                    PlaceholderText="Asset GUID"
+                                    Text="{x:Bind ViewModel.NewAssetIdText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                    AutomationProperties.Name="Related Asset ID" />
+
+                                <TextBox
+                                    Grid.Column="1"
+                                    Header="Related Device ID (optional GUID)"
+                                    PlaceholderText="Device GUID"
+                                    Text="{x:Bind ViewModel.NewDeviceIdText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                    AutomationProperties.Name="Related Device ID" />
+                            </Grid>
+
+                            <Grid ColumnSpacing="8" Visibility="{x:Bind ViewModel.EquipmentFieldsVisibility, Mode=OneWay}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="1.5*" />
+                                    <ColumnDefinition Width="1*" />
+                                </Grid.ColumnDefinitions>
+
+                                <ComboBox
+                                    Grid.Column="0"
+                                    Header="Requested Equipment Category"
+                                    HorizontalAlignment="Stretch"
+                                    ItemsSource="{x:Bind ViewModel.RequestedCategoryOptions}"
+                                    SelectedItem="{x:Bind ViewModel.NewRequestedAssetCategory, Mode=TwoWay}"
+                                    AutomationProperties.Name="Requested Equipment Category" />
+
+                                <NumberBox
+                                    Grid.Column="1"
+                                    Header="Quantity"
+                                    Minimum="1"
+                                    Maximum="100"
+                                    SpinButtonPlacementMode="Inline"
+                                    Value="{x:Bind ViewModel.NewRequestedQuantity, Mode=TwoWay}"
+                                    AutomationProperties.Name="Requested Equipment Quantity" />
+                            </Grid>
+
+                            <!-- Diagnostic Preview & Opt-In Toggles -->
+                            <Border
+                                Background="{ThemeResource LayerFillColorAltBrush}"
+                                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                BorderThickness="1"
+                                CornerRadius="6"
+                                Padding="10">
+                                <StackPanel Spacing="8">
+                                    <Grid>
+                                        <CheckBox
+                                            Content="Attach sanitized diagnostic preview"
+                                            IsChecked="{x:Bind ViewModel.AttachDiagnosticBundle, Mode=TwoWay}"
+                                            AutomationProperties.Name="Attach Sanitized Diagnostic Preview" />
+                                        <Button
+                                            Content="Preview Diagnostics"
+                                            HorizontalAlignment="Right"
+                                            Command="{x:Bind ViewModel.CaptureDiagnosticPreviewCommand}"
+                                            AutomationProperties.Name="Preview Diagnostics" />
+                                    </Grid>
+
+                                    <Grid ColumnSpacing="12">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Grid.Column="0" Spacing="2">
+                                            <CheckBox Content="Include Device ID" IsChecked="{x:Bind ViewModel.IncludeDeviceId, Mode=TwoWay}" />
+                                            <CheckBox Content="Include Hostname" IsChecked="{x:Bind ViewModel.IncludeHostname, Mode=TwoWay}" />
+                                            <CheckBox Content="Include OS Version" IsChecked="{x:Bind ViewModel.IncludeOsVersion, Mode=TwoWay}" />
+                                            <CheckBox Content="Include Agent Version" IsChecked="{x:Bind ViewModel.IncludeAgentVersion, Mode=TwoWay}" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="1" Spacing="2">
+                                            <CheckBox Content="Include Redacted User SID" IsChecked="{x:Bind ViewModel.IncludeRedactedUserSid, Mode=TwoWay}" />
+                                            <CheckBox Content="Include Network Summary" IsChecked="{x:Bind ViewModel.IncludeNetworkSummary, Mode=TwoWay}" />
+                                            <CheckBox Content="Include Health Summary" IsChecked="{x:Bind ViewModel.IncludeHealthSummary, Mode=TwoWay}" />
+                                            <CheckBox Content="Include Recent Event Summary" IsChecked="{x:Bind ViewModel.IncludeRecentEventSummary, Mode=TwoWay}" />
+                                        </StackPanel>
+                                    </Grid>
+
+                                    <TextBlock
+                                        Text="{x:Bind ViewModel.DiagnosticPreviewSummaryText, Mode=OneWay}"
+                                        Style="{ThemeResource CaptionTextBlockStyle}"
+                                        TextWrapping="Wrap" />
+                                    <TextBlock
+                                        Text="{x:Bind ViewModel.DiagnosticIncludedFieldsText, Mode=OneWay}"
+                                        Style="{ThemeResource CaptionTextBlockStyle}"
+                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                        TextWrapping="Wrap" />
+                                    <TextBlock
+                                        Text="{x:Bind ViewModel.DiagnosticRemovedFieldsText, Mode=OneWay}"
+                                        Style="{ThemeResource CaptionTextBlockStyle}"
+                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                        TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Border>
+
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Button
+                                    Content="Submit Ticket"
+                                    Style="{ThemeResource AccentButtonStyle}"
+                                    Command="{x:Bind ViewModel.SubmitTicketCommand}"
+                                    AutomationProperties.Name="Submit Support Ticket" />
+                                <Button
+                                    Content="Save Offline Draft"
+                                    Command="{x:Bind ViewModel.SaveDraftCommand}"
+                                    AutomationProperties.Name="Save Offline Draft" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+
+                <!-- Right Column: Selected Ticket Detail, Comments, Attachments, Workflow / Approval / Fulfilment -->
+                <StackPanel Grid.Column="1" Spacing="16">
+                    <Border
+                        Visibility="{x:Bind ViewModel.NoSelectedTicketVisibility, Mode=OneWay}"
+                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                        BorderThickness="1"
+                        CornerRadius="8"
+                        Padding="16">
+                        <StackPanel Spacing="6">
+                            <TextBlock Text="{x:Bind ViewModel.SelectedTicketHeaderText, Mode=OneWay}" Style="{ThemeResource SubtitleTextBlockStyle}" />
+                            <TextBlock
+                                Text="{x:Bind ViewModel.SelectedTicketMetaText, Mode=OneWay}"
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Border>
+
+                    <StackPanel Spacing="16" Visibility="{x:Bind ViewModel.SelectedTicketVisibility, Mode=OneWay}">
+                        <!-- Ticket Summary & Diagnostic Snapshot -->
+                        <Border
+                            Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                            BorderThickness="1"
+                            CornerRadius="8"
+                            Padding="16">
+                            <StackPanel Spacing="10">
+                                <TextBlock
+                                    Text="{x:Bind ViewModel.SelectedTicketHeaderText, Mode=OneWay}"
+                                    Style="{ThemeResource SubtitleTextBlockStyle}"
+                                    TextWrapping="Wrap" />
+                                <TextBlock
+                                    Text="{x:Bind ViewModel.SelectedTicketMetaText, Mode=OneWay}"
+                                    Style="{ThemeResource CaptionTextBlockStyle}"
+                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                    TextWrapping="Wrap" />
+                                <TextBlock
+                                    Text="{x:Bind ViewModel.SelectedTicketDescriptionText, Mode=OneWay}"
+                                    TextWrapping="Wrap" />
+
+                                <Border
+                                    Visibility="{x:Bind ViewModel.SelectedTicketDiagnosticsVisibility, Mode=OneWay}"
+                                    Background="{ThemeResource LayerFillColorAltBrush}"
+                                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="6"
+                                    Padding="10">
+                                    <StackPanel Spacing="4">
+                                        <TextBlock Text="Sanitized Diagnostic Bundle" Style="{ThemeResource BodyStrongTextBlockStyle}" />
+                                        <TextBlock
+                                            Text="{x:Bind ViewModel.SelectedTicketDiagnosticsText, Mode=OneWay}"
+                                            Style="{ThemeResource CaptionTextBlockStyle}"
+                                            TextWrapping="Wrap" />
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Supervisor/Admin Approval Panel -->
+                        <Border
+                            Visibility="{x:Bind ViewModel.ApproveSectionVisibility, Mode=OneWay}"
+                            Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                            BorderThickness="1"
+                            CornerRadius="8"
+                            Padding="16">
+                            <StackPanel Spacing="10">
+                                <TextBlock Text="Dual-Control Approval Decision" Style="{ThemeResource SubtitleTextBlockStyle}" />
+                                <TextBlock
+                                    Visibility="{x:Bind ViewModel.SelfApprovalBlockedVisibility, Mode=OneWay}"
+                                    Text="Dual-control enforcement: you cannot approve or reject your own request."
+                                    Style="{ThemeResource CaptionTextBlockStyle}"
+                                    Foreground="{ThemeResource SystemFillColorCautionBrush}"
+                                    TextWrapping="Wrap" />
+                                <TextBox
+                                    Header="Decision Reason (mandatory when rejecting)"
+                                    PlaceholderText="Approval or rejection rationale"
+                                    Text="{x:Bind ViewModel.ApprovalReason, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                    AutomationProperties.Name="Ticket Approval Reason" />
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <Button
+                                        Content="Approve Request"
+                                        Style="{ThemeResource AccentButtonStyle}"
+                                        Command="{x:Bind ViewModel.ApproveTicketCommand}"
+                                        AutomationProperties.Name="Approve Support Request" />
+                                    <Button
+                                        Content="Reject Request"
+                                        Command="{x:Bind ViewModel.RejectTicketCommand}"
+                                        AutomationProperties.Name="Reject Support Request" />
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Supervisor/Admin Equipment Fulfilment Panel -->
+                        <Border
+                            Visibility="{x:Bind ViewModel.FulfillSectionVisibility, Mode=OneWay}"
+                            Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                            BorderThickness="1"
+                            CornerRadius="8"
+                            Padding="16">
+                            <StackPanel Spacing="10">
+                                <TextBlock Text="Fulfil Equipment Request (Atomic Asset Transfer)" Style="{ThemeResource SubtitleTextBlockStyle}" />
+                                <TextBox
+                                    Header="Asset GUIDs (comma-separated)"
+                                    PlaceholderText="e.g. 11111111-..., 22222222-..."
+                                    Text="{x:Bind ViewModel.FulfillAssetIdsText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                    AutomationProperties.Name="Fulfill Asset IDs" />
+                                <TextBox
+                                    Header="Expected Asset RowVersions (comma-separated, matching order)"
+                                    PlaceholderText="e.g. 1, 2"
+                                    Text="{x:Bind ViewModel.FulfillAssetRowVersionsText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                    AutomationProperties.Name="Fulfill Asset RowVersions" />
+                                <Grid ColumnSpacing="8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBox
+                                        Grid.Column="0"
+                                        Header="Assign To User SID"
+                                        Text="{x:Bind ViewModel.FulfillAssignedUserSid, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                        AutomationProperties.Name="Fulfill Assigned User SID" />
+                                    <TextBox
+                                        Grid.Column="1"
+                                        Header="Assign To Device ID (optional GUID)"
+                                        Text="{x:Bind ViewModel.FulfillAssignedDeviceIdText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                        AutomationProperties.Name="Fulfill Assigned Device ID" />
+                                </Grid>
+                                <TextBox
+                                    Header="New Location Label (optional)"
+                                    PlaceholderText="e.g. Lab 1 / Bench 3"
+                                    Text="{x:Bind ViewModel.FulfillLocationLabel, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                    AutomationProperties.Name="Fulfill Location Label" />
+                                <TextBox
+                                    Header="Fulfilment Reason (mandatory)"
+                                    PlaceholderText="Custody transfer reason"
+                                    Text="{x:Bind ViewModel.FulfillReason, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                    AutomationProperties.Name="Fulfill Reason" />
+                                <Button
+                                    Content="Fulfil Equipment"
+                                    Style="{ThemeResource AccentButtonStyle}"
+                                    Command="{x:Bind ViewModel.FulfillEquipmentCommand}"
+                                    AutomationProperties.Name="Fulfill Equipment Request" />
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Supervisor/Admin Workflow Transition Panel -->
+                        <Border
+                            Visibility="{x:Bind ViewModel.ManageQueueVisibility, Mode=OneWay}"
+                            Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                            BorderThickness="1"
+                            CornerRadius="8"
+                            Padding="16">
+                            <StackPanel Spacing="10">
+                                <TextBlock Text="Queue Workflow &amp; Assignment" Style="{ThemeResource SubtitleTextBlockStyle}" />
+                                <Grid ColumnSpacing="8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <ComboBox
+                                        Grid.Column="0"
+                                        Header="Target Status"
+                                        HorizontalAlignment="Stretch"
+                                        ItemsSource="{x:Bind ViewModel.WorkflowStatusOptions}"
+                                        SelectedItem="{x:Bind ViewModel.SelectedWorkflowTargetStatus, Mode=TwoWay}"
+                                        AutomationProperties.Name="Workflow Target Status" />
+                                    <TextBox
+                                        Grid.Column="1"
+                                        Header="Assign To SID (optional)"
+                                        PlaceholderText="Supervisor/Technician SID"
+                                        Text="{x:Bind ViewModel.WorkflowAssignedToSid, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                        AutomationProperties.Name="Workflow Assigned To SID" />
+                                </Grid>
+                                <TextBox
+                                    Header="Workflow Note (optional)"
+                                    PlaceholderText="Triage or resolution summary"
+                                    Text="{x:Bind ViewModel.WorkflowNote, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                    AutomationProperties.Name="Workflow Note" />
+                                <Button
+                                    Content="Update Workflow"
+                                    Style="{ThemeResource AccentButtonStyle}"
+                                    Command="{x:Bind ViewModel.UpdateWorkflowCommand}"
+                                    AutomationProperties.Name="Update Ticket Workflow" />
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Attachments -->
+                        <Border
+                            Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                            BorderThickness="1"
+                            CornerRadius="8"
+                            Padding="16">
+                            <StackPanel Spacing="10">
+                                <Grid>
+                                    <TextBlock Text="Attachments (PNG, JPEG, TXT, LOG, JSON ≤ 5 MB)" Style="{ThemeResource SubtitleTextBlockStyle}" />
+                                    <Button
+                                        Content="Upload Attachment"
+                                        HorizontalAlignment="Right"
+                                        IsEnabled="{x:Bind ViewModel.IsNotBusy, Mode=OneWay}"
+                                        Click="UploadAttachmentButton_Click"
+                                        AutomationProperties.Name="Upload Ticket Attachment" />
+                                </Grid>
+                                <ListView
+                                    ItemsSource="{x:Bind ViewModel.SelectedTicketAttachments, Mode=OneWay}"
+                                    SelectionMode="None"
+                                    MaxHeight="160"
+                                    AutomationProperties.Name="Ticket Attachments List">
+                                    <ListView.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:SupportAttachmentItemViewModel">
+                                            <StackPanel Padding="4,6" Spacing="2">
+                                                <TextBlock Text="{x:Bind FileName}" Style="{ThemeResource BodyStrongTextBlockStyle}" />
+                                                <TextBlock Text="{x:Bind Details}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                                <TextBlock Text="{x:Bind HashText}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </ListView.ItemTemplate>
+                                </ListView>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Comments -->
+                        <Border
+                            Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                            BorderThickness="1"
+                            CornerRadius="8"
+                            Padding="16">
+                            <StackPanel Spacing="10">
+                                <TextBlock Text="Comments" Style="{ThemeResource SubtitleTextBlockStyle}" />
+                                <ListView
+                                    ItemsSource="{x:Bind ViewModel.SelectedTicketComments, Mode=OneWay}"
+                                    SelectionMode="None"
+                                    MaxHeight="220"
+                                    AutomationProperties.Name="Ticket Comments List">
+                                    <ListView.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:SupportCommentItemViewModel">
+                                            <Border
+                                                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                                BorderThickness="0,0,0,1"
+                                                Padding="4,6">
+                                                <StackPanel Spacing="2">
+                                                    <Grid>
+                                                        <TextBlock Text="{x:Bind AuthorLabel}" Style="{ThemeResource BodyStrongTextBlockStyle}" />
+                                                        <TextBlock
+                                                            Text="{x:Bind TimestampText}"
+                                                            HorizontalAlignment="Right"
+                                                            Style="{ThemeResource CaptionTextBlockStyle}"
+                                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                                    </Grid>
+                                                    <TextBlock Text="{x:Bind Body}" TextWrapping="Wrap" />
+                                                </StackPanel>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ListView.ItemTemplate>
+                                </ListView>
+
+                                <TextBox
+                                    Header="Add Comment"
+                                    PlaceholderText="Enter an update or question..."
+                                    AcceptsReturn="True"
+                                    TextWrapping="Wrap"
+                                    MinHeight="60"
+                                    Text="{x:Bind ViewModel.NewCommentBody, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                    AutomationProperties.Name="New Ticket Comment" />
+
+                                <Grid>
+                                    <CheckBox
+                                        Visibility="{x:Bind ViewModel.CanAddInternalNoteVisibility, Mode=OneWay}"
+                                        Content="Internal note (visible to Supervisors &amp; Admins only)"
+                                        IsChecked="{x:Bind ViewModel.NewCommentIsInternal, Mode=TwoWay}"
+                                        AutomationProperties.Name="Internal Note Checkbox" />
+                                    <Button
+                                        Content="Post Comment"
+                                        HorizontalAlignment="Right"
+                                        Style="{ThemeResource AccentButtonStyle}"
+                                        Command="{x:Bind ViewModel.AddCommentCommand}"
+                                        AutomationProperties.Name="Post Ticket Comment" />
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Event Audit Timeline -->
+                        <Border
+                            Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                            BorderThickness="1"
+                            CornerRadius="8"
+                            Padding="16">
+                            <StackPanel Spacing="8">
+                                <TextBlock Text="Ticket Audit Timeline" Style="{ThemeResource SubtitleTextBlockStyle}" />
+                                <ListView
+                                    ItemsSource="{x:Bind ViewModel.SelectedTicketEvents, Mode=OneWay}"
+                                    SelectionMode="None"
+                                    MaxHeight="200"
+                                    AutomationProperties.Name="Ticket Audit Timeline">
+                                    <ListView.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:SupportEventItemViewModel">
+                                            <StackPanel Padding="4,6" Spacing="2">
+                                                <Grid>
+                                                    <TextBlock Text="{x:Bind Header}" Style="{ThemeResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" />
+                                                    <TextBlock
+                                                        Text="{x:Bind TimestampText}"
+                                                        HorizontalAlignment="Right"
+                                                        Style="{ThemeResource CaptionTextBlockStyle}"
+                                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                                </Grid>
+                                                <TextBlock
+                                                    Text="{x:Bind Detail}"
+                                                    Style="{ThemeResource CaptionTextBlockStyle}"
+                                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                    TextWrapping="Wrap" />
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </ListView.ItemTemplate>
+                                </ListView>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </StackPanel>
+            </Grid>
+        </StackPanel>
+    </ScrollViewer>
+</Page>

@@ -5,6 +5,7 @@ using Hive.Domain.Devices;
 using Hive.Domain.Enrollment;
 using Hive.Domain.Fleet;
 using Hive.Domain.Lifecycle;
+using Hive.Domain.Support;
 
 namespace Hive.Infrastructure.Repositories;
 
@@ -54,6 +55,11 @@ public sealed class InMemoryHiveStore
     internal readonly Dictionary<Guid, AssetDetailDto> Assets = new();
     internal readonly Dictionary<Guid, List<AssetAssignmentDto>> AssetAssignments = new();
     internal readonly Dictionary<Guid, List<AssetEventDto>> AssetEvents = new();
+    internal int SupportTicketSequence;
+    internal readonly Dictionary<Guid, SupportTicketDto> SupportTickets = new();
+    internal readonly Dictionary<Guid, List<TicketCommentDto>> SupportTicketComments = new();
+    internal readonly Dictionary<Guid, List<TicketEventDto>> SupportTicketEvents = new();
+    internal readonly Dictionary<Guid, List<StoredSupportAttachment>> SupportTicketAttachments = new();
 }
 
 public sealed class InMemoryDeviceRepository : IDeviceRepository

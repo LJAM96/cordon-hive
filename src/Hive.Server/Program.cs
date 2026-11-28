@@ -66,6 +66,7 @@ builder.Services.AddSingleton<ComponentReleaseSigningService>();
 builder.Services.AddSingleton<WakePermitSigningService>();
 builder.Services.AddSingleton<DeploymentControlState>();
 builder.Services.AddSingleton<PublisherRegistryService>();
+builder.Services.AddSingleton<IAttachmentMalwareScanner, UnavailableMalwareScanner>();
 
 var storageProvider = builder.Configuration["Storage:Provider"];
 var connectionString = builder.Configuration.GetConnectionString("HivePostgres")
@@ -103,6 +104,7 @@ if (usePostgres)
     builder.Services.AddSingleton<IComponentLifecycleRepository, PostgresComponentLifecycleRepository>();
     builder.Services.AddSingleton<IPowerRepository, PostgresPowerRepository>();
     builder.Services.AddSingleton<IAssetRepository, PostgresAssetRepository>();
+    builder.Services.AddSingleton<ISupportRepository, PostgresSupportRepository>();
 }
 else
 {
@@ -121,6 +123,7 @@ else
     builder.Services.AddSingleton<IComponentLifecycleRepository, InMemoryComponentLifecycleRepository>();
     builder.Services.AddSingleton<IPowerRepository, InMemoryPowerRepository>();
     builder.Services.AddSingleton<IAssetRepository, InMemoryAssetRepository>();
+    builder.Services.AddSingleton<ISupportRepository, InMemorySupportRepository>();
 }
 
 builder.Services.AddSingleton<EscrowVaultService>();
