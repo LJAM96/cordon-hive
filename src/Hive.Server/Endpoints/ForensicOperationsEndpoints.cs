@@ -79,14 +79,27 @@ public static class ForensicOperationsEndpoints
             return HiveApiEndpoints.ValidationProblem("PollingBudgetSeconds must be between 1 and 3600.");
         }
 
+        var (prodNameOk, cleanProductName, prodNameCode) = ForensicOperationSanitizer.ValidateSafeToken(request.ProductName, 128);
+        var (prodVerOk, cleanProductVersion, prodVerCode) = ForensicOperationSanitizer.ValidateSafeToken(request.ProductVersion, 64);
+        var (sourceOk, cleanAdapterSource, sourceCode) = ForensicOperationSanitizer.ValidateSafeToken(request.AdapterSource, 64);
+        var (schemaOk, cleanSchemaVersion, schemaCode) = ForensicOperationSanitizer.ValidateSafeToken(request.SchemaVersion, 32);
+        if (!prodNameOk || !prodVerOk || !sourceOk || !schemaOk ||
+            string.IsNullOrWhiteSpace(cleanProductName) ||
+            string.IsNullOrWhiteSpace(cleanProductVersion) ||
+            string.IsNullOrWhiteSpace(cleanAdapterSource) ||
+            string.IsNullOrWhiteSpace(cleanSchemaVersion))
+        {
+            return HiveApiEndpoints.ValidationProblem($"sensitive_case_field_rejected ({prodNameCode}/{prodVerCode}/{sourceCode}/{schemaCode}): Raw paths, case IDs, exhibit numbers, or command lines are prohibited.");
+        }
+
         var nowUtc = timeProvider.GetUtcNow();
         var stored = await opsRepository.UpsertAdapterAsync(
             new AdapterCapabilityRecord(
                 Guid.NewGuid(),
-                BoundString(request.ProductName, 128),
-                BoundString(request.ProductVersion, 64),
-                BoundString(request.AdapterSource, 64),
-                BoundString(request.SchemaVersion, 32),
+                cleanProductName,
+                cleanProductVersion,
+                cleanAdapterSource,
+                cleanSchemaVersion,
                 request.SupportsConfirmedStatus,
                 request.SupportsProgress,
                 request.SupportsEta,
@@ -162,64 +175,54 @@ public static class ForensicOperationsEndpoints
         var (phaseOk, cleanPhase, phaseCode) = ForensicOperationSanitizer.ValidateSafeToken(request.PhaseName, 64);
         var (errOk, cleanError, errCode) = ForensicOperationSanitizer.ValidateSafeToken(request.SafeErrorCategory, 64);
         var (etaOk, cleanEtaMethod, etaCode) = ForensicOperationSanitizer.ValidateSafeToken(request.EtaMethodology, 64);
-        var (prodOk, _, _) = ForensicOperationSanitizer.ValidateSafeToken(request.ProductName, 128);
-        if (!phaseOk || !errOk || !etaOk || !prodOk)
+        var (prodOk, cleanProductName, prodCode) = ForensicOperationSanitizer.ValidateSafeToken(request.ProductName, 128);
+        var (verOk, cleanProductVersion, verCode) = ForensicOperationSanitizer.ValidateSafeToken(request.ProductVersion, 64);
+        var (srcOk, cleanAdapterSource, srcCode) = ForensicOperationSanitizer.ValidateSafeToken(request.AdapterSource, 64);
+        if (!phaseOk || !errOk || !etaOk || !prodOk || !verOk || !srcOk ||
+            string.IsNullOrWhiteSpace(cleanProductName) ||
+            string.IsNullOrWhiteSpace(cleanProductVersion) ||
+            string.IsNullOrWhiteSpace(cleanAdapterSource))
         {
-            return HiveApiEndpoints.ValidationProblem($"sensitive_case_field_rejected ({phaseCode}/{errCode}/{etaCode}): Raw paths, case IDs, exhibit numbers, or command lines are prohibited.");
+            return HiveApiEndpoints.ValidationProblem($"sensitive_case_field_rejected ({phaseCode}/{errCode}/{etaCode}/{prodCode}/{verCode}/{srcCode}): Raw paths, case IDs, exhibit numbers, or command lines are prohibited.");
         }
 
-        var existing = await opsRepository.GetOperationByIdAsync(request.OperationId, cancellationToken);
-        if (existing is not null && existing.DeviceId != deviceId)
+        var nowUtc = timeProvider.GetUtcNow();
+        var ingestion = await opsRepository.IngestOperationEventAsync(
+            deviceId,
+            device.SiteId,
+            request,
+            opType,
+            opStatus,
+            opConfidence,
+            cleanAdapterSource,
+            cleanProductName,
+            cleanProductVersion,
+            cleanPhase,
+            cleanError,
+            cleanEtaMethod,
+            nowUtc,
+            cancellationToken);
+
+        if (ingestion.DeviceMismatch)
         {
             return HiveApiEndpoints.ForbiddenProblem("OperationId belongs to another workstation.");
         }
 
-        var adapter = await opsRepository.FindAdapterAsync(request.ProductName, request.ProductVersion, request.AdapterSource, cancellationToken);
-        var decision = ForensicOperationPolicyEvaluator.EvaluateIncomingEvent(existing, adapter, request, opStatus, opConfidence);
-
-        var nowUtc = timeProvider.GetUtcNow();
-        if (decision.IsDuplicate && existing is not null)
+        if (ingestion.Decision.IsDuplicate && ingestion.Operation is not null)
         {
-            return Results.Ok(ToOperationDto(existing, adapter, nowUtc));
+            return Results.Ok(ToOperationDto(ingestion.Operation, ingestion.Adapter, nowUtc));
         }
 
-        if (!decision.Accepted)
+        if (!ingestion.Decision.Accepted || ingestion.Operation is null)
         {
-            var statusCode = string.Equals(decision.ReasonCode, "source_mismatch", StringComparison.Ordinal) ||
-                             string.Equals(decision.ReasonCode, "terminal_state_immutable", StringComparison.Ordinal)
+            var statusCode = string.Equals(ingestion.Decision.ReasonCode, "source_mismatch", StringComparison.Ordinal) ||
+                             string.Equals(ingestion.Decision.ReasonCode, "terminal_state_immutable", StringComparison.Ordinal)
                 ? StatusCodes.Status409Conflict
                 : StatusCodes.Status400BadRequest;
-            return HiveApiEndpoints.Problem(statusCode, "Operation event rejected", $"{decision.ReasonCode}: {decision.Message}");
+            return HiveApiEndpoints.Problem(statusCode, "Operation event rejected", $"{ingestion.Decision.ReasonCode}: {ingestion.Decision.Message}");
         }
 
-        var progressChanged = existing is null || existing.ProgressPercent != decision.EffectiveProgressPercent;
-        DateTimeOffset? completedAt = ForensicOperationPolicyEvaluator.IsTerminal(opStatus) ? request.OccurredAtUtc : null;
-
-        var updatedRecord = new ForensicOperationRecord(
-            request.OperationId,
-            deviceId,
-            device.SiteId,
-            BoundString(request.AdapterSource, 64),
-            BoundString(request.ProductName, 128),
-            BoundString(request.ProductVersion, 64),
-            opType,
-            opStatus,
-            opConfidence,
-            request.Sequence,
-            decision.EffectiveProgressPercent,
-            decision.EffectiveEtaSeconds,
-            cleanEtaMethod,
-            cleanPhase,
-            cleanError,
-            request.ProtectionLeaseId ?? existing?.ProtectionLeaseId,
-            decision.ShouldHoldProtectionLock,
-            existing?.StartedAtUtc ?? request.OccurredAtUtc,
-            nowUtc,
-            progressChanged ? nowUtc : existing!.LastProgressChangedAtUtc,
-            completedAt);
-
-        var stored = await opsRepository.UpsertOperationWithEventAsync(updatedRecord, cancellationToken);
-
+        var stored = ingestion.Operation;
         await outboxRepository.EnqueueAsync(
             new OutboxEventRecord(
                 Guid.NewGuid(),
@@ -231,7 +234,7 @@ public static class ForensicOperationsEndpoints
                 nowUtc),
             cancellationToken);
 
-        return Results.Ok(ToOperationDto(stored, adapter, nowUtc));
+        return Results.Ok(ToOperationDto(stored, ingestion.Adapter, nowUtc));
     }
 
     private static async Task<IResult> ListActiveOperations(

@@ -1,8 +1,15 @@
 using System.Text;
+using Hive.Contracts;
 using Hive.Domain.Operations;
 using Npgsql;
 
 namespace Hive.Infrastructure.Repositories;
+
+public sealed record OperationEventIngestionResult(
+    OperationEventDecision Decision,
+    ForensicOperationRecord? Operation,
+    AdapterCapabilityRecord? Adapter,
+    bool DeviceMismatch);
 
 public interface IForensicOperationsRepository
 {
@@ -25,6 +32,22 @@ public interface IForensicOperationsRepository
 
     Task<ForensicOperationRecord> UpsertOperationWithEventAsync(
         ForensicOperationRecord record,
+        CancellationToken cancellationToken = default);
+
+    Task<OperationEventIngestionResult> IngestOperationEventAsync(
+        Guid deviceId,
+        string siteId,
+        ForensicOperationEventRequest request,
+        ForensicOperationType operationType,
+        ForensicOperationStatus operationStatus,
+        ForensicOperationConfidence operationConfidence,
+        string cleanAdapterSource,
+        string cleanProductName,
+        string cleanProductVersion,
+        string? cleanPhaseName,
+        string? cleanErrorCategory,
+        string? cleanEtaMethodology,
+        DateTimeOffset nowUtc,
         CancellationToken cancellationToken = default);
 
     Task<IReadOnlyList<ForensicOperationRecord>> ListOperationsAsync(
@@ -118,6 +141,67 @@ public sealed class InMemoryForensicOperationsRepository : IForensicOperationsRe
         {
             _store.ForensicOperations[record.OperationId] = record;
             return Task.FromResult(record);
+        }
+    }
+
+    public Task<OperationEventIngestionResult> IngestOperationEventAsync(
+        Guid deviceId,
+        string siteId,
+        ForensicOperationEventRequest request,
+        ForensicOperationType operationType,
+        ForensicOperationStatus operationStatus,
+        ForensicOperationConfidence operationConfidence,
+        string cleanAdapterSource,
+        string cleanProductName,
+        string cleanProductVersion,
+        string? cleanPhaseName,
+        string? cleanErrorCategory,
+        string? cleanEtaMethodology,
+        DateTimeOffset nowUtc,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        lock (_store.SyncRoot)
+        {
+            _store.ForensicOperations.TryGetValue(request.OperationId, out var existing);
+            if (existing is not null && existing.DeviceId != deviceId)
+            {
+                return Task.FromResult(new OperationEventIngestionResult(
+                    new OperationEventDecision(false, false, "device_mismatch", "OperationId belongs to another workstation.", null, null, false),
+                    null,
+                    null,
+                    DeviceMismatch: true));
+            }
+
+            var adapter = _store.ForensicAdapters.Values.FirstOrDefault(a =>
+                string.Equals(a.ProductName, cleanProductName, StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(a.ProductVersion, cleanProductVersion, StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(a.AdapterSource, cleanAdapterSource, StringComparison.OrdinalIgnoreCase));
+
+            var (decision, updatedRecord) = ForensicOperationIngestionHelper.EvaluateAndBuild(
+                existing,
+                adapter,
+                deviceId,
+                siteId,
+                request,
+                operationType,
+                operationStatus,
+                operationConfidence,
+                cleanAdapterSource,
+                cleanProductName,
+                cleanProductVersion,
+                cleanPhaseName,
+                cleanErrorCategory,
+                cleanEtaMethodology,
+                nowUtc);
+
+            if (updatedRecord is null)
+            {
+                return Task.FromResult(new OperationEventIngestionResult(decision, existing, adapter, DeviceMismatch: false));
+            }
+
+            _store.ForensicOperations[request.OperationId] = updatedRecord;
+            return Task.FromResult(new OperationEventIngestionResult(decision, updatedRecord, adapter, DeviceMismatch: false));
         }
     }
 
@@ -390,6 +474,211 @@ public sealed class PostgresForensicOperationsRepository : IForensicOperationsRe
         return stored;
     }
 
+    public async Task<OperationEventIngestionResult> IngestOperationEventAsync(
+        Guid deviceId,
+        string siteId,
+        ForensicOperationEventRequest request,
+        ForensicOperationType operationType,
+        ForensicOperationStatus operationStatus,
+        ForensicOperationConfidence operationConfidence,
+        string cleanAdapterSource,
+        string cleanProductName,
+        string cleanProductVersion,
+        string? cleanPhaseName,
+        string? cleanErrorCategory,
+        string? cleanEtaMethodology,
+        DateTimeOffset nowUtc,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        await using var conn = await _dataSource.OpenConnectionAsync(cancellationToken);
+        await using var tx = await conn.BeginTransactionAsync(cancellationToken);
+
+        await using (var lockCmd = conn.CreateCommand())
+        {
+            lockCmd.Transaction = tx;
+            lockCmd.CommandText = "SELECT pg_advisory_xact_lock(@lock_key);";
+            lockCmd.Parameters.AddWithValue("lock_key", ForensicOperationIngestionHelper.ComputeOperationLockKey(request.OperationId));
+            await lockCmd.ExecuteNonQueryAsync(cancellationToken);
+        }
+
+        ForensicOperationRecord? existing = null;
+        await using (var existingCmd = conn.CreateCommand())
+        {
+            existingCmd.Transaction = tx;
+            existingCmd.CommandText = $"SELECT {OperationColumns} FROM forensic_operations WHERE operation_id = @id FOR UPDATE;";
+            existingCmd.Parameters.AddWithValue("id", request.OperationId);
+            await using var reader = await existingCmd.ExecuteReaderAsync(cancellationToken);
+            if (await reader.ReadAsync(cancellationToken))
+            {
+                existing = ReadOperation(reader);
+            }
+        }
+
+        if (existing is not null && existing.DeviceId != deviceId)
+        {
+            await tx.RollbackAsync(cancellationToken);
+            return new OperationEventIngestionResult(
+                new OperationEventDecision(false, false, "device_mismatch", "OperationId belongs to another workstation.", null, null, false),
+                null,
+                null,
+                DeviceMismatch: true);
+        }
+
+        AdapterCapabilityRecord? adapter = null;
+        await using (var adapterCmd = conn.CreateCommand())
+        {
+            adapterCmd.Transaction = tx;
+            adapterCmd.CommandText = """
+                SELECT adapter_id, product_name, product_version, adapter_source, schema_version,
+                       supports_confirmed_status, supports_progress, supports_eta, polling_budget_seconds,
+                       is_approved, updated_at_utc
+                FROM forensic_adapters
+                WHERE lower(product_name) = lower(@product_name)
+                  AND lower(product_version) = lower(@product_version)
+                  AND lower(adapter_source) = lower(@adapter_source)
+                LIMIT 1;
+                """;
+            adapterCmd.Parameters.AddWithValue("product_name", cleanProductName);
+            adapterCmd.Parameters.AddWithValue("product_version", cleanProductVersion);
+            adapterCmd.Parameters.AddWithValue("adapter_source", cleanAdapterSource);
+            await using var reader = await adapterCmd.ExecuteReaderAsync(cancellationToken);
+            if (await reader.ReadAsync(cancellationToken))
+            {
+                adapter = ReadAdapter(reader);
+            }
+        }
+
+        var (decision, updatedRecord) = ForensicOperationIngestionHelper.EvaluateAndBuild(
+            existing,
+            adapter,
+            deviceId,
+            siteId,
+            request,
+            operationType,
+            operationStatus,
+            operationConfidence,
+            cleanAdapterSource,
+            cleanProductName,
+            cleanProductVersion,
+            cleanPhaseName,
+            cleanErrorCategory,
+            cleanEtaMethodology,
+            nowUtc);
+
+        if (updatedRecord is null)
+        {
+            await tx.RollbackAsync(cancellationToken);
+            return new OperationEventIngestionResult(decision, existing, adapter, DeviceMismatch: false);
+        }
+
+        ForensicOperationRecord stored;
+        await using (var cmd = conn.CreateCommand())
+        {
+            cmd.Transaction = tx;
+            cmd.CommandText = $"""
+                INSERT INTO forensic_operations (
+                    operation_id, device_id, site_id, adapter_source, product_name, product_version,
+                    operation_type, status, confidence, last_sequence, progress_percent, eta_seconds,
+                    eta_methodology, phase_name, safe_error_category, protection_lease_id,
+                    protection_lock_active, started_at_utc, last_updated_at_utc,
+                    last_progress_changed_at_utc, completed_at_utc
+                )
+                VALUES (
+                    @operation_id, @device_id, @site_id, @adapter_source, @product_name, @product_version,
+                    @operation_type, @status, @confidence, @last_sequence, @progress_percent, @eta_seconds,
+                    @eta_methodology, @phase_name, @safe_error_category, @protection_lease_id,
+                    @protection_lock_active, @started_at_utc, @last_updated_at_utc,
+                    @last_progress_changed_at_utc, @completed_at_utc
+                )
+                ON CONFLICT (operation_id) DO UPDATE SET
+                    status = EXCLUDED.status,
+                    confidence = EXCLUDED.confidence,
+                    last_sequence = EXCLUDED.last_sequence,
+                    progress_percent = EXCLUDED.progress_percent,
+                    eta_seconds = EXCLUDED.eta_seconds,
+                    eta_methodology = EXCLUDED.eta_methodology,
+                    phase_name = EXCLUDED.phase_name,
+                    safe_error_category = EXCLUDED.safe_error_category,
+                    protection_lease_id = EXCLUDED.protection_lease_id,
+                    protection_lock_active = EXCLUDED.protection_lock_active,
+                    last_updated_at_utc = EXCLUDED.last_updated_at_utc,
+                    last_progress_changed_at_utc = EXCLUDED.last_progress_changed_at_utc,
+                    completed_at_utc = EXCLUDED.completed_at_utc
+                WHERE forensic_operations.last_sequence < EXCLUDED.last_sequence
+                RETURNING {OperationColumns};
+                """;
+            cmd.Parameters.AddWithValue("operation_id", updatedRecord.OperationId);
+            cmd.Parameters.AddWithValue("device_id", updatedRecord.DeviceId);
+            cmd.Parameters.AddWithValue("site_id", updatedRecord.SiteId);
+            cmd.Parameters.AddWithValue("adapter_source", updatedRecord.AdapterSource);
+            cmd.Parameters.AddWithValue("product_name", updatedRecord.ProductName);
+            cmd.Parameters.AddWithValue("product_version", updatedRecord.ProductVersion);
+            cmd.Parameters.AddWithValue("operation_type", updatedRecord.OperationType.ToString());
+            cmd.Parameters.AddWithValue("status", updatedRecord.Status.ToString());
+            cmd.Parameters.AddWithValue("confidence", updatedRecord.Confidence.ToString());
+            cmd.Parameters.AddWithValue("last_sequence", updatedRecord.LastSequence);
+            cmd.Parameters.AddWithValue("progress_percent", (object?)updatedRecord.ProgressPercent ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("eta_seconds", (object?)updatedRecord.EtaSeconds ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("eta_methodology", (object?)updatedRecord.EtaMethodology ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("phase_name", (object?)updatedRecord.PhaseName ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("safe_error_category", (object?)updatedRecord.SafeErrorCategory ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("protection_lease_id", (object?)updatedRecord.ProtectionLeaseId ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("protection_lock_active", updatedRecord.ProtectionLockActive);
+            cmd.Parameters.AddWithValue("started_at_utc", updatedRecord.StartedAtUtc);
+            cmd.Parameters.AddWithValue("last_updated_at_utc", updatedRecord.LastUpdatedAtUtc);
+            cmd.Parameters.AddWithValue("last_progress_changed_at_utc", updatedRecord.LastProgressChangedAtUtc);
+            cmd.Parameters.AddWithValue("completed_at_utc", (object?)updatedRecord.CompletedAtUtc ?? DBNull.Value);
+
+            await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
+            if (!await reader.ReadAsync(cancellationToken))
+            {
+                await tx.RollbackAsync(cancellationToken);
+                var current = await GetOperationByIdAsync(request.OperationId, cancellationToken);
+                var dupDecision = new OperationEventDecision(
+                    false,
+                    true,
+                    "duplicate_or_stale_sequence",
+                    $"Sequence {request.Sequence} superseded by concurrent event.",
+                    current?.ProgressPercent,
+                    current?.EtaSeconds,
+                    current?.ProtectionLockActive ?? false);
+                return new OperationEventIngestionResult(dupDecision, current, adapter, DeviceMismatch: false);
+            }
+
+            stored = ReadOperation(reader);
+        }
+
+        await using (var evtCmd = conn.CreateCommand())
+        {
+            evtCmd.Transaction = tx;
+            evtCmd.CommandText = """
+                INSERT INTO forensic_operation_events (
+                    event_id, operation_id, sequence, status, confidence,
+                    progress_percent, eta_seconds, occurred_at_utc
+                )
+                VALUES (
+                    @event_id, @operation_id, @sequence, @status, @confidence,
+                    @progress_percent, @eta_seconds, @occurred_at_utc
+                )
+                ON CONFLICT (operation_id, sequence) DO NOTHING;
+                """;
+            evtCmd.Parameters.AddWithValue("event_id", Guid.NewGuid());
+            evtCmd.Parameters.AddWithValue("operation_id", stored.OperationId);
+            evtCmd.Parameters.AddWithValue("sequence", stored.LastSequence);
+            evtCmd.Parameters.AddWithValue("status", stored.Status.ToString());
+            evtCmd.Parameters.AddWithValue("confidence", stored.Confidence.ToString());
+            evtCmd.Parameters.AddWithValue("progress_percent", (object?)stored.ProgressPercent ?? DBNull.Value);
+            evtCmd.Parameters.AddWithValue("eta_seconds", (object?)stored.EtaSeconds ?? DBNull.Value);
+            evtCmd.Parameters.AddWithValue("occurred_at_utc", stored.LastUpdatedAtUtc);
+            await evtCmd.ExecuteNonQueryAsync(cancellationToken);
+        }
+
+        await tx.CommitAsync(cancellationToken);
+        return new OperationEventIngestionResult(decision, stored, adapter, DeviceMismatch: false);
+    }
+
     public async Task<IReadOnlyList<ForensicOperationRecord>> ListOperationsAsync(
         string? siteId = null,
         Guid? deviceId = null,
@@ -487,4 +776,84 @@ public sealed class PostgresForensicOperationsRepository : IForensicOperationsRe
             r.GetFieldValue<DateTimeOffset>(18),
             r.GetFieldValue<DateTimeOffset>(19),
             r.IsDBNull(20) ? null : r.GetFieldValue<DateTimeOffset>(20));
+}
+
+internal static class ForensicOperationIngestionHelper
+{
+    public static long ComputeOperationLockKey(Guid operationId)
+    {
+        Span<byte> bytes = stackalloc byte[16];
+        operationId.TryWriteBytes(bytes);
+        var lo = BitConverter.ToInt64(bytes[..8]);
+        var hi = BitConverter.ToInt64(bytes[8..]);
+        return lo ^ hi;
+    }
+
+    public static (OperationEventDecision Decision, ForensicOperationRecord? UpdatedRecord) EvaluateAndBuild(
+        ForensicOperationRecord? existing,
+        AdapterCapabilityRecord? adapter,
+        Guid deviceId,
+        string siteId,
+        ForensicOperationEventRequest request,
+        ForensicOperationType operationType,
+        ForensicOperationStatus operationStatus,
+        ForensicOperationConfidence operationConfidence,
+        string cleanAdapterSource,
+        string cleanProductName,
+        string cleanProductVersion,
+        string? cleanPhaseName,
+        string? cleanErrorCategory,
+        string? cleanEtaMethodology,
+        DateTimeOffset nowUtc)
+    {
+        var normalizedRequest = request with
+        {
+            AdapterSource = cleanAdapterSource,
+            ProductName = cleanProductName,
+            ProductVersion = cleanProductVersion,
+            PhaseName = cleanPhaseName,
+            SafeErrorCategory = cleanErrorCategory,
+            EtaMethodology = cleanEtaMethodology
+        };
+
+        var decision = ForensicOperationPolicyEvaluator.EvaluateIncomingEvent(
+            existing,
+            adapter,
+            normalizedRequest,
+            operationStatus,
+            operationConfidence);
+
+        if ((decision.IsDuplicate && existing is not null) || !decision.Accepted)
+        {
+            return (decision, null);
+        }
+
+        var progressChanged = existing is null || existing.ProgressPercent != decision.EffectiveProgressPercent;
+        DateTimeOffset? completedAt = ForensicOperationPolicyEvaluator.IsTerminal(operationStatus) ? request.OccurredAtUtc : null;
+
+        var updatedRecord = new ForensicOperationRecord(
+            request.OperationId,
+            deviceId,
+            siteId,
+            cleanAdapterSource,
+            cleanProductName,
+            cleanProductVersion,
+            operationType,
+            operationStatus,
+            operationConfidence,
+            request.Sequence,
+            decision.EffectiveProgressPercent,
+            decision.EffectiveEtaSeconds,
+            cleanEtaMethodology,
+            cleanPhaseName,
+            cleanErrorCategory,
+            request.ProtectionLeaseId ?? existing?.ProtectionLeaseId,
+            decision.ShouldHoldProtectionLock,
+            existing?.StartedAtUtc ?? request.OccurredAtUtc,
+            nowUtc,
+            progressChanged ? nowUtc : existing!.LastProgressChangedAtUtc,
+            completedAt);
+
+        return (decision, updatedRecord);
+    }
 }
