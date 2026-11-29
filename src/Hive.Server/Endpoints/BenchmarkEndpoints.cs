@@ -292,8 +292,18 @@ public static class BenchmarkEndpoints
             return HiveApiEndpoints.ForbiddenProblem("Caller is not authorized to cancel benchmarks for this site.");
         }
 
+        if (run.Status == BenchmarkRunStatus.CancelledProtectedWorkload)
+        {
+            return Results.Ok(ToRunDto(run));
+        }
+
+        if (run.Status != BenchmarkRunStatus.Running)
+        {
+            return HiveApiEndpoints.Problem(StatusCodes.Status409Conflict, "Benchmark run already terminal", $"Benchmark run '{runId}' is already in terminal state '{run.Status}'.");
+        }
+
         var nowUtc = timeProvider.GetUtcNow();
-        var cancelled = await benchmarkRepository.UpdateRunAsync(
+        var (cancelled, current) = await benchmarkRepository.TryTransitionRunFromRunningAsync(
             run with
             {
                 Status = BenchmarkRunStatus.CancelledProtectedWorkload,
@@ -303,6 +313,13 @@ public static class BenchmarkEndpoints
             },
             cancellationToken);
 
+        if (cancelled is null)
+        {
+            return current?.Status == BenchmarkRunStatus.CancelledProtectedWorkload
+                ? Results.Ok(ToRunDto(current))
+                : HiveApiEndpoints.Problem(StatusCodes.Status409Conflict, "Benchmark run already terminal", $"Benchmark run '{runId}' is already in terminal state '{current?.Status}'.");
+        }
+
         await AppendAuditAsync(
             auditRepository,
             context,
@@ -310,7 +327,7 @@ public static class BenchmarkEndpoints
             "BenchmarkRunCancelled",
             "BenchmarkRun",
             runId.ToString("D"),
-            cancelled!.Status.ToString(),
+            cancelled.Status.ToString(),
             run.SiteId,
             nowUtc,
             new { run.DeviceId },
@@ -347,9 +364,18 @@ public static class BenchmarkEndpoints
 
         if (request is null ||
             !Enum.TryParse<BenchmarkRunStatus>(request.OutcomeStatus?.Trim(), ignoreCase: true, out var outcomeStatus) ||
-            !Enum.IsDefined(outcomeStatus))
+            !Enum.IsDefined(outcomeStatus) ||
+            outcomeStatus == BenchmarkRunStatus.Running)
         {
-            return HiveApiEndpoints.ValidationProblem("Valid OutcomeStatus is required.");
+            return HiveApiEndpoints.ValidationProblem("Valid terminal OutcomeStatus is required.");
+        }
+
+        if (run.Status != BenchmarkRunStatus.Running)
+        {
+            return HiveApiEndpoints.Problem(
+                StatusCodes.Status409Conflict,
+                "Benchmark run already terminal",
+                $"benchmark_run_already_terminal: Cannot record results for run in terminal state '{run.Status}'.");
         }
 
         var nowUtc = request.CompletedAtUtc ?? timeProvider.GetUtcNow();
@@ -357,7 +383,7 @@ public static class BenchmarkEndpoints
         var (median, variance) = BenchmarkComparisonEvaluator.ComputeStats(samples);
         var isComparable = outcomeStatus == BenchmarkRunStatus.Completed && request.ScratchCleanedConfirmed && samples.Count > 0;
 
-        var updated = await benchmarkRepository.UpdateRunAsync(
+        var (updated, current) = await benchmarkRepository.TryTransitionRunFromRunningAsync(
             run with
             {
                 Status = outcomeStatus,
@@ -375,7 +401,15 @@ public static class BenchmarkEndpoints
             },
             cancellationToken);
 
-        return Results.Ok(ToRunDto(updated!));
+        if (updated is null)
+        {
+            return HiveApiEndpoints.Problem(
+                StatusCodes.Status409Conflict,
+                "Benchmark run already terminal",
+                $"benchmark_run_already_terminal: Cannot record results for run in terminal state '{current?.Status}'.");
+        }
+
+        return Results.Ok(ToRunDto(updated));
     }
 
     private static async Task<IResult> CompareRuns(

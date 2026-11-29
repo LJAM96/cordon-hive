@@ -132,5 +132,24 @@ public sealed class BenchmarkIntegrationTests
         Assert.True(cmp.Comparable);
         Assert.Equal(101.0, cmp.MedianA);
         Assert.Equal(121.0, cmp.MedianB);
+
+        // 3. Cancelled run cannot be revived by delayed device Completed submission -> 409 Conflict
+        var runCancelled = (await (await supervisor.PostAsJsonAsync("/api/v1/benchmarks/runs",
+            new StartBenchmarkRunRequest(device.DeviceId, profile.Profile.ProfileId, scratchRoot, true, 55.0, 10_000_000_000)))
+            .Content.ReadFromJsonAsync<BenchmarkRunDto>())!;
+
+        var cancelResp = await supervisor.PostAsync($"/api/v1/benchmarks/runs/{runCancelled.RunId:D}/cancel", null);
+        Assert.Equal(HttpStatusCode.OK, cancelResp.StatusCode);
+
+        var lateResultResp = await devClient.PostAsJsonAsync($"/api/v1/benchmarks/runs/{runCancelled.RunId:D}/results", new RecordBenchmarkResultRequest(
+            "Completed", "ok",
+            [new BenchmarkSampleDto(1, 1.0, 65536, 150.0, "MB/s")],
+            ScratchCleanedConfirmed: true));
+        Assert.Equal(HttpStatusCode.Conflict, lateResultResp.StatusCode);
+
+        var allRuns = await supervisor.GetFromJsonAsync<BenchmarkRunDto[]>($"/api/v1/benchmarks/runs?deviceId={device.DeviceId:D}");
+        var cancelledRecord = allRuns!.Single(r => r.RunId == runCancelled.RunId);
+        Assert.Equal("CancelledProtectedWorkload", cancelledRecord.Status);
+        Assert.False(cancelledRecord.IsValidForComparison);
     }
 }

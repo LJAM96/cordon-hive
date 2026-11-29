@@ -100,4 +100,42 @@ public sealed class BenchmarkDomainTests
         var runInterrupted = runB with { Status = BenchmarkRunStatus.InvalidInterrupted, IsValidForComparison = false };
         Assert.False(BenchmarkComparisonEvaluator.Compare(runA, runInterrupted).Comparable);
     }
+
+    [Fact]
+    public void ProfileCrypto_NormalizesTimestampsToMicrosecondPrecision_AndSyntheticDatasetIsDeterministic()
+    {
+        var (priv, pub, _) = BenchmarkProfileCrypto.CreateSigningKeyPair();
+        // Sub-microsecond ticks (123 ticks = 12.3 microseconds -> 3 sub-microsecond remainder ticks)
+        var subMicroIssued = new DateTimeOffset(NowUtc.AddDays(-1).UtcTicks + 123, TimeSpan.Zero);
+        var subMicroExpires = new DateTimeOffset(NowUtc.AddDays(30).UtcTicks + 456, TimeSpan.Zero);
+
+        var profile = CreateSampleProfile() with
+        {
+            IssuedUtc = subMicroIssued,
+            ExpiresUtc = subMicroExpires
+        };
+
+        var signed = BenchmarkProfileCrypto.Sign(profile, priv, pub);
+        Assert.Equal(BenchmarkProfileCrypto.TruncateToMicrosecondsUtc(subMicroIssued), signed.Profile.IssuedUtc);
+        Assert.Equal(BenchmarkProfileCrypto.TruncateToMicrosecondsUtc(subMicroExpires), signed.Profile.ExpiresUtc);
+        Assert.True(BenchmarkProfileCrypto.Verify(signed, out _, pub, NowUtc));
+
+        // Simulate Postgres TIMESTAMPTZ microsecond roundtrip + DeserializeCanonical reconstruction
+        var pgRebuilt = signed.Profile with
+        {
+            IssuedUtc = BenchmarkProfileCrypto.TruncateToMicrosecondsUtc(signed.Profile.IssuedUtc),
+            ExpiresUtc = BenchmarkProfileCrypto.TruncateToMicrosecondsUtc(signed.Profile.ExpiresUtc)
+        };
+        Assert.True(BenchmarkProfileCrypto.Verify(signed with { Profile = pgRebuilt }, out _, pub, NowUtc));
+
+        var fromCanonical = BenchmarkProfileCrypto.DeserializeCanonical(signed.CanonicalJson);
+        Assert.NotNull(fromCanonical);
+        Assert.True(BenchmarkProfileCrypto.Verify(signed with { Profile = fromCanonical! }, out _, pub, NowUtc));
+
+        // Deterministic synthetic dataset digest
+        var shaA = SyntheticBenchmarkDataset.ComputeExpectedSha256(196608);
+        var shaB = SyntheticBenchmarkDataset.ComputeExpectedSha256(196608);
+        Assert.Equal(64, shaA.Length);
+        Assert.Equal(shaA, shaB);
+    }
 }

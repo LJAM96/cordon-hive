@@ -37,6 +37,10 @@ public interface IBenchmarkRepository
     Task<BenchmarkRunRecord?> UpdateRunAsync(
         BenchmarkRunRecord run,
         CancellationToken cancellationToken = default);
+
+    Task<(BenchmarkRunRecord? Updated, BenchmarkRunRecord? Current)> TryTransitionRunFromRunningAsync(
+        BenchmarkRunRecord updatedRun,
+        CancellationToken cancellationToken = default);
 }
 
 internal static class BenchmarkSerialization
@@ -149,6 +153,28 @@ public sealed class InMemoryBenchmarkRepository : IBenchmarkRepository
 
             _store.BenchmarkRuns[run.RunId] = run;
             return Task.FromResult<BenchmarkRunRecord?>(run);
+        }
+    }
+
+    public Task<(BenchmarkRunRecord? Updated, BenchmarkRunRecord? Current)> TryTransitionRunFromRunningAsync(
+        BenchmarkRunRecord updatedRun,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(updatedRun);
+        lock (_store.SyncRoot)
+        {
+            if (!_store.BenchmarkRuns.TryGetValue(updatedRun.RunId, out var existing))
+            {
+                return Task.FromResult<(BenchmarkRunRecord?, BenchmarkRunRecord?)>((null, null));
+            }
+
+            if (existing.Status != BenchmarkRunStatus.Running)
+            {
+                return Task.FromResult<(BenchmarkRunRecord?, BenchmarkRunRecord?)>((null, existing));
+            }
+
+            _store.BenchmarkRuns[updatedRun.RunId] = updatedRun;
+            return Task.FromResult<(BenchmarkRunRecord?, BenchmarkRunRecord?)>((updatedRun, updatedRun));
         }
     }
 }
@@ -374,6 +400,48 @@ public sealed class PostgresBenchmarkRepository : IBenchmarkRepository
         return await reader.ReadAsync(cancellationToken) ? ReadRun(reader) : null;
     }
 
+    public async Task<(BenchmarkRunRecord? Updated, BenchmarkRunRecord? Current)> TryTransitionRunFromRunningAsync(
+        BenchmarkRunRecord updatedRun,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(updatedRun);
+
+        await using var conn = await _dataSource.OpenConnectionAsync(cancellationToken);
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = $"""
+            UPDATE benchmark_runs
+            SET status = @status,
+                reason_code = @reason_code,
+                is_valid_for_comparison = @is_valid_for_comparison,
+                scratch_cleaned = @scratch_cleaned,
+                median_value = @median_value,
+                variance_value = @variance_value,
+                units = @units,
+                environment_summary = @environment_summary,
+                power_plan = @power_plan,
+                peak_temp_celsius = @peak_temp_celsius,
+                samples_json = @samples_json::jsonb,
+                completed_at_utc = @completed_at_utc
+            WHERE run_id = @run_id
+              AND status = @expected_running
+            RETURNING {RunColumns};
+            """;
+        BindRunParameters(cmd, updatedRun);
+        cmd.Parameters.AddWithValue("expected_running", BenchmarkRunStatus.Running.ToString());
+
+        await using (var reader = await cmd.ExecuteReaderAsync(cancellationToken))
+        {
+            if (await reader.ReadAsync(cancellationToken))
+            {
+                var updated = ReadRun(reader);
+                return (updated, updated);
+            }
+        }
+
+        var current = await GetRunByIdAsync(updatedRun.RunId, cancellationToken);
+        return (null, current);
+    }
+
     private static void BindRunParameters(NpgsqlCommand cmd, BenchmarkRunRecord run)
     {
         cmd.Parameters.AddWithValue("run_id", run.RunId);
@@ -400,9 +468,11 @@ public sealed class PostgresBenchmarkRepository : IBenchmarkRepository
         cmd.Parameters.AddWithValue("completed_at_utc", (object?)run.CompletedAtUtc ?? DBNull.Value);
     }
 
-    private static SignedBenchmarkProfileEnvelopeDto ReadProfile(NpgsqlDataReader r) =>
-        new(
-            new BenchmarkProfileDto(
+    private static SignedBenchmarkProfileEnvelopeDto ReadProfile(NpgsqlDataReader r)
+    {
+        var canonicalJson = r.GetString(13);
+        var profile = BenchmarkProfileCrypto.DeserializeCanonical(canonicalJson)
+            ?? new BenchmarkProfileDto(
                 r.GetGuid(0),
                 r.GetString(1),
                 r.GetString(2),
@@ -415,11 +485,15 @@ public sealed class PostgresBenchmarkRepository : IBenchmarkRepository
                 r.GetInt64(9),
                 r.GetFieldValue<DateTimeOffset>(10),
                 r.GetFieldValue<DateTimeOffset>(11),
-                r.GetString(12)),
-            r.GetString(13),
+                r.GetString(12));
+
+        return new SignedBenchmarkProfileEnvelopeDto(
+            profile,
+            canonicalJson,
             r.GetString(14),
             r.GetString(15),
             r.GetString(16));
+    }
 
     private static BenchmarkRunRecord ReadRun(NpgsqlDataReader r) =>
         new(

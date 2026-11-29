@@ -79,6 +79,18 @@ public static class BenchmarkProfileCrypto
         return Convert.ToHexString(hash)[..16].ToLowerInvariant();
     }
 
+    public static DateTimeOffset TruncateToMicrosecondsUtc(DateTimeOffset value)
+    {
+        var utc = value.ToUniversalTime();
+        var truncatedTicks = utc.UtcTicks - (utc.UtcTicks % TimeSpan.TicksPerMicrosecond);
+        return new DateTimeOffset(truncatedTicks, TimeSpan.Zero);
+    }
+
+    public static BenchmarkProfileDto? DeserializeCanonical(string? canonicalJson) =>
+        string.IsNullOrWhiteSpace(canonicalJson)
+            ? null
+            : JsonSerializer.Deserialize<BenchmarkProfileDto>(canonicalJson, CanonicalJsonOptions);
+
     public static string Canonicalize(BenchmarkProfileDto profile) =>
         JsonSerializer.Serialize(profile, CanonicalJsonOptions);
 
@@ -89,7 +101,12 @@ public static class BenchmarkProfileCrypto
     {
         ArgumentNullException.ThrowIfNull(profile);
         var keyId = ComputeKeyId(publicKeyPem);
-        var normalized = profile with { KeyId = keyId };
+        var normalized = profile with
+        {
+            KeyId = keyId,
+            IssuedUtc = TruncateToMicrosecondsUtc(profile.IssuedUtc),
+            ExpiresUtc = TruncateToMicrosecondsUtc(profile.ExpiresUtc)
+        };
         var canonical = Canonicalize(normalized);
 
         using var ecdsa = ECDsa.Create();
@@ -341,5 +358,72 @@ public static class BenchmarkComparisonEvaluator
             : null;
 
         return new BenchmarkComparisonDto(true, "comparison_valid", "Matching profile versions compared cleanly.", a.RunId, b.RunId, a.MedianValue, b.MedianValue, delta);
+    }
+}
+
+/// <summary>
+/// Deterministic synthetic dataset generator and digest verifier for repeatable benchmarks (FR20, V36).
+/// Produces a chunk-size-independent byte stream keyed by byte offset so full-dataset SHA-256 checks
+/// match across streaming and repeated runs.
+/// </summary>
+public static class SyntheticBenchmarkDataset
+{
+    public const long MinDatasetBytes = 4096L;
+    public const long MaxDatasetBytes = 64L * 1024L * 1024L;
+    public const int ChunkSizeBytes = 65536;
+
+    public static void FillDeterministicBytes(Span<byte> destination, long byteOffset = 0)
+    {
+        if (byteOffset < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(byteOffset));
+        }
+
+        var index = 0;
+        while (index < destination.Length)
+        {
+            var absolutePos = byteOffset + index;
+            var wordIndex = (ulong)(absolutePos >> 3);
+            var wordValue = SplitMix64(wordIndex);
+            var byteInWord = (int)(absolutePos & 7);
+
+            while (byteInWord < 8 && index < destination.Length)
+            {
+                destination[index++] = (byte)((wordValue >> (byteInWord * 8)) & 0xFF);
+                byteInWord++;
+            }
+        }
+    }
+
+    public static string ComputeExpectedSha256(long byteCount)
+    {
+        if (byteCount is < MinDatasetBytes or > MaxDatasetBytes)
+        {
+            throw new ArgumentOutOfRangeException(nameof(byteCount), $"Dataset size must be between {MinDatasetBytes} and {MaxDatasetBytes} bytes.");
+        }
+
+        using var hasher = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        var buffer = new byte[ChunkSizeBytes];
+        long offset = 0;
+        while (offset < byteCount)
+        {
+            var chunkLen = (int)Math.Min(ChunkSizeBytes, byteCount - offset);
+            FillDeterministicBytes(buffer.AsSpan(0, chunkLen), offset);
+            hasher.AppendData(buffer, 0, chunkLen);
+            offset += chunkLen;
+        }
+
+        return Convert.ToHexString(hasher.GetHashAndReset()).ToLowerInvariant();
+    }
+
+    private static ulong SplitMix64(ulong x)
+    {
+        unchecked
+        {
+            var z = x + 0x9E3779B97F4A7C15UL;
+            z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9UL;
+            z = (z ^ (z >> 27)) * 0x94D049BB133111EBUL;
+            return z ^ (z >> 31);
+        }
     }
 }
