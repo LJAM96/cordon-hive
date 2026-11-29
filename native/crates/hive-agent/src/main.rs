@@ -1,4 +1,5 @@
 mod config;
+mod enroll;
 mod health;
 mod scheduler;
 mod service;
@@ -7,8 +8,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use chrono::Utc;
-use hive_store::{AgentDeviceState, AgentStore, InMemoryAgentStore};
-use hive_transport::FakeTransport;
+use hive_store::{AgentDeviceState, AgentStore, InMemoryAgentStore, SqliteAgentStore};
+use hive_transport::{FakeTransport, WinHttpConfig, WinHttpTransport};
 use tokio_util::sync::CancellationToken;
 use tracing::{info, warn};
 use tracing_subscriber::EnvFilter;
@@ -29,7 +30,10 @@ fn init_tracing() {
 
 #[tokio::main]
 async fn run_console_synthetic() -> i32 {
-    let config = AgentConfig::default();
+    let config = AgentConfig {
+        api_base_url: "https://synth.local".to_string(),
+        ..Default::default()
+    };
     if let Err(err) = config.validate() {
         eprintln!("Invalid config: {err}");
         return 1;
@@ -51,7 +55,7 @@ async fn run_console_synthetic() -> i32 {
     let cancel = CancellationToken::new();
 
     info!(
-        "Running hive-agent in R1 synthetic console mode (zero production traffic). Press Ctrl+C to stop."
+        "Running hive-agent in synthetic console mode (zero production traffic). Press Ctrl+C to stop."
     );
     let c2 = cancel.clone();
     tokio::spawn(async move {
@@ -73,10 +77,42 @@ async fn run_console_synthetic() -> i32 {
     0
 }
 
+fn run_enroll_cli(args: &[String]) -> i32 {
+    let config = AgentConfig::default();
+    let store = match SqliteAgentStore::from_file_path(
+        &config.database_path,
+        config.max_queue_items as usize,
+        config.max_queue_bytes,
+        config.critical_reserved_bytes,
+    ) {
+        Ok(s) => s,
+        Err(err) => {
+            eprintln!("Failed to open local store: {err}");
+            return 1;
+        }
+    };
+    let transport = WinHttpTransport::new(WinHttpConfig::default());
+
+    match enroll::run_enroll(args, &config, &store, &transport) {
+        Ok(()) => 0,
+        Err(err) => {
+            eprintln!("{err}");
+            1
+        }
+    }
+}
+
 fn main() {
     init_tracing();
 
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if args
+        .first()
+        .is_some_and(|a| a.eq_ignore_ascii_case("enroll"))
+    {
+        std::process::exit(run_enroll_cli(&args));
+    }
+
     if args.iter().any(|a| a.eq_ignore_ascii_case("--console"))
         && args.iter().any(|a| a.eq_ignore_ascii_case("--synthetic"))
     {
@@ -86,7 +122,7 @@ fn main() {
 
     if let Err(err) = service::dispatch_scm() {
         warn!(
-            "Failed to start Windows SCM service dispatcher ({err}); run with --console --synthetic for local verification."
+            "Failed to start Windows SCM service dispatcher ({err}); run with 'enroll --token ...' or '--console --synthetic'."
         );
         std::process::exit(1);
     }

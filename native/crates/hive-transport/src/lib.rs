@@ -1,3 +1,10 @@
+pub mod pki;
+pub mod winhttp;
+
+pub use winhttp::WinHttpConfig;
+#[cfg(windows)]
+pub use winhttp::WinHttpTransport;
+
 use std::sync::Mutex;
 
 use chrono::Utc;

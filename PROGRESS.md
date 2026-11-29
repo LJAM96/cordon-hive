@@ -8,11 +8,12 @@
 
 ---
 
-## Native agent workstream — R1 workspace, SCM shell & Win32 collectors landed
+## Native agent workstream — R2 SQLite, PKI/mTLS & durable sync landed
 
 R0–R5 plan in [Rust agent migration](docs/03_Implementation/RUST_AGENT_MIGRATION.md) and R0 baseline/parity specification in [Rust agent R0 baseline](docs/03_Implementation/RUST_AGENT_R0_BASELINE.md).
 - **R0 (`V43` partial):** 107 checked-in synthetic fixtures in `protocol/agent-v1/`, 23 C# protocol/schema/vector tests (`1183/1183` C# tests), and [`scripts/agent-baseline.ps1`](scripts/agent-baseline.ps1) (runtime baseline measurements pending).
-- **R1 (`V44` partial):** 5-crate Rust workspace under `native/` (`hive-protocol`, `hive-windows`, `hive-store`, `hive-transport`, `hive-agent`), Windows SCM dispatcher (`CordonHiveAgent`), bounded monotonic scheduler with `spawn_blocking` isolation, and Win32 CPU/RAM/volume/process/WTS session collectors with narrow RAII FFI wrappers (14 Rust tests + `--console --synthetic` smoke pass; zero live network/production access; `R2` SQLite/PKI/mTLS next). P8 remains deferred.
+- **R1 (`V44` partial):** 5-crate Rust workspace under `native/` (`hive-protocol`, `hive-windows`, `hive-store`, `hive-transport`, `hive-agent`), Windows SCM dispatcher (`CordonHiveAgent`), bounded monotonic scheduler with `spawn_blocking` isolation, and Win32 CPU/RAM/volume/process/WTS session collectors with narrow RAII FFI wrappers.
+- **R2 (`V45`/`V46` partial):** `SqliteAgentStore` (`rusqlite` bundled WAL DB matching `agent-db.schema.sql` and `.0000000+00:00` timestamp format byte-for-byte, legacy `ALTER` upgrade, queue quotas/coalescing/pruning, `sqlite3_backup`), `hive-transport` Windows Cert Store + CNG `NCryptSignHash` PoP + fail-closed `WinHttpTransport` (`X-Correlation-Id`, status mapping, optional loopback test mode), and `hive-agent` `enroll` CLI + durable outage/drain/`401`-`403` revocation/lost-ack sync (`25/25` Rust tests pass; `R3` IPC/inventory/fleet/WoL & live Kestrel lab validation next). P8 remains deferred.
 
 ## Proposed v0.3 expansion backlog (`E1`–`E13`)
 

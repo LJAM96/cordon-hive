@@ -1,10 +1,14 @@
+pub mod sqlite;
+
 use std::collections::{HashMap, VecDeque};
 use std::sync::Mutex;
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, Duration, Utc};
 use hive_protocol::dto::LocalQueueHealthDto;
 use thiserror::Error;
 use uuid::Uuid;
+
+pub use sqlite::SqliteAgentStore;
 
 pub const DEFAULT_MAX_QUEUE_ITEMS: usize = 1000;
 pub const DEFAULT_MAX_QUEUE_BYTES: i64 = 16 * 1024 * 1024;
@@ -44,6 +48,8 @@ pub struct OutboundQueueItem {
 pub enum StoreError {
     #[error("storage I/O error: {0}")]
     Io(#[from] std::io::Error),
+    #[error("SQLite error: {0}")]
+    Sqlite(#[from] rusqlite::Error),
     #[error("storage backend error: {0}")]
     Backend(String),
 }
@@ -77,6 +83,12 @@ pub trait AgentStore: Send + Sync {
     fn increment_retry(&self, id: i64) -> Result<(), StoreError>;
 
     fn get_outbound_count(&self) -> Result<usize, StoreError>;
+
+    fn prune_expired_routine(
+        &self,
+        max_routine_age: Duration,
+        now_utc: DateTime<Utc>,
+    ) -> Result<usize, StoreError>;
 
     fn get_sync_cursor(&self, stream_name: &str) -> Result<Option<String>, StoreError>;
 
@@ -275,6 +287,22 @@ impl AgentStore for InMemoryAgentStore {
 
     fn get_outbound_count(&self) -> Result<usize, StoreError> {
         Ok(self.inner.lock().unwrap().queue.len())
+    }
+
+    fn prune_expired_routine(
+        &self,
+        max_routine_age: Duration,
+        now_utc: DateTime<Utc>,
+    ) -> Result<usize, StoreError> {
+        let cutoff = now_utc - max_routine_age;
+        let mut inner = self.inner.lock().unwrap();
+        let before = inner.queue.len();
+        inner
+            .queue
+            .retain(|x| x.is_critical || x.created_at_utc >= cutoff);
+        let removed = before.saturating_sub(inner.queue.len());
+        inner.dropped_expired_count += removed as i64;
+        Ok(removed)
     }
 
     fn get_sync_cursor(&self, stream_name: &str) -> Result<Option<String>, StoreError> {

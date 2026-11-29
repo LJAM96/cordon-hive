@@ -2,8 +2,8 @@ use std::ffi::OsString;
 use std::sync::Arc;
 use std::time::Duration;
 
-use hive_store::InMemoryAgentStore;
-use hive_transport::FakeTransport;
+use hive_store::{AgentStore, SqliteAgentStore};
+use hive_transport::{WinHttpConfig, WinHttpTransport};
 use tokio_util::sync::CancellationToken;
 use tracing::{error, info};
 use windows_service::service::{
@@ -72,6 +72,43 @@ fn run_scm_inner() -> windows_service::Result<()> {
         return Ok(());
     }
 
+    let store = match SqliteAgentStore::from_file_path(
+        &config.database_path,
+        config.max_queue_items as usize,
+        config.max_queue_bytes,
+        config.critical_reserved_bytes,
+    ) {
+        Ok(s) => match s.initialize() {
+            Ok(()) => Arc::new(s),
+            Err(err) => {
+                error!("SQLite store initialization failed: {err}");
+                status_handle.set_service_status(ServiceStatus {
+                    service_type: ServiceType::OWN_PROCESS,
+                    current_state: ServiceState::Stopped,
+                    controls_accepted: ServiceControlAccept::empty(),
+                    exit_code: ServiceExitCode::Win32(1),
+                    checkpoint: 0,
+                    wait_hint: Duration::default(),
+                    process_id: None,
+                })?;
+                return Ok(());
+            }
+        },
+        Err(err) => {
+            error!("SQLite store creation failed: {err}");
+            status_handle.set_service_status(ServiceStatus {
+                service_type: ServiceType::OWN_PROCESS,
+                current_state: ServiceState::Stopped,
+                controls_accepted: ServiceControlAccept::empty(),
+                exit_code: ServiceExitCode::Win32(1),
+                checkpoint: 0,
+                wait_hint: Duration::default(),
+                process_id: None,
+            })?;
+            return Ok(());
+        }
+    };
+
     let rt = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .worker_threads(4)
@@ -88,9 +125,8 @@ fn run_scm_inner() -> windows_service::Result<()> {
         process_id: None,
     })?;
 
-    info!("CordonHiveAgent native service started (R1 bounded scheduler)");
-    let store = Arc::new(InMemoryAgentStore::default());
-    let transport = Arc::new(FakeTransport::new());
+    info!("CordonHiveAgent native service started (R2 SQLite + WinHTTP mTLS)");
+    let transport = Arc::new(WinHttpTransport::new(WinHttpConfig::default()));
     let health = Arc::new(AgentHealthCounters::default());
 
     rt.block_on(run_agent_runtime(config, store, transport, health, cancel));
