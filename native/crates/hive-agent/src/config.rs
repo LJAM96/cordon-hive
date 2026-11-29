@@ -1,9 +1,10 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use hive_protocol::constants::USER_PIPE_NAME;
 use hive_protocol::dto::{AgentOptionsDto, PortableAppRuleDto};
 use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
 use thiserror::Error;
 
 #[derive(Debug, Error)]
@@ -135,6 +136,66 @@ impl AgentConfig {
         Ok(())
     }
 
+    /// Loads `AgentConfig` using ASP.NET Core compatible drop-in layering:
+    /// defaults -> `%ProgramData%\CordonHive\appsettings.json` -> `<exe_dir>\appsettings.json`
+    /// -> optional explicit `--config` path -> `Agent__*` environment variables -> `validate()`.
+    pub fn load(explicit_path: Option<&Path>) -> Result<Self, ConfigError> {
+        let mut candidate_paths = Vec::new();
+        let program_data =
+            std::env::var("ProgramData").unwrap_or_else(|_| r"C:\ProgramData".to_string());
+        candidate_paths.push(
+            PathBuf::from(program_data)
+                .join("CordonHive")
+                .join("appsettings.json"),
+        );
+        if let Ok(exe_path) = std::env::current_exe()
+            && let Some(dir) = exe_path.parent()
+        {
+            candidate_paths.push(dir.join("appsettings.json"));
+        }
+        if let Some(p) = explicit_path {
+            candidate_paths.push(p.to_path_buf());
+        }
+        Self::load_with_paths(&candidate_paths, &|key| std::env::var(key).ok())
+    }
+
+    pub(crate) fn load_with_paths(
+        candidate_paths: &[PathBuf],
+        env_lookup: &dyn Fn(&str) -> Option<String>,
+    ) -> Result<Self, ConfigError> {
+        let mut merged = serde_json::to_value(Self::default())
+            .map_err(|e| ConfigError::Validation(format!("Default config encode error: {e}")))?;
+
+        for path in candidate_paths {
+            if !path.is_file() {
+                continue;
+            }
+            let raw = std::fs::read_to_string(path).map_err(|e| {
+                ConfigError::Validation(format!("Failed to read config '{}': {e}", path.display()))
+            })?;
+            // Strip optional UTF-8 BOM emitted by Windows tools / PowerShell Set-Content.
+            let cleaned = raw.trim_start_matches('\u{feff}');
+            let parsed: Value = serde_json::from_str(cleaned).map_err(|e| {
+                ConfigError::Validation(format!("Invalid JSON in config '{}': {e}", path.display()))
+            })?;
+
+            let section = extract_agent_section(&parsed).ok_or_else(|| {
+                ConfigError::Validation(format!(
+                    "Config '{}' must contain an object or 'Agent' section.",
+                    path.display()
+                ))
+            })?;
+            let normalized = normalize_keys_to_camel(&section);
+            merge_json_objects(&mut merged, &normalized);
+        }
+
+        let mut cfg: Self = serde_json::from_value(merged)
+            .map_err(|e| ConfigError::Validation(format!("Config deserialize error: {e}")))?;
+        apply_env_overrides(&mut cfg, env_lookup)?;
+        cfg.validate()?;
+        Ok(cfg)
+    }
+
     pub fn heartbeat_interval(&self) -> Duration {
         Duration::from_secs(self.heartbeat_interval_seconds.clamp(5, 300) as u64)
     }
@@ -168,8 +229,160 @@ impl AgentConfig {
     }
 }
 
+fn extract_agent_section(root: &Value) -> Option<Value> {
+    let obj = root.as_object()?;
+    for (k, v) in obj {
+        if k.eq_ignore_ascii_case("Agent") && v.is_object() {
+            return Some(v.clone());
+        }
+    }
+    Some(Value::Object(obj.clone()))
+}
+
+fn lower_first_ascii(key: &str) -> String {
+    let mut chars = key.chars();
+    match chars.next() {
+        Some(first) => {
+            let mut out = String::with_capacity(key.len());
+            out.push(first.to_ascii_lowercase());
+            out.extend(chars);
+            out
+        }
+        None => String::new(),
+    }
+}
+
+fn normalize_keys_to_camel(val: &Value) -> Value {
+    match val {
+        Value::Object(map) => {
+            let mut out = Map::with_capacity(map.len());
+            for (k, v) in map {
+                out.insert(lower_first_ascii(k), normalize_keys_to_camel(v));
+            }
+            Value::Object(out)
+        }
+        Value::Array(arr) => Value::Array(arr.iter().map(normalize_keys_to_camel).collect()),
+        other => other.clone(),
+    }
+}
+
+fn merge_json_objects(base: &mut Value, overlay: &Value) {
+    if let (Value::Object(base_map), Value::Object(over_map)) = (base, overlay) {
+        for (k, v) in over_map {
+            base_map.insert(k.clone(), v.clone());
+        }
+    }
+}
+
+fn apply_env_string(env: &dyn Fn(&str) -> Option<String>, name: &str, target: &mut String) {
+    if let Some(v) = env(name) {
+        *target = v;
+    }
+}
+
+fn apply_env_i32(
+    env: &dyn Fn(&str) -> Option<String>,
+    name: &str,
+    target: &mut i32,
+) -> Result<(), ConfigError> {
+    if let Some(v) = env(name) {
+        let parsed = v.trim().parse::<i32>().map_err(|e| {
+            ConfigError::Validation(format!("Invalid integer in env '{name}': {e}"))
+        })?;
+        *target = parsed;
+    }
+    Ok(())
+}
+
+fn apply_env_bool(
+    env: &dyn Fn(&str) -> Option<String>,
+    name: &str,
+    target: &mut bool,
+) -> Result<(), ConfigError> {
+    if let Some(v) = env(name) {
+        let parsed = v.trim().parse::<bool>().map_err(|e| {
+            ConfigError::Validation(format!("Invalid boolean in env '{name}': {e}"))
+        })?;
+        *target = parsed;
+    }
+    Ok(())
+}
+
+fn apply_env_overrides(
+    cfg: &mut AgentConfig,
+    env: &dyn Fn(&str) -> Option<String>,
+) -> Result<(), ConfigError> {
+    apply_env_string(env, "Agent__ApiBaseUrl", &mut cfg.api_base_url);
+    apply_env_string(env, "Agent__SiteId", &mut cfg.site_id);
+    apply_env_string(env, "Agent__DatabasePath", &mut cfg.database_path);
+    apply_env_string(env, "Agent__UserPipeName", &mut cfg.user_pipe_name);
+    if let Some(tp) = env("Agent__CertificateThumbprint") {
+        let trimmed = tp.trim().to_string();
+        cfg.certificate_thumbprint = if trimmed.is_empty() {
+            None
+        } else {
+            Some(trimmed)
+        };
+    }
+    apply_env_i32(
+        env,
+        "Agent__HeartbeatIntervalSeconds",
+        &mut cfg.heartbeat_interval_seconds,
+    )?;
+    apply_env_i32(
+        env,
+        "Agent__LocalSampleIntervalSeconds",
+        &mut cfg.local_sample_interval_seconds,
+    )?;
+    apply_env_i32(
+        env,
+        "Agent__TelemetryUploadIntervalSeconds",
+        &mut cfg.telemetry_upload_interval_seconds,
+    )?;
+    apply_env_i32(
+        env,
+        "Agent__VolumeSampleIntervalSeconds",
+        &mut cfg.volume_sample_interval_seconds,
+    )?;
+    apply_env_i32(
+        env,
+        "Agent__ProcessSampleIntervalSeconds",
+        &mut cfg.process_sample_interval_seconds,
+    )?;
+    apply_env_i32(
+        env,
+        "Agent__InventoryIntervalMinutes",
+        &mut cfg.inventory_interval_minutes,
+    )?;
+    apply_env_bool(
+        env,
+        "Agent__EnableFleetIntelligenceCollection",
+        &mut cfg.enable_fleet_intelligence_collection,
+    )?;
+    apply_env_i32(
+        env,
+        "Agent__FleetPollIntervalMinutes",
+        &mut cfg.fleet_poll_interval_minutes,
+    )?;
+    apply_env_bool(env, "Agent__EnableWakeRelay", &mut cfg.enable_wake_relay)?;
+    apply_env_i32(
+        env,
+        "Agent__WakeRelayPollIntervalSeconds",
+        &mut cfg.wake_relay_poll_interval_seconds,
+    )?;
+    apply_env_bool(
+        env,
+        "Agent__IncludeCurrentUserRegistry",
+        &mut cfg.include_current_user_registry,
+    )?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
+    use std::collections::HashMap;
+    use tempfile::TempDir;
+
     use super::*;
 
     #[test]
@@ -193,5 +406,40 @@ mod tests {
         let mut cfg = AgentConfig::default();
         cfg.critical_reserved_bytes = cfg.max_queue_bytes;
         assert!(cfg.validate().is_err());
+    }
+
+    #[test]
+    fn load_supports_aspnetcore_pascalcase_wrapper_flat_camel_and_env_overrides() {
+        let dir = TempDir::new().unwrap();
+        let base_json = dir.path().join("base.json");
+        let override_json = dir.path().join("override.json");
+
+        std::fs::write(
+            &base_json,
+            "\u{feff}{\"Agent\":{\"ApiBaseUrl\":\"https://hive.lab.local\",\"SiteId\":\"lab-a\",\"EnableWakeRelay\":true,\"PortableApps\":[{\"Name\":\"Tool\",\"Path\":\"C:\\\\Tools\\\\t.exe\"}]}}",
+        )
+        .unwrap();
+        std::fs::write(
+            &override_json,
+            r#"{"siteId":"lab-b","heartbeatIntervalSeconds":25}"#,
+        )
+        .unwrap();
+
+        let mut env_map = HashMap::new();
+        env_map.insert("Agent__EnableFleetIntelligenceCollection", "true");
+        env_map.insert("Agent__SiteId", "lab-env");
+
+        let cfg = AgentConfig::load_with_paths(&[base_json, override_json], &|k| {
+            env_map.get(k).map(|s| (*s).to_string())
+        })
+        .unwrap();
+
+        assert_eq!(cfg.api_base_url, "https://hive.lab.local");
+        assert_eq!(cfg.site_id, "lab-env");
+        assert_eq!(cfg.heartbeat_interval_seconds, 25);
+        assert!(cfg.enable_wake_relay);
+        assert!(cfg.enable_fleet_intelligence_collection);
+        assert_eq!(cfg.portable_apps.len(), 1);
+        assert_eq!(cfg.portable_apps[0].name, "Tool");
     }
 }

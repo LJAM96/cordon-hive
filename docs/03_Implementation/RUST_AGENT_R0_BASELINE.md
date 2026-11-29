@@ -136,7 +136,7 @@ The following discrepancies and risks were identified during R0 inspection. Per 
 
 ## 10. Baseline Measurement Procedure (`V43` / `V49`)
 
-> **Important:** **Full `>= 24h` and 7-day pilot benchmarks (`V49`) remain pending on clean lab hardware.** A short 6s synthetic smoke run of `scripts/agent-benchmark-compare.ps1` verified the harness and observed `4.97 MiB` release binary size, `1.89 MiB` mean private working set, `3.03 MiB` mean private bytes, `0%` mean process CPU, `149` handles, and `31` threads for `hive-agent.exe --console --synthetic`; these short-window figures are smoke observations only, not soak or workload conclusions.
+> **Important:** **Full `>= 24h` and 7-day pilot benchmarks (`V49`) remain pending on clean lab hardware.** Short 6s synthetic side-by-side smoke runs of `scripts/agent-benchmark-compare.ps1` (`Settle=1s, Duration=6s, Interval=5s`) verified the harness against `NoAgent` (`Machine CPU mean=9.255%`), Release Rust `hive-agent.exe` (`5.08 MiB` binary, `1.72 MiB` PrivateWS mean, `2.81 MiB` PrivateBytes mean, `0%` CPU mean, `146` handles mean), and Framework-Dependent C# `Hive.Agent.exe` (`0.15 MiB` apphost, `11.99 MiB` PrivateWS mean, `16.51 MiB` PrivateBytes mean, `0.0389%` CPU mean, `403` handles mean); these short-window figures are synthetic smoke observations only, not soak or active workload conclusions.
 
 To capture repeatable C# reference vs no-agent baseline measurements:
 

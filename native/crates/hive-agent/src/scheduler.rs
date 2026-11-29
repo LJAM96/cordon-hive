@@ -59,8 +59,8 @@ pub async fn run_agent_runtime<S, T>(
     health: Arc<AgentHealthCounters>,
     cancel: CancellationToken,
 ) where
-    S: AgentStore + 'static,
-    T: AgentTransport + 'static,
+    S: AgentStore + ?Sized + 'static,
+    T: AgentTransport + ?Sized + 'static,
 {
     run_agent_runtime_with_intervals(
         config.clone(),
@@ -90,8 +90,8 @@ pub async fn run_agent_runtime_with_intervals<S, T>(
     volume_interval: Duration,
     process_interval: Duration,
 ) where
-    S: AgentStore + 'static,
-    T: AgentTransport + 'static,
+    S: AgentStore + ?Sized + 'static,
+    T: AgentTransport + ?Sized + 'static,
 {
     let collector = Arc::new(WindowsTelemetryCollector::new());
     let machine_info = Arc::new(WindowsMachineInfoProvider::new());

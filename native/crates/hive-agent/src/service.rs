@@ -57,20 +57,22 @@ fn run_scm_inner() -> windows_service::Result<()> {
         process_id: None,
     })?;
 
-    let config = AgentConfig::default();
-    if let Err(err) = config.validate() {
-        error!("Configuration validation failed: {err}");
-        status_handle.set_service_status(ServiceStatus {
-            service_type: ServiceType::OWN_PROCESS,
-            current_state: ServiceState::Stopped,
-            controls_accepted: ServiceControlAccept::empty(),
-            exit_code: ServiceExitCode::Win32(1),
-            checkpoint: 0,
-            wait_hint: Duration::default(),
-            process_id: None,
-        })?;
-        return Ok(());
-    }
+    let config = match AgentConfig::load(None) {
+        Ok(c) => c,
+        Err(err) => {
+            error!("Configuration load/validation failed: {err}");
+            status_handle.set_service_status(ServiceStatus {
+                service_type: ServiceType::OWN_PROCESS,
+                current_state: ServiceState::Stopped,
+                controls_accepted: ServiceControlAccept::empty(),
+                exit_code: ServiceExitCode::Win32(1),
+                checkpoint: 0,
+                wait_hint: Duration::default(),
+                process_id: None,
+            })?;
+            return Ok(());
+        }
+    };
 
     let store = match SqliteAgentStore::from_file_path(
         &config.database_path,
