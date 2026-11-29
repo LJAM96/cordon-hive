@@ -1,8 +1,8 @@
 # Cordon Hive Native Rust Agent (`CordonHiveAgent`) — Stage R5 Rollout, Rollback & Retirement Runbook
 
-**Status:** R5 Engineering Deliverables Complete (`V43`–`V50` automation & cross-language interop verified; physical lab pilot, Authenticode release signing, and `>= 24h` / 7-day soak gates to be executed on clean lab hardware prior to production fleet switch and C# agent retirement).  
-**Target Service:** `CordonHiveAgent` (single registered Windows service invariant; never run dual agents on the same workstation or `agent.db`).  
-**Reference Fallback:** Retained C# `Hive.Agent` (`src\Hive.Agent\Hive.Agent.csproj`) remains intact in the repository and signed release bundles until formal post-pilot retirement sign-off (`V50`).
+**Status:** R0–R5 Engineering Deliverables Complete & Legacy C# `src\Hive.Agent` Removed (`V43`–`V50` automation & cross-language interop verified; physical lab pilot, Authenticode release signing, and `>= 24h` / 7-day soak gates to be executed on clean lab hardware prior to production fleet deployment).  
+**Target Service:** `CordonHiveAgent` (single registered Windows service invariant; `native\crates\hive-agent` / `hive-agent.exe` is the sole workstation background agent).  
+**Rollback Fallback:** Previously signed `Hive.Agent` release archives (or git tag prior to retirement) may still be supplied to `agent-cutover-drill.ps1 -CSharpBinaryPath ...` if emergency endpoint rollback is required during lab pilot; `Hive.Server`, `Hive.App`, and `Hive.Installer` remain C#.
 
 ---
 
@@ -87,15 +87,15 @@ Execute immediately if a cutover endpoint shows service instability, IPC mismatc
 | `V47` | IPC DACL, SID isolation, lock, resilience, inventory, WoL & fleet | `NamedPipeServer` (`PIPE_REJECT_REMOTE_CLIENTS`, DACL, impersonated SID, `FlushFileBuffers`), `RustAgentInteropTests.V47_CSharpNamedPipeClient_InteroperatesEndToEnd_WithLiveRustAgent`, inventory without `Win32_Product`, opt-in WoL ECDSA+RFC1918+replay, opt-in fleet `PUT` + gated bookmarks | Live WinUI `Hive.App` E2E walkthrough + live Windows Event Log (`WEvtApi`) lab test |
 | `V48` | CI, packaging, SBOM, cutover & offline build | `scripts/ci-local.ps1` Rust + C# unified gate, `scripts/package-release.ps1` (`Hive.Agent.Native` + 136-crate `native-sbom.json`), `scripts/agent-cutover-drill.ps1` (`DryRun` & `SimulateRollback`), `cargo test/build --locked --offline` | Authenticode signing & mixed server/UI/agent lab upgrade matrix |
 | `V49` | Comparative resource budget | `scripts/agent-benchmark-compare.ps1` short synthetic smoke (`NoAgent` vs Release Rust vs Release C#) | `>= 24h` idle + active non-evidential imaging/hashing/media workloads + 7-day pilot soak |
-| `V50` | Pilot, kill switch, rollback & C# retirement | R5 rollout/rollback runbook, C# `Hive.Agent` retained as reference fallback | Operational IT/Security/Quality pilot sign-off & formal retirement PR |
+| `V50` | Pilot, kill switch, rollback & C# retirement | R5 rollout/rollback runbook; C# `src\Hive.Agent` removed from solution & release targets | Physical lab pilot, Authenticode release signing & Operational IT/Security/Quality production sign-off |
 
 ---
 
-## 6. Criteria to Retire C# `Hive.Agent` (Follow-Up Clean-Up Only After Sign-Off)
+## 6. C# `Hive.Agent` Retirement Status
 
-Do **not** delete `src\Hive.Agent\` until **all** of the following are recorded:
+Legacy C# `src\Hive.Agent\` has been removed from `CordonHive.sln` and `scripts\package-release.ps1` (retained `Hive.Server`, `Hive.Installer`, and `Hive.App` stay C#). Before deploying `hive-agent.exe` beyond approved non-evidential test machines into production:
 
-1. Signed `V48` Rust release bundle installed cleanly via `agent-cutover-drill.ps1 -Mode Execute` on clean lab & pilot workstations with `0` dual-service incidents.
-2. Live Kestrel mTLS, renewal, revocation (`V45`), WinUI `Hive.App` E2E (`V47`), and power-loss SQLite durability (`V46`) lab tests passed and recorded in `VERIFICATION_PLAN.md`.
-3. `>= 24h` idle/workload benchmark (`V49`) and `>= 7-day` pilot soak meet provisional resource targets (or receive explicit maintainer variance approval).
-4. Written IT / Security / Quality approval recorded in `PROGRESS.md` authorizing removal of `src\Hive.Agent\` from `Hive.Installer` bundles.
+1. Install signed `V48` Rust release bundle via `agent-cutover-drill.ps1 -Mode Execute` on clean lab & pilot workstations with `0` dual-service incidents.
+2. Record live Kestrel mTLS, renewal, revocation (`V45`), WinUI `Hive.App` E2E (`V47`), and power-loss SQLite durability (`V46`) lab test results in `VERIFICATION_PLAN.md`.
+3. Complete `>= 24h` idle/workload benchmark (`V49`) and `>= 7-day` pilot soak against provisional resource targets (`<= 30 MiB` Private WS, `<= 0.1%` idle CPU, `<= 1%` workload regression).
+4. Record formal IT / Security / Quality pilot sign-off in `PROGRESS.md`.

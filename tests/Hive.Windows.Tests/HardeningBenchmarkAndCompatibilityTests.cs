@@ -5,14 +5,10 @@ using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Text.Json;
-using Hive.Agent;
 using Hive.Contracts;
 using Hive.Domain.Enrollment;
 using Hive.Domain.Operations;
-using Hive.Infrastructure.Sqlite;
 using Hive.Windows.Deployments;
-using Hive.Windows.Ipc;
-using Hive.Windows.SystemInfo;
 using Hive.Windows.Telemetry;
 using Xunit;
 
@@ -118,116 +114,6 @@ public sealed class HardeningBenchmarkAndCompatibilityTests : IDisposable
 
         Assert.False(tamperedSigOk);
         Assert.Equal("proof_of_possession_invalid", sigReason);
-    }
-
-    [Theory]
-    [InlineData("RSA")]
-    [InlineData("ECDSA")]
-    public async Task V20_AgentEnrollmentBootstrapper_SendsPopCertificateAndSignature_OverMockedHttpHandler(string algorithm)
-    {
-        var now = DateTimeOffset.UtcNow;
-        using var cert = CreateSelfSignedCertificate(algorithm, now.AddMinutes(-5), now.AddHours(1));
-
-        var dbPath = Path.Combine(_tempDir, $"agent-enroll-{algorithm}.db");
-        await using var store = AgentLocalStore.FromFilePath(dbPath);
-        var machineInfoProvider = new WindowsMachineInfoProvider();
-        var expectedHostname = machineInfoProvider.GetMachineInfo().Hostname;
-
-        EnrollDeviceRequest? capturedRequest = null;
-        var deviceId = Guid.NewGuid();
-        var handler = new SequenceHttpMessageHandler(async (request, ct) =>
-        {
-            var json = await request.Content!.ReadAsStringAsync(ct).ConfigureAwait(false);
-            capturedRequest = JsonSerializer.Deserialize<EnrollDeviceRequest>(json, NamedPipeFraming.SerializerOptions);
-
-            var responseBody = JsonSerializer.Serialize(
-                new EnrollDeviceResponse(deviceId, "site-lab", 7, now),
-                NamedPipeFraming.SerializerOptions);
-            return new HttpResponseMessage(HttpStatusCode.Created)
-            {
-                Content = new StringContent(responseBody, Encoding.UTF8, "application/json")
-            };
-        });
-
-        using var httpClient = new HttpClient(handler);
-        using var stdout = new StringWriter();
-        using var stderr = new StringWriter();
-
-        const string rawToken = "raw-enrollment-token-123";
-        var exitCode = await AgentEnrollmentBootstrapper.RunAsync(
-            ["enroll", "--token", rawToken, "--api", "https://hive.local", "--thumbprint", cert.Thumbprint],
-            new AgentOptions(),
-            store,
-            machineInfoProvider,
-            httpClient,
-            stdout,
-            stderr,
-            _ => cert);
-
-        Assert.Equal(0, exitCode);
-        Assert.True(string.IsNullOrEmpty(stderr.ToString()), stderr.ToString());
-        Assert.NotNull(capturedRequest);
-        Assert.False(string.IsNullOrWhiteSpace(capturedRequest!.CertificatePem));
-        Assert.False(string.IsNullOrWhiteSpace(capturedRequest.ProofOfPossessionSignatureBase64));
-
-        var verified = EnrollmentProofOfPossession.Verify(
-            capturedRequest.CertificatePem,
-            capturedRequest.ProofOfPossessionSignatureBase64,
-            cert.Thumbprint,
-            EnrollmentTokenHasher.ComputeSha256Hex(rawToken),
-            expectedHostname,
-            now,
-            out var reasonCode);
-
-        Assert.True(verified, $"PoP verification failed with '{reasonCode}'.");
-        Assert.Equal("proof_of_possession_valid", reasonCode);
-    }
-
-    [Fact]
-    public async Task V20_AgentEnrollmentBootstrapper_WithoutPrivateKey_KeepsLegacyMockPath()
-    {
-        var now = DateTimeOffset.UtcNow;
-        using var fullCert = CreateSelfSignedCertificate("RSA", now.AddMinutes(-5), now.AddHours(1));
-        using var publicOnlyCert = X509CertificateLoader.LoadCertificate(fullCert.Export(X509ContentType.Cert));
-        Assert.False(publicOnlyCert.HasPrivateKey);
-
-        var dbPath = Path.Combine(_tempDir, "agent-enroll-nopriv.db");
-        await using var store = AgentLocalStore.FromFilePath(dbPath);
-        var machineInfoProvider = new WindowsMachineInfoProvider();
-
-        EnrollDeviceRequest? capturedRequest = null;
-        var handler = new SequenceHttpMessageHandler(async (request, ct) =>
-        {
-            var json = await request.Content!.ReadAsStringAsync(ct).ConfigureAwait(false);
-            capturedRequest = JsonSerializer.Deserialize<EnrollDeviceRequest>(json, NamedPipeFraming.SerializerOptions);
-
-            var responseBody = JsonSerializer.Serialize(
-                new EnrollDeviceResponse(Guid.NewGuid(), "site-lab", 1, now),
-                NamedPipeFraming.SerializerOptions);
-            return new HttpResponseMessage(HttpStatusCode.Created)
-            {
-                Content = new StringContent(responseBody, Encoding.UTF8, "application/json")
-            };
-        });
-
-        using var httpClient = new HttpClient(handler);
-        using var stdout = new StringWriter();
-        using var stderr = new StringWriter();
-
-        var exitCode = await AgentEnrollmentBootstrapper.RunAsync(
-            ["enroll", "--token", "raw-token-no-priv", "--api", "https://hive.local", "--thumbprint", publicOnlyCert.Thumbprint],
-            new AgentOptions(),
-            store,
-            machineInfoProvider,
-            httpClient,
-            stdout,
-            stderr,
-            _ => publicOnlyCert);
-
-        Assert.Equal(0, exitCode);
-        Assert.NotNull(capturedRequest);
-        Assert.Null(capturedRequest!.CertificatePem);
-        Assert.Null(capturedRequest.ProofOfPossessionSignatureBase64);
     }
 
     [Fact]
@@ -524,7 +410,8 @@ public sealed class HardeningBenchmarkAndCompatibilityTests : IDisposable
             .EnumerateArray()
             .Select(t => t.GetProperty("name").GetString())
             .ToArray();
-        Assert.Equal(new[] { "Hive.Server", "Hive.Agent", "Hive.Installer", "Hive.App" }, targetNames);
+        Assert.Equal(new[] { "Hive.Server", "Hive.Installer", "Hive.App" }, targetNames);
+        Assert.Equal("Hive.Agent.Native", root.GetProperty("nativeAgent").GetProperty("name").GetString());
     }
 
     [Theory]

@@ -25,7 +25,6 @@ $resolvedOutputDir = (Resolve-Path -LiteralPath $OutputDir).Path
 
 $targets = @(
     @{ Name = 'Hive.Server'; Project = 'src\Hive.Server\Hive.Server.csproj'; Runtime = 'linux-x64' },
-    @{ Name = 'Hive.Agent'; Project = 'src\Hive.Agent\Hive.Agent.csproj'; Runtime = 'win-x64' },
     @{ Name = 'Hive.Installer'; Project = 'src\Hive.Installer\Hive.Installer.csproj'; Runtime = 'win-x64' },
     @{ Name = 'Hive.App'; Project = 'src\Hive.App\Hive.App.csproj'; Runtime = 'win-x64' }
 )

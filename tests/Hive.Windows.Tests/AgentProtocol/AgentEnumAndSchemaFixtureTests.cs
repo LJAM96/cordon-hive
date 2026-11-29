@@ -1,6 +1,5 @@
 using System.Text.Json;
 using System.Text.Json.Schema;
-using Hive.Agent;
 using Hive.Contracts;
 using Hive.Domain.Deployments;
 using Hive.Domain.Devices;
@@ -12,7 +11,7 @@ using Xunit;
 namespace Hive.Windows.Tests.AgentProtocol;
 
 /// <summary>
-/// Freezes enum serialization tokens, default <see cref="AgentOptions"/>, and JSON Schemas for all agent DTOs (R0 / V43).
+/// Freezes enum serialization tokens and JSON Schemas for all agent DTOs (R0 / V43).
 /// </summary>
 public sealed class AgentEnumAndSchemaFixtureTests
 {
@@ -56,28 +55,6 @@ public sealed class AgentEnumAndSchemaFixtureTests
         }).ToArray();
 
         ProtocolFixture.AssertMatches("enums/enums.json", ProtocolFixture.SerializePretty(groups));
-    }
-
-    [Fact]
-    public void AgentOptions_DefaultsMatchAndFeatureFlagsAreDisabled()
-    {
-        var defaults = new AgentOptions();
-        var commonAppData = Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
-
-        Assert.StartsWith(commonAppData, defaults.DatabasePath, StringComparison.OrdinalIgnoreCase);
-        Assert.StartsWith(commonAppData, defaults.PeerCacheDirectory, StringComparison.OrdinalIgnoreCase);
-
-        defaults.DatabasePath = NormalizeProgramDataPath(defaults.DatabasePath, commonAppData);
-        defaults.PeerCacheDirectory = NormalizeProgramDataPath(defaults.PeerCacheDirectory, commonAppData);
-
-        Assert.False(defaults.EnableFleetIntelligenceCollection);
-        Assert.False(defaults.EnableWakeRelay);
-        Assert.False(defaults.IncludeCurrentUserRegistry);
-        Assert.False(defaults.EnablePeerPackageCache);
-        Assert.False(defaults.EnablePeerPackageServing);
-
-        var actualJson = ProtocolFixture.SerializePretty(defaults);
-        ProtocolFixture.AssertMatches("defaults/agent-options.json", actualJson);
     }
 
     [Fact]
@@ -137,11 +114,5 @@ public sealed class AgentEnumAndSchemaFixtureTests
                 schemaNode.ToJsonString(ProtocolFixture.PrettySerializerOptions));
             ProtocolFixture.AssertMatches($"schemas/{dtoType.Name}.schema.json", schemaJson);
         }
-    }
-
-    private static string NormalizeProgramDataPath(string path, string commonAppData)
-    {
-        var relative = Path.GetRelativePath(commonAppData, path).Replace('\\', '/');
-        return $"%ProgramData%/{relative}";
     }
 }

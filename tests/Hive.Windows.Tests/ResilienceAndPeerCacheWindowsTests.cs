@@ -2,7 +2,6 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text;
-using Hive.Agent;
 using Hive.Contracts;
 using Hive.Domain.Deployments;
 using Hive.Domain.Devices;
@@ -10,8 +9,6 @@ using Hive.Domain.Resilience;
 using Hive.Infrastructure.Sqlite;
 using Hive.Windows.Deployments;
 using Hive.Windows.Ipc;
-using Microsoft.Extensions.Logging.Abstractions;
-using Microsoft.Extensions.Options;
 using Xunit;
 
 namespace Hive.Windows.Tests;
@@ -99,34 +96,6 @@ public sealed class ResilienceAndPeerCacheWindowsTests : IDisposable
         Assert.Equal(1, healthAfterPrune.CriticalPendingCount);
         Assert.Equal(0, healthAfterPrune.RoutinePendingCount);
         Assert.True(healthAfterPrune.DroppedExpiredCount >= 1);
-    }
-
-    [Fact]
-    public async Task AgentUserIpcWorker_GetResilienceStatus_ReportsDegradedStateBlockingPrivilegedWork()
-    {
-        var dbPath = Path.Combine(_tempDir, "ipc-resilience.db");
-        await using var store = AgentLocalStore.FromFilePath(dbPath);
-        await store.InitializeAsync();
-        var now = DateTimeOffset.UtcNow;
-        await store.SetCriticalDegradedStateAsync(true, "Disk quota critical failure", now);
-
-        var runtimeState = new AgentRuntimeState();
-        runtimeState.RecordHeartbeatSuccess(now);
-
-        var worker = new AgentUserIpcWorker(
-            store,
-            runtimeState,
-            Options.Create(new AgentOptions()),
-            NullLoggerFactory.Instance);
-
-        var req = new IpcEnvelope(ProtocolConstants.IpcProtocolVersion, IpcMessageTypes.GetResilienceStatus, "corr-1", "{}");
-        var resp = await worker.HandleRequestAsync(req, "S-1-5-21-user", CancellationToken.None);
-
-        Assert.Equal(IpcMessageTypes.GetResilienceStatus, resp.MessageType);
-        var payload = NamedPipeFraming.DeserializePayload<IpcResilienceStatusResponse>(resp.PayloadJson);
-        Assert.True(payload.QueueHealth.CriticalPersistenceDegraded);
-        Assert.True(payload.PrivilegedWorkBlocked);
-        Assert.Contains("Disk quota critical failure", payload.PrivilegedWorkBlockReason);
     }
 
     [Fact]

@@ -3,7 +3,7 @@ param(
     [ValidateSet('NoAgent', 'Process')]
     [string]$Mode = 'Process',
 
-    [string]$ProcessName = 'Hive.Agent',
+    [string]$ProcessName = 'hive-agent',
 
     [ValidateRange(1, 604800)]
     [int]$DurationSeconds = 600,
