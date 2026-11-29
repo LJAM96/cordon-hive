@@ -38,3 +38,7 @@ Test dark/light/high contrast, 100–200% DPI and mixed monitors, 1366×768 and 
 
 ## Expansion navigation
 See [Laboratory expansion](LABORATORY_EXPANSION.md) for proposed capability-based pages: Hardware, Laboratory, Support, Software Centre, Quality Assurance and Operations. Preserve existing user/supervisor navigation, offline/stale states and server permission checks.
+
+## Proposed native UI modernisation
+
+See [design system](UI_DESIGN_SYSTEM.md), [component registry](UI_COMPONENT_REGISTRY.md), [page specifications](UI_PAGE_SPECIFICATIONS.md) and [interaction flows](UI_INTERACTION_FLOWS.md). This supplements rather than supersedes the security, accessibility and release requirements above. [U0–U7 roadmap](../03_Implementation/UI_MODERNISATION_ROADMAP.md) and [UI acceptance criteria](../04_Operations/UI_ACCEPTANCE_CRITERIA.md) are proposed; existing P/E/R gates remain mandatory.
