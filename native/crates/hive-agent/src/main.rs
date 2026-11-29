@@ -31,7 +31,7 @@ fn init_tracing() {
 }
 
 #[tokio::main]
-async fn run_console_synthetic() -> i32 {
+async fn run_console_synthetic(duration_secs: u64) -> i32 {
     let config = AgentConfig {
         api_base_url: "https://synth.local".to_string(),
         user_pipe_name: format!("CordonHive.Agent.User.Synth.{}", std::process::id()),
@@ -58,6 +58,7 @@ async fn run_console_synthetic() -> i32 {
     let cancel = CancellationToken::new();
 
     info!(
+        duration_secs,
         "Running hive-agent in synthetic console mode (zero production traffic). Press Ctrl+C to stop."
     );
     let c2 = cancel.clone();
@@ -67,10 +68,10 @@ async fn run_console_synthetic() -> i32 {
         }
     });
 
-    // Cap synthetic run automatically after 5s if stdin/ctrl+c isn't wired in non-interactive shells.
+    // Cap synthetic run automatically after duration_secs if stdin/ctrl+c isn't wired in non-interactive shells.
     let c3 = cancel.clone();
     tokio::spawn(async move {
-        tokio::time::sleep(Duration::from_secs(5)).await;
+        tokio::time::sleep(Duration::from_secs(duration_secs.max(1))).await;
         c3.cancel();
     });
 
@@ -119,7 +120,12 @@ fn main() {
     if args.iter().any(|a| a.eq_ignore_ascii_case("--console"))
         && args.iter().any(|a| a.eq_ignore_ascii_case("--synthetic"))
     {
-        let code = run_console_synthetic();
+        let duration_secs = args
+            .windows(2)
+            .find(|w| w[0].eq_ignore_ascii_case("--duration-seconds"))
+            .and_then(|w| w[1].parse::<u64>().ok())
+            .unwrap_or(5);
+        let code = run_console_synthetic(duration_secs);
         std::process::exit(code);
     }
 

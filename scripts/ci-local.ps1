@@ -34,13 +34,29 @@ function Invoke-HygieneGate {
         }
     }
 
+    $nativeCratesDir = Join-Path $repoRoot 'native\crates'
+    if (Test-Path $nativeCratesDir) {
+        if (-not (Test-Path (Join-Path $repoRoot 'native\Cargo.lock') -PathType Leaf)) {
+            throw 'Rust supply-chain invariant violation: native\Cargo.lock is missing.'
+        }
+
+        $rustFiles = Get-ChildItem -Path $nativeCratesDir -Recurse -File -Include '*.rs'
+        foreach ($file in $rustFiles) {
+            $content = Get-Content -Path $file.FullName -Raw
+            if ($content -match '(?im)\bWin32_Product\b') {
+                throw "Forensic invariant violation: Win32_Product reference detected in $($file.FullName)"
+            }
+        }
+    }
+
     if (Test-Path (Join-Path $repoRoot '.git')) {
         $tracked = & git ls-files
         if ($LASTEXITCODE -eq 0) {
             foreach ($path in $tracked) {
                 if ($path -match '(?i)(\.pfx|\.p12|\.key|\.pem|\.db|\.sqlite)$' -or
                     $path -match '(?i)(^|[\\/])\.env$' -or
-                    $path -match '(?i)appsettings\.(Development|Local)\.json$') {
+                    $path -match '(?i)appsettings\.(Development|Local)\.json$' -or
+                    $path -match '(?i)^native[\\/]target[\\/]') {
                     throw "Secret/runtime artifact hygiene violation: forbidden file tracked in git: $path"
                 }
             }
@@ -58,15 +74,16 @@ function Invoke-HygieneGate {
 function Invoke-Step {
     param(
         [Parameter(Mandatory = $true)][string]$Name,
+        [Parameter(Mandatory = $true)][string]$Command,
         [Parameter(Mandatory = $true)][string[]]$Arguments
     )
 
     Write-Host ""
     Write-Host "=== $Name ===" -ForegroundColor Cyan
-    Write-Host "dotnet $($Arguments -join ' ')" -ForegroundColor DarkGray
+    Write-Host "$Command $($Arguments -join ' ')" -ForegroundColor DarkGray
 
     $sw = [System.Diagnostics.Stopwatch]::StartNew()
-    & dotnet @Arguments
+    & $Command @Arguments
     $exitCode = $LASTEXITCODE
     $sw.Stop()
 
@@ -82,6 +99,15 @@ function Invoke-Step {
     }
 }
 
+function Invoke-DotNetStep {
+    param(
+        [Parameter(Mandatory = $true)][string]$Name,
+        [Parameter(Mandatory = $true)][string[]]$Arguments
+    )
+
+    Invoke-Step -Name $Name -Command 'dotnet' -Arguments $Arguments
+}
+
 try {
     Push-Location $repoRoot
 
@@ -91,7 +117,19 @@ try {
 
     Invoke-HygieneGate
 
-    Invoke-Step -Name 'Restore Solution' -Arguments @('restore', $solutionPath)
+    $nativeManifest = Join-Path $repoRoot 'native\Cargo.toml'
+    if (Test-Path $nativeManifest -PathType Leaf) {
+        if ($null -eq (Get-Command 'cargo' -ErrorAction SilentlyContinue)) {
+            throw 'Rust toolchain command "cargo" was not found on PATH while native\Cargo.toml is present.'
+        }
+
+        Invoke-Step -Name 'Rust fmt --check' -Command 'cargo' -Arguments @('fmt', '--manifest-path', $nativeManifest, '--all', '--', '--check')
+        Invoke-Step -Name 'Rust clippy (-D warnings)' -Command 'cargo' -Arguments @('clippy', '--manifest-path', $nativeManifest, '--workspace', '--all-targets', '--', '-D', 'warnings')
+        Invoke-Step -Name 'Rust test --locked' -Command 'cargo' -Arguments @('test', '--manifest-path', $nativeManifest, '--workspace', '--locked')
+        Invoke-Step -Name 'Rust build --release --locked' -Command 'cargo' -Arguments @('build', '--manifest-path', $nativeManifest, '--release', '--locked')
+    }
+
+    Invoke-DotNetStep -Name 'Restore Solution' -Arguments @('restore', $solutionPath)
 
     $nonWinUiProjects = Get-ChildItem -Path (Join-Path $repoRoot 'src'), (Join-Path $repoRoot 'tests') -Filter '*.csproj' -Recurse |
         Where-Object { $_.Name -ne 'Hive.App.csproj' } |
@@ -99,13 +137,13 @@ try {
 
     foreach ($proj in $nonWinUiProjects) {
         $relPath = $proj.FullName.Substring($repoRoot.Length).TrimStart('\', '/')
-        Invoke-Step -Name "Build $relPath (Debug)" -Arguments @('build', $proj.FullName, '-c', 'Debug', '-p:TreatWarningsAsErrors=true')
+        Invoke-DotNetStep -Name "Build $relPath (Debug)" -Arguments @('build', $proj.FullName, '-c', 'Debug', '-p:TreatWarningsAsErrors=true')
     }
 
     if (-not (Test-Path $winUiProject)) {
         throw "WinUI project not found: $winUiProject"
     }
-    Invoke-Step -Name 'Build src\Hive.App\Hive.App.csproj (Debug|x64)' -Arguments @('build', $winUiProject, '-c', 'Debug', '-p:Platform=x64', '-p:TreatWarningsAsErrors=true')
+    Invoke-DotNetStep -Name 'Build src\Hive.App\Hive.App.csproj (Debug|x64)' -Arguments @('build', $winUiProject, '-c', 'Debug', '-p:Platform=x64', '-p:TreatWarningsAsErrors=true')
 
     foreach ($relTest in $testProjects) {
         $fullTest = Join-Path $repoRoot $relTest
@@ -113,7 +151,7 @@ try {
             throw "Required test project not found: $fullTest"
         }
 
-        Invoke-Step -Name "Test $relTest" -Arguments @('test', $fullTest, '-c', 'Debug', '--no-build')
+        Invoke-DotNetStep -Name "Test $relTest" -Arguments @('test', $fullTest, '-c', 'Debug', '--no-build')
     }
 
     Write-Host ""
