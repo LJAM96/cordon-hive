@@ -16,7 +16,7 @@ This is a future backlog, not implemented functionality. P7 live LAN acceptance 
 | FR24 | Internal software centre | Approved catalogue, historical versions, self service, requests, maintenance windows, local cache, history, release notes, rollback and rings; Lifecycle and Software Centre |
 | FR25 | Advanced forensic software validation | Version/module/configuration approval, report links, review dates, integrity checks, historical compliance and exports; Lifecycle and Software Centre |
 | FR26 | Forensic operation monitoring | Confirmed vs inferred jobs, progress/ETA where reliable, completion/failure/stall alerts, protected workloads; Forensic Operations |
-| FR30 | Network USB & forensic dongle management (`E14`) | Merged Cordon USB UI/PostgreSQL leases, server authority, protected-workload detach guard, signed USB/IP (`usbip-win2` / Linux `usbipd`) transport, storage-media exclusion; [Cordon USB integration](../03_Implementation/CORDON_USB_INTEGRATION.md) |
+| FR30 | Network USB & forensic dongle management (`E14`, deferred potential roadmap) | Merged Cordon USB UI/PostgreSQL leases, server authority, protected-workload detach guard, signed USB/IP (`usbip-win2` / Linux `usbipd`) transport, storage-media exclusion; [Cordon USB integration](../03_Implementation/CORDON_USB_INTEGRATION.md) |
 
 ## Roles and navigation
 

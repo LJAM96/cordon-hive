@@ -1,6 +1,6 @@
 # Cordon USB Integration (`FR30`, `E14`, `V42`, `ADR22`)
 
-**Status:** Proposed v0.3+ work package (`E14` / `FR30` / `V42` / `ADR22`). Standardized exclusively on open **USB/IP** (`vadimgrn/usbip-win2` on Windows workstations + Linux `usbipd` / Cordon host daemon on cabinet USB host nodes). Proprietary **VirtualHere** (`VirtualHereAdapter`, `vhui64-cli.exe`) is retired and intentionally excluded. Feature-flagged off by default (`NetworkUsb:Enabled = false`); does not block P7 LAN operational acceptance or depend on P8 Tailscale.
+**Status:** Deferred / potential future roadmap feature (`E14` / `FR30` / `V42` / `ADR22`) — held alongside deferred `P8` (Tailscale) until after `P7` LAN operational acceptance and explicit prioritization. Standardized exclusively on open **USB/IP** (`vadimgrn/usbip-win2` on Windows workstations + Linux `usbipd` / Cordon host daemon on cabinet USB host nodes). Proprietary **VirtualHere** (`VirtualHereAdapter`, `vhui64-cli.exe`) is retired and intentionally excluded. Feature-flagged off by default (`NetworkUsb:Enabled = false`); does not block P7 LAN operational acceptance or depend on P8 Tailscale.
 
 ## 1. Purpose and Architectural Split
 
