@@ -1,6 +1,6 @@
 # Native Rust workstation agent migration
 
-Status: R0 fixtures/harness/checklist landed (`docs/03_Implementation/RUST_AGENT_R0_BASELINE.md`); baseline measurements pending. Baseline reviewed: main at 8af68e3b0bf5e2cfa7b40274fefa81810065b833. This workstream changes the endpoint service only, not the authority or topology. Existing C# releases remain the reference until a signed, validated replacement is approved.
+Status: R0 baseline/fixtures landed; R1 native workspace (`native/`), SCM shell, and Win32 telemetry collectors implemented (14 Rust tests passing; zero production traffic, R2 PKI/SQLite sync pending). Baseline reviewed: main at 8af68e3b0bf5e2cfa7b40274fefa81810065b833. This workstream changes the endpoint service only, not the authority or topology. Existing C# releases remain the reference until a signed, validated replacement is approved.
 
 ## Scope and rationale
 

@@ -9,6 +9,9 @@ TestResults/
 *.userosscache
 *.sln.docstates
 
+# Rust / native agent build outputs
+native/target/
+
 # Visual Studio / Rider / VS Code
 .vs/
 .idea/

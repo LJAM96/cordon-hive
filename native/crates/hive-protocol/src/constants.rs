@@ -1,0 +1,9 @@
+pub const API_PREFIX: &str = "/api/v1";
+pub const API_VERSION: &str = "v1";
+pub const PROTOCOL_VERSION: i32 = 1;
+pub const IPC_PROTOCOL_VERSION: i32 = 1;
+pub const MAX_IPC_MESSAGE_BYTES: usize = 65_536;
+pub const DEFAULT_HEARTBEAT_SECONDS: u64 = 15;
+pub const CORRELATION_ID_HEADER: &str = "X-Correlation-Id";
+pub const IDEMPOTENCY_KEY_HEADER: &str = "Idempotency-Key";
+pub const USER_PIPE_NAME: &str = "CordonHive.Agent.User";

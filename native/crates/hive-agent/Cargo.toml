@@ -1,0 +1,27 @@
+[package]
+name = "hive-agent"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "hive-agent"
+path = "src/main.rs"
+
+[dependencies]
+chrono.workspace = true
+hive-protocol.workspace = true
+hive-store.workspace = true
+hive-transport.workspace = true
+hive-windows.workspace = true
+rand.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tokio-util.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+uuid.workspace = true
+windows-service.workspace = true
