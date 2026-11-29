@@ -66,12 +66,15 @@ builder.Services.Configure<HighAvailabilityOptions>(
     builder.Configuration.GetSection(HighAvailabilityOptions.SectionName));
 builder.Services.Configure<SoftwareCentreOptions>(
     builder.Configuration.GetSection(SoftwareCentreOptions.SectionName));
+builder.Services.Configure<BenchmarkOptions>(
+    builder.Configuration.GetSection(BenchmarkOptions.SectionName));
 builder.Services.AddSingleton<JwtTokenService>();
 builder.Services.AddSingleton<IPackageArtifactStore, FileSystemPackageArtifactStore>();
 builder.Services.AddSingleton<ReleaseSigningService>();
 builder.Services.AddSingleton<ComponentReleaseSigningService>();
 builder.Services.AddSingleton<WakePermitSigningService>();
 builder.Services.AddSingleton<TransferGrantSigningService>();
+builder.Services.AddSingleton<BenchmarkProfileSigningService>();
 builder.Services.AddSingleton<DeploymentControlState>();
 builder.Services.AddSingleton<PeerCacheControlState>();
 builder.Services.AddSingleton<ReconnectStormController>(sp =>
@@ -128,6 +131,7 @@ if (usePostgres)
     builder.Services.AddSingleton<ISoftwareCentreRepository, PostgresSoftwareCentreRepository>();
     builder.Services.AddSingleton<IQualityAssuranceRepository, PostgresQualityAssuranceRepository>();
     builder.Services.AddSingleton<IForensicOperationsRepository, PostgresForensicOperationsRepository>();
+    builder.Services.AddSingleton<IBenchmarkRepository, PostgresBenchmarkRepository>();
 }
 else
 {
@@ -154,6 +158,7 @@ else
     builder.Services.AddSingleton<ISoftwareCentreRepository, InMemorySoftwareCentreRepository>();
     builder.Services.AddSingleton<IQualityAssuranceRepository, InMemoryQualityAssuranceRepository>();
     builder.Services.AddSingleton<IForensicOperationsRepository, InMemoryForensicOperationsRepository>();
+    builder.Services.AddSingleton<IBenchmarkRepository, InMemoryBenchmarkRepository>();
 }
 
 builder.Services.AddSingleton<DistributedWorkerLeaseCoordinator>();

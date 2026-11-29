@@ -1,5 +1,6 @@
 using Hive.Contracts;
 using Hive.Domain.Audit;
+using Hive.Domain.Benchmarks;
 using Hive.Domain.Deployments;
 using Hive.Domain.Devices;
 using Hive.Domain.Enrollment;
@@ -93,6 +94,8 @@ public sealed class InMemoryHiveStore
     internal readonly List<ModuleIntegrityObservationRecord> QaModuleObservations = new();
     internal readonly Dictionary<Guid, AdapterCapabilityRecord> ForensicAdapters = new();
     internal readonly Dictionary<Guid, ForensicOperationRecord> ForensicOperations = new();
+    internal readonly Dictionary<Guid, SignedBenchmarkProfileEnvelopeDto> BenchmarkProfiles = new();
+    internal readonly Dictionary<Guid, BenchmarkRunRecord> BenchmarkRuns = new();
 }
 
 public sealed class InMemoryDeviceRepository : IDeviceRepository
