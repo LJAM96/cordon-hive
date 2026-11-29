@@ -300,9 +300,15 @@ fn apply_env_bool(
     target: &mut bool,
 ) -> Result<(), ConfigError> {
     if let Some(v) = env(name) {
-        let parsed = v.trim().parse::<bool>().map_err(|e| {
-            ConfigError::Validation(format!("Invalid boolean in env '{name}': {e}"))
-        })?;
+        let parsed = match v.trim().to_ascii_lowercase().as_str() {
+            "true" => true,
+            "false" => false,
+            _ => {
+                return Err(ConfigError::Validation(format!(
+                    "Invalid boolean in env '{name}': {v}"
+                )));
+            }
+        };
         *target = parsed;
     }
     Ok(())
@@ -375,6 +381,21 @@ fn apply_env_overrides(
         "Agent__IncludeCurrentUserRegistry",
         &mut cfg.include_current_user_registry,
     )?;
+
+    let mut subnets = Vec::new();
+    for idx in 0usize..1024 {
+        let key = format!("Agent__AllowedWakeRelaySubnets__{idx}");
+        let Some(val) = env(&key) else {
+            break;
+        };
+        let trimmed = val.trim();
+        if !trimmed.is_empty() {
+            subnets.push(trimmed.to_string());
+        }
+    }
+    if !subnets.is_empty() {
+        cfg.allowed_wake_relay_subnets = subnets;
+    }
     Ok(())
 }
 
@@ -426,8 +447,11 @@ mod tests {
         .unwrap();
 
         let mut env_map = HashMap::new();
-        env_map.insert("Agent__EnableFleetIntelligenceCollection", "true");
+        env_map.insert("Agent__EnableFleetIntelligenceCollection", "True");
+        env_map.insert("Agent__IncludeCurrentUserRegistry", "False");
         env_map.insert("Agent__SiteId", "lab-env");
+        env_map.insert("Agent__AllowedWakeRelaySubnets__0", "10.10.0.0/24");
+        env_map.insert("Agent__AllowedWakeRelaySubnets__1", "192.168.50.0/24");
 
         let cfg = AgentConfig::load_with_paths(&[base_json, override_json], &|k| {
             env_map.get(k).map(|s| (*s).to_string())
@@ -439,6 +463,11 @@ mod tests {
         assert_eq!(cfg.heartbeat_interval_seconds, 25);
         assert!(cfg.enable_wake_relay);
         assert!(cfg.enable_fleet_intelligence_collection);
+        assert!(!cfg.include_current_user_registry);
+        assert_eq!(
+            cfg.allowed_wake_relay_subnets,
+            vec!["10.10.0.0/24".to_string(), "192.168.50.0/24".to_string()]
+        );
         assert_eq!(cfg.portable_apps.len(), 1);
         assert_eq!(cfg.portable_apps[0].name, "Tool");
     }

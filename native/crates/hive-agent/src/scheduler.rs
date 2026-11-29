@@ -51,6 +51,32 @@ fn is_terminal_enrollment_state(raw: &str) -> bool {
     raw.eq_ignore_ascii_case("Revoked") || raw.eq_ignore_ascii_case("Decommissioned")
 }
 
+/// Runs only local telemetry sampling and the named-pipe IPC server without remote sync.
+pub async fn run_agent_local_ipc_only<S>(
+    config: AgentConfig,
+    store: Arc<S>,
+    health: Arc<AgentHealthCounters>,
+    cancel: CancellationToken,
+) where
+    S: AgentStore + ?Sized + 'static,
+{
+    let transport = Arc::new(hive_transport::FakeTransport::new());
+    run_agent_runtime_internal(
+        config.clone(),
+        store,
+        transport,
+        health,
+        cancel,
+        config.heartbeat_interval(),
+        config.local_sample_interval(),
+        config.telemetry_upload_interval(),
+        config.volume_sample_interval(),
+        config.process_sample_interval(),
+        false,
+    )
+    .await;
+}
+
 /// Runs the bounded telemetry & heartbeat runtime loop until `cancel` is signalled or enrollment is revoked.
 pub async fn run_agent_runtime<S, T>(
     config: AgentConfig,
@@ -93,11 +119,55 @@ pub async fn run_agent_runtime_with_intervals<S, T>(
     S: AgentStore + ?Sized + 'static,
     T: AgentTransport + ?Sized + 'static,
 {
+    run_agent_runtime_internal(
+        config,
+        store,
+        transport,
+        health,
+        cancel,
+        heartbeat_interval,
+        sample_interval,
+        upload_interval,
+        volume_interval,
+        process_interval,
+        true,
+    )
+    .await;
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn run_agent_runtime_internal<S, T>(
+    config: AgentConfig,
+    store: Arc<S>,
+    transport: Arc<T>,
+    health: Arc<AgentHealthCounters>,
+    cancel: CancellationToken,
+    heartbeat_interval: Duration,
+    sample_interval: Duration,
+    upload_interval: Duration,
+    volume_interval: Duration,
+    process_interval: Duration,
+    enable_network_sync: bool,
+) where
+    S: AgentStore + ?Sized + 'static,
+    T: AgentTransport + ?Sized + 'static,
+{
     let collector = Arc::new(WindowsTelemetryCollector::new());
     let machine_info = Arc::new(WindowsMachineInfoProvider::new());
     let runtime_state = Arc::new(AgentRuntimeState::default());
-    if let Some(lock) = load_maintenance_lock(&*store) {
-        runtime_state.set_protection_lock(lock.active, Some(lock.reason_code));
+    let persisted_lock = load_maintenance_lock(&*store);
+    let device_protected = store
+        .get_device_state()
+        .ok()
+        .flatten()
+        .is_some_and(|s| s.protected_mode_active);
+    if let Some(lock) = persisted_lock {
+        runtime_state.set_protection_lock(
+            lock.manual_protected_mode || device_protected,
+            Some(lock.reason_code),
+        );
+    } else if device_protected {
+        runtime_state.set_protection_lock(true, Some("persisted_device_lock".to_string()));
     }
     let collector_permits = Arc::new(Semaphore::new(2));
     let sample_seq = Arc::new(AtomicI64::new(0));
@@ -140,6 +210,9 @@ pub async fn run_agent_runtime_with_intervals<S, T>(
         let enable_fleet = config.enable_fleet_intelligence_collection;
         let permits = Arc::clone(&collector_permits);
         tokio::spawn(async move {
+            if !enable_network_sync {
+                return;
+            }
             let mut next_delay = heartbeat_interval;
             let mut consecutive_failures = 0u32;
 
@@ -254,8 +327,7 @@ pub async fn run_agent_runtime_with_intervals<S, T>(
                         HeartbeatStep::TransientFail => {
                             consecutive_failures = consecutive_failures.saturating_add(1);
                             next_delay =
-                                compute_jittered_backoff(consecutive_failures, heartbeat_interval)
-                                    .min(heartbeat_interval.max(Duration::from_secs(1)));
+                                compute_jittered_backoff(consecutive_failures, heartbeat_interval);
                         }
                         HeartbeatStep::RevokedOrHalted => {
                             cancel.cancel();
@@ -365,7 +437,9 @@ pub async fn run_agent_runtime_with_intervals<S, T>(
                             }
                         }
 
-                        if need_upload {
+                        if need_upload && !enable_network_sync {
+                            next_upload_at = now_mono + upload_interval;
+                        } else if need_upload {
                             let samples = {
                                 let mut g = pending_samples.lock().await;
                                 std::mem::take(&mut *g)
@@ -379,22 +453,38 @@ pub async fn run_agent_runtime_with_intervals<S, T>(
                                     volumes: vols,
                                     process_snapshot: procs,
                                 };
+                                let batch_for_restore = batch.clone();
                                 let st = Arc::clone(&store);
                                 let tr = Arc::clone(&transport);
                                 let hl2 = Arc::clone(&health);
                                 let url = api_base_url.clone();
 
-                                let step = tokio::task::spawn_blocking(move || {
-                                    upload_and_drain_telemetry(
-                                        &*st,
-                                        &*tr,
-                                        &hl2,
-                                        &url,
-                                        &batch,
+                                let (step, need_restore) = tokio::task::spawn_blocking(move || {
+                                    upload_and_drain_telemetry_with_restore(
+                                        &*st, &*tr, &hl2, &url, &batch,
                                     )
                                 })
                                 .await
-                                .unwrap_or(TelemetrySyncStep::TransientFail);
+                                .unwrap_or((TelemetrySyncStep::TransientFail, true));
+
+                                if need_restore {
+                                    let mut g = pending_samples.lock().await;
+                                    let mut combined = batch_for_restore.samples;
+                                    combined.append(&mut *g);
+                                    if combined.len() > MAX_BUFFERED_SAMPLES {
+                                        let excess = combined.len() - MAX_BUFFERED_SAMPLES;
+                                        combined.drain(0..excess);
+                                    }
+                                    *g = combined;
+                                    let mut pv = pending_volumes.lock().await;
+                                    if pv.is_none() {
+                                        *pv = batch_for_restore.volumes;
+                                    }
+                                    let mut pp = pending_processes.lock().await;
+                                    if pp.is_none() {
+                                        *pp = batch_for_restore.process_snapshot;
+                                    }
+                                }
 
                                 match step {
                                     TelemetrySyncStep::Success => {
@@ -407,8 +497,7 @@ pub async fn run_agent_runtime_with_intervals<S, T>(
                                         let backoff = compute_jittered_backoff(
                                             consecutive_upload_failures,
                                             upload_interval,
-                                        )
-                                        .min(upload_interval.max(Duration::from_millis(50)));
+                                        );
                                         next_upload_at = now_mono + backoff;
                                     }
                                     TelemetrySyncStep::RevokedOrHalted => {
@@ -441,6 +530,9 @@ pub async fn run_agent_runtime_with_intervals<S, T>(
         };
         let api_base_url = config.api_base_url.clone();
         tokio::spawn(async move {
+            if !enable_network_sync {
+                return;
+            }
             let first_at = Instant::now() + inventory_interval.min(Duration::from_secs(2));
             let mut ticker = tokio::time::interval_at(first_at, inventory_interval);
             ticker.set_missed_tick_behavior(MissedTickBehavior::Delay);
@@ -488,7 +580,7 @@ pub async fn run_agent_runtime_with_intervals<S, T>(
         let health = Arc::clone(&health);
         let cancel = cancel.clone();
         tokio::spawn(async move {
-            if !cfg.enable_wake_relay {
+            if !enable_network_sync || !cfg.enable_wake_relay {
                 return;
             }
             let poll_interval = cfg.wake_relay_poll_interval();
@@ -532,7 +624,7 @@ pub async fn run_agent_runtime_with_intervals<S, T>(
         let seq = Arc::clone(&fleet_seq);
         let cancel = cancel.clone();
         tokio::spawn(async move {
-            if !cfg.enable_fleet_intelligence_collection {
+            if !enable_network_sync || !cfg.enable_fleet_intelligence_collection {
                 return;
             }
             let poll_interval = cfg.fleet_poll_interval();
@@ -578,7 +670,13 @@ pub async fn run_agent_runtime_with_intervals<S, T>(
         NamedPipeServer::wake_accept_loop(&config.user_pipe_name);
     }
 
-    let _ = tokio::time::timeout(STOP_DRAIN_DEADLINE, async {
+    let hb_abort = hb_task.abort_handle();
+    let tel_abort = tel_task.abort_handle();
+    let inv_abort = inv_task.abort_handle();
+    let wake_abort = wake_task.abort_handle();
+    let fleet_abort = fleet_task.abort_handle();
+
+    let drain_res = tokio::time::timeout(STOP_DRAIN_DEADLINE, async {
         let _ = hb_task.await;
         let _ = tel_task.await;
         let _ = inv_task.await;
@@ -589,6 +687,14 @@ pub async fn run_agent_runtime_with_intervals<S, T>(
         }
     })
     .await;
+
+    if drain_res.is_err() {
+        hb_abort.abort();
+        tel_abort.abort();
+        inv_abort.abort();
+        wake_abort.abort();
+        fleet_abort.abort();
+    }
 }
 
 enum HeartbeatStep {
@@ -604,53 +710,39 @@ pub(crate) enum TelemetrySyncStep {
     RevokedOrHalted,
 }
 
-fn upload_and_drain_telemetry<S: AgentStore + ?Sized, T: AgentTransport + ?Sized>(
+fn upload_and_drain_telemetry_with_restore<S: AgentStore + ?Sized, T: AgentTransport + ?Sized>(
     store: &S,
     transport: &T,
     health: &AgentHealthCounters,
     api_base_url: &str,
     batch: &MetricsBatchRequest,
-) -> TelemetrySyncStep {
+) -> (TelemetrySyncStep, bool) {
     let state = match store.get_device_state() {
         Ok(Some(s)) => s,
-        Ok(None) => return TelemetrySyncStep::Success,
-        Err(_) => return TelemetrySyncStep::TransientFail,
+        Ok(None) => return (TelemetrySyncStep::Success, false),
+        Err(_) => return (TelemetrySyncStep::TransientFail, true),
     };
 
     if is_terminal_enrollment_state(&state.enrollment_state) {
-        return TelemetrySyncStep::RevokedOrHalted;
+        return (TelemetrySyncStep::RevokedOrHalted, false);
     }
     if !state.enrollment_state.eq_ignore_ascii_case("Active") {
-        return TelemetrySyncStep::Success;
+        return (TelemetrySyncStep::Success, false);
     }
 
     let now = Utc::now();
     if api_base_url.trim().is_empty() {
-        enqueue_batch(store, batch, now);
-        return TelemetrySyncStep::TransientFail;
+        let storage_err = enqueue_batch(store, batch, now).is_err();
+        return (TelemetrySyncStep::TransientFail, storage_err);
     }
 
-    match transport.upload_metrics(api_base_url, state.certificate_thumbprint.as_deref(), batch) {
-        Ok(resp) => {
-            health
-                .telemetry_batches_sent
-                .fetch_add(1, Ordering::Relaxed);
-            let _ = store.record_sync_success(now, resp.server_time_utc);
-        }
-        Err(TransportError::UnauthorizedOrForbidden { .. }) => {
-            let _ = store.update_enrollment_state("Revoked", now);
-            return TelemetrySyncStep::RevokedOrHalted;
-        }
-        Err(_) => {
-            enqueue_batch(store, batch, now);
-            return TelemetrySyncStep::TransientFail;
-        }
-    }
-
-    // Drain any offline batches ONLY deleting rows after server 2xx acknowledgment.
+    // Drain queued backlog BEFORE current batch so older volume snapshots never overwrite newer state.
     let pending = match store.get_pending_outbound(MAX_DRAIN_PER_CYCLE) {
         Ok(items) => items,
-        Err(_) => return TelemetrySyncStep::TransientFail,
+        Err(_) => {
+            let storage_err = enqueue_batch(store, batch, now).is_err();
+            return (TelemetrySyncStep::TransientFail, storage_err);
+        }
     };
 
     let mut acked_ids = Vec::new();
@@ -671,10 +763,11 @@ fn upload_and_drain_telemetry<S: AgentStore + ?Sized, T: AgentTransport + ?Sized
             state.certificate_thumbprint.as_deref(),
             &queued,
         ) {
-            Ok(_) => {
+            Ok(resp) => {
                 health
                     .telemetry_batches_sent
                     .fetch_add(1, Ordering::Relaxed);
+                let _ = store.record_sync_success(Utc::now(), resp.server_time_utc);
                 acked_ids.push(item.id);
             }
             Err(TransportError::UnauthorizedOrForbidden { .. }) => {
@@ -682,14 +775,15 @@ fn upload_and_drain_telemetry<S: AgentStore + ?Sized, T: AgentTransport + ?Sized
                     let _ = store.remove_outbound_batch(&acked_ids);
                 }
                 let _ = store.update_enrollment_state("Revoked", Utc::now());
-                return TelemetrySyncStep::RevokedOrHalted;
+                return (TelemetrySyncStep::RevokedOrHalted, false);
             }
             Err(_) => {
                 if !acked_ids.is_empty() {
                     let _ = store.remove_outbound_batch(&acked_ids);
                 }
                 let _ = store.increment_retry(item.id);
-                return TelemetrySyncStep::TransientFail;
+                let storage_err = enqueue_batch(store, batch, now).is_err();
+                return (TelemetrySyncStep::TransientFail, storage_err);
             }
         }
     }
@@ -697,7 +791,35 @@ fn upload_and_drain_telemetry<S: AgentStore + ?Sized, T: AgentTransport + ?Sized
     if !acked_ids.is_empty() {
         let _ = store.remove_outbound_batch(&acked_ids);
     }
-    TelemetrySyncStep::Success
+
+    match transport.upload_metrics(api_base_url, state.certificate_thumbprint.as_deref(), batch) {
+        Ok(resp) => {
+            health
+                .telemetry_batches_sent
+                .fetch_add(1, Ordering::Relaxed);
+            let _ = store.record_sync_success(Utc::now(), resp.server_time_utc);
+            (TelemetrySyncStep::Success, false)
+        }
+        Err(TransportError::UnauthorizedOrForbidden { .. }) => {
+            let _ = store.update_enrollment_state("Revoked", Utc::now());
+            (TelemetrySyncStep::RevokedOrHalted, false)
+        }
+        Err(_) => {
+            let storage_err = enqueue_batch(store, batch, now).is_err();
+            (TelemetrySyncStep::TransientFail, storage_err)
+        }
+    }
+}
+
+#[cfg(test)]
+fn upload_and_drain_telemetry<S: AgentStore + ?Sized, T: AgentTransport + ?Sized>(
+    store: &S,
+    transport: &T,
+    health: &AgentHealthCounters,
+    api_base_url: &str,
+    batch: &MetricsBatchRequest,
+) -> TelemetrySyncStep {
+    upload_and_drain_telemetry_with_restore(store, transport, health, api_base_url, batch).0
 }
 
 fn upload_and_drain_typed<S, Payload, F>(
@@ -744,23 +866,41 @@ where
         return (TelemetrySyncStep::TransientFail, persisted);
     }
 
-    match send_fn(state.certificate_thumbprint.as_deref(), payload) {
-        Ok(server_ts_opt) => {
-            let _ = store.record_sync_success(now, server_ts_opt.unwrap_or(now));
+    // Coalesced snapshots (inventory, OS observation): upload latest first, then clear stale queued copies.
+    if coalesce_key.is_some() {
+        match send_fn(state.certificate_thumbprint.as_deref(), payload) {
+            Ok(server_ts_opt) => {
+                let _ = store.record_sync_success(now, server_ts_opt.unwrap_or(now));
+                if let Ok(pending) = store.get_pending_outbound(MAX_DRAIN_PER_CYCLE * 4) {
+                    let stale_ids: Vec<i64> = pending
+                        .into_iter()
+                        .filter(|item| item.item_type == item_type)
+                        .map(|item| item.id)
+                        .collect();
+                    if !stale_ids.is_empty() {
+                        let _ = store.remove_outbound_batch(&stale_ids);
+                    }
+                }
+                return (TelemetrySyncStep::Success, true);
+            }
+            Err(TransportError::UnauthorizedOrForbidden { .. }) => {
+                let _ = store.update_enrollment_state("Revoked", now);
+                return (TelemetrySyncStep::RevokedOrHalted, false);
+            }
+            Err(_) => {
+                let persisted = enqueue(store, payload, now);
+                return (TelemetrySyncStep::TransientFail, persisted);
+            }
         }
-        Err(TransportError::UnauthorizedOrForbidden { .. }) => {
-            let _ = store.update_enrollment_state("Revoked", now);
-            return (TelemetrySyncStep::RevokedOrHalted, false);
-        }
+    }
+
+    // Non-coalesced ordered items (health events): drain backlog BEFORE uploading current batch.
+    let pending = match store.get_pending_outbound(MAX_DRAIN_PER_CYCLE * 4) {
+        Ok(items) => items,
         Err(_) => {
             let persisted = enqueue(store, payload, now);
             return (TelemetrySyncStep::TransientFail, persisted);
         }
-    }
-
-    let pending = match store.get_pending_outbound(MAX_DRAIN_PER_CYCLE * 4) {
-        Ok(items) => items,
-        Err(_) => return (TelemetrySyncStep::TransientFail, true),
     };
 
     let mut acked_ids = Vec::new();
@@ -787,14 +927,15 @@ where
                     let _ = store.remove_outbound_batch(&acked_ids);
                 }
                 let _ = store.update_enrollment_state("Revoked", Utc::now());
-                return (TelemetrySyncStep::RevokedOrHalted, true);
+                return (TelemetrySyncStep::RevokedOrHalted, false);
             }
             Err(_) => {
                 if !acked_ids.is_empty() {
                     let _ = store.remove_outbound_batch(&acked_ids);
                 }
                 let _ = store.increment_retry(item.id);
-                return (TelemetrySyncStep::TransientFail, true);
+                let persisted = enqueue(store, payload, now);
+                return (TelemetrySyncStep::TransientFail, persisted);
             }
         }
     }
@@ -802,7 +943,21 @@ where
     if !acked_ids.is_empty() {
         let _ = store.remove_outbound_batch(&acked_ids);
     }
-    (TelemetrySyncStep::Success, true)
+
+    match send_fn(state.certificate_thumbprint.as_deref(), payload) {
+        Ok(server_ts_opt) => {
+            let _ = store.record_sync_success(now, server_ts_opt.unwrap_or(now));
+            (TelemetrySyncStep::Success, true)
+        }
+        Err(TransportError::UnauthorizedOrForbidden { .. }) => {
+            let _ = store.update_enrollment_state("Revoked", now);
+            (TelemetrySyncStep::RevokedOrHalted, false)
+        }
+        Err(_) => {
+            let persisted = enqueue(store, payload, now);
+            (TelemetrySyncStep::TransientFail, persisted)
+        }
+    }
 }
 
 pub(crate) fn run_inventory_cycle<S: AgentStore + ?Sized, T: AgentTransport + ?Sized>(
@@ -1002,10 +1157,10 @@ fn enqueue_batch<S: AgentStore + ?Sized>(
     store: &S,
     batch: &MetricsBatchRequest,
     now: chrono::DateTime<Utc>,
-) {
-    if let Ok(json) = serde_json::to_string(batch) {
-        let _ = store.enqueue_outbound(TELEMETRY_BATCH_ITEM_TYPE, &json, false, None, now);
-    }
+) -> Result<Option<i64>, hive_store::StoreError> {
+    let json = serde_json::to_string(batch)
+        .map_err(|e| hive_store::StoreError::Backend(format!("Batch serialize failed: {e}")))?;
+    store.enqueue_outbound(TELEMETRY_BATCH_ITEM_TYPE, &json, false, None, now)
 }
 
 #[cfg(test)]
@@ -1318,9 +1473,78 @@ mod tests {
         ));
         assert_eq!(store.get_outbound_count().unwrap(), 0);
         let uploaded = transport.recorded_inventories();
-        assert_eq!(uploaded.len(), 2);
+        assert_eq!(uploaded.len(), 1);
         assert_eq!(uploaded[0].detection_revision, 3);
-        assert_eq!(uploaded[1].detection_revision, 2);
+    }
+
+    #[test]
+    fn telemetry_drains_backlog_before_current_and_exponential_backoff_exceeds_cadence() {
+        use hive_protocol::dto::VolumeSnapshotDto;
+
+        let store = InMemoryAgentStore::default();
+        store.save_device_state(&active_state()).unwrap();
+        let transport = FakeTransport::new();
+        let health = AgentHealthCounters::default();
+        let now = Utc::now();
+
+        let older = MetricsBatchRequest {
+            samples: vec![],
+            volumes: Some(vec![VolumeSnapshotDto {
+                volume_id: "C:\\".into(),
+                drive_type: "Fixed".into(),
+                total_bytes: 1000,
+                free_bytes: 100,
+                observed_at_utc: now - chrono::TimeDelta::seconds(60),
+            }]),
+            process_snapshot: None,
+        };
+        let newer = MetricsBatchRequest {
+            samples: vec![],
+            volumes: Some(vec![VolumeSnapshotDto {
+                volume_id: "C:\\".into(),
+                drive_type: "Fixed".into(),
+                total_bytes: 1000,
+                free_bytes: 200,
+                observed_at_utc: now,
+            }]),
+            process_snapshot: None,
+        };
+
+        transport.set_failure(Some(FakeFailure::Transient("offline".into())));
+        assert!(matches!(
+            upload_and_drain_telemetry(
+                &store,
+                &transport,
+                &health,
+                "https://hive.synth.local",
+                &older
+            ),
+            TelemetrySyncStep::TransientFail
+        ));
+        assert_eq!(store.get_outbound_count().unwrap(), 1);
+
+        transport.set_failure(None);
+        assert!(matches!(
+            upload_and_drain_telemetry(
+                &store,
+                &transport,
+                &health,
+                "https://hive.synth.local",
+                &newer
+            ),
+            TelemetrySyncStep::Success
+        ));
+        assert_eq!(store.get_outbound_count().unwrap(), 0);
+        let sent = transport.recorded_metric_batches();
+        assert_eq!(sent.len(), 2);
+        // Older queued batch MUST arrive before the newer volume snapshot.
+        assert_eq!(sent[0].volumes.as_ref().unwrap()[0].free_bytes, 100);
+        assert_eq!(sent[1].volumes.as_ref().unwrap()[0].free_bytes, 200);
+
+        // Verify exponential backoff grows well past the 15s cadence on repeated failures.
+        let base = Duration::from_secs(15);
+        let b4 = compute_jittered_backoff(4, base);
+        assert!(b4 > base);
     }
 
     #[test]

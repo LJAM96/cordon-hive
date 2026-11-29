@@ -87,6 +87,9 @@ function Run-AgentComparisonSlice {
     }
 
     $summary = (Get-Content -LiteralPath (Join-Path $SliceOutDir 'summary.json') -Raw) | ConvertFrom-Json
+    if ($summary.metadata.okSamples -le 0 -or $summary.metadata.missingSamples -gt 0) {
+        throw "Benchmark slice '$Label' captured incomplete samples (ok=$($summary.metadata.okSamples), missing=$($summary.metadata.missingSamples))."
+    }
     $binSizeMiB = [Math]::Round(((Get-Item -LiteralPath $ExePath).Length / 1MB), 2)
     return [ordered]@{
         label                  = $Label
@@ -119,6 +122,9 @@ if ($LASTEXITCODE -ne 0) {
     throw "NoAgent baseline failed with exit code $LASTEXITCODE."
 }
 $noAgentSummary = (Get-Content -LiteralPath (Join-Path $noAgentDir 'summary.json') -Raw) | ConvertFrom-Json
+if ($noAgentSummary.metadata.okSamples -le 0 -or $noAgentSummary.metadata.missingSamples -gt 0) {
+    throw "NoAgent baseline captured incomplete samples (ok=$($noAgentSummary.metadata.okSamples), missing=$($noAgentSummary.metadata.missingSamples))."
+}
 
 # 2. Rust Release synthetic run.
 $runWindow = $SettleSeconds + ($DurationSeconds * 4) + 120

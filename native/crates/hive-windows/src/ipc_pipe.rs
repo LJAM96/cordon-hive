@@ -131,7 +131,38 @@ mod win32_pipe {
                 bInheritHandle: 0,
             };
 
+            const MAX_PIPE_INSTANCES: u32 = 8;
+            const ERROR_NO_SYSTEM_RESOURCES_CODE: i32 = 1450;
+            const ERROR_PIPE_BUSY_CODE: i32 = 231;
+
+            struct PipeSlotGuard(Arc<(std::sync::Mutex<u32>, std::sync::Condvar)>);
+            impl Drop for PipeSlotGuard {
+                fn drop(&mut self) {
+                    let (lock, cvar) = &*self.0;
+                    if let Ok(mut active) = lock.lock() {
+                        *active = active.saturating_sub(1);
+                    }
+                    cvar.notify_all();
+                }
+            }
+
+            let active_slots = Arc::new((std::sync::Mutex::new(0u32), std::sync::Condvar::new()));
+
             while !stop_flag.load(Ordering::Acquire) {
+                {
+                    let (lock, cvar) = &*active_slots;
+                    let mut guard = lock.lock().unwrap_or_else(|e| e.into_inner());
+                    while *guard >= MAX_PIPE_INSTANCES && !stop_flag.load(Ordering::Acquire) {
+                        let (next_guard, _) = cvar
+                            .wait_timeout(guard, std::time::Duration::from_millis(200))
+                            .unwrap_or_else(|e| e.into_inner());
+                        guard = next_guard;
+                    }
+                }
+                if stop_flag.load(Ordering::Acquire) {
+                    break;
+                }
+
                 // SAFETY: Creates local-only named pipe instance with explicit DACL and PIPE_REJECT_REMOTE_CLIENTS.
                 let raw_handle = unsafe {
                     CreateNamedPipeW(
@@ -141,7 +172,7 @@ mod win32_pipe {
                             | PIPE_READMODE_BYTE
                             | PIPE_WAIT
                             | PIPE_REJECT_REMOTE_CLIENTS,
-                        8,
+                        MAX_PIPE_INSTANCES,
                         MAX_IPC_MESSAGE_BYTES as u32,
                         MAX_IPC_MESSAGE_BYTES as u32,
                         5_000,
@@ -149,7 +180,15 @@ mod win32_pipe {
                     )
                 };
                 if raw_handle == INVALID_HANDLE_VALUE || raw_handle.is_null() {
-                    return Err(IpcPipeError::Win32(std::io::Error::last_os_error()));
+                    let err = std::io::Error::last_os_error();
+                    if matches!(
+                        err.raw_os_error(),
+                        Some(ERROR_PIPE_BUSY_CODE | ERROR_NO_SYSTEM_RESOURCES_CODE)
+                    ) {
+                        std::thread::sleep(std::time::Duration::from_millis(50));
+                        continue;
+                    }
+                    return Err(IpcPipeError::Win32(err));
                 }
 
                 // SAFETY: Valid pipe handle created above; OwnedHandle closes it deterministically.
@@ -170,8 +209,15 @@ mod win32_pipe {
                     break;
                 }
 
+                {
+                    let (lock, _) = &*active_slots;
+                    let mut guard = lock.lock().unwrap_or_else(|e| e.into_inner());
+                    *guard += 1;
+                }
+                let slot_guard = PipeSlotGuard(Arc::clone(&active_slots));
                 let handler_ref = Arc::clone(&handler);
                 std::thread::spawn(move || {
+                    let _slot_guard = slot_guard;
                     handle_pipe_client(owned, &*handler_ref);
                 });
             }

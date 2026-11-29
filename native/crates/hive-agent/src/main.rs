@@ -19,7 +19,7 @@ use uuid::Uuid;
 
 use crate::config::AgentConfig;
 use crate::health::AgentHealthCounters;
-use crate::scheduler::run_agent_runtime;
+use crate::scheduler::{run_agent_local_ipc_only, run_agent_runtime};
 
 fn init_tracing() {
     let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info"));
@@ -50,6 +50,7 @@ async fn run_console_synthetic(
         return 1;
     }
 
+    let has_db_override = db_path.is_some();
     let store: Arc<dyn AgentStore> = if let Some(path) = db_path {
         let sqlite = match SqliteAgentStore::from_file_path(
             &path,
@@ -118,7 +119,12 @@ async fn run_console_synthetic(
         c3.cancel();
     });
 
-    run_agent_runtime(config, store, transport, Arc::clone(&health), cancel).await;
+    if has_db_override {
+        // Isolate pre-existing SQLite DB from fake network acknowledgments / revision overwrites.
+        run_agent_local_ipc_only(config, store, Arc::clone(&health), cancel).await;
+    } else {
+        run_agent_runtime(config, store, transport, Arc::clone(&health), cancel).await;
+    }
     let snap = health.snapshot();
     info!(?snap, "Synthetic console run completed.");
     0

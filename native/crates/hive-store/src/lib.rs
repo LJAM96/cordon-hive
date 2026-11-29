@@ -223,7 +223,10 @@ impl AgentStore for InMemoryAgentStore {
             return Ok(None);
         }
 
-        while inner.queue.len() >= self.max_items {
+        while inner.queue.len() >= self.max_items
+            || queue_total_bytes(&inner.queue) + payload_bytes > self.max_bytes
+            || (!is_critical && queue_routine_bytes(&inner.queue) + payload_bytes > routine_limit)
+        {
             if let Some(pos) = inner.queue.iter().position(|x| !x.is_critical) {
                 inner.queue.remove(pos);
                 inner.dropped_routine_count += 1;
@@ -364,5 +367,62 @@ impl AgentStore for InMemoryAgentStore {
             oldest_pending_occurred_utc: oldest,
             captured_at_utc: now_utc,
         })
+    }
+}
+
+fn queue_total_bytes(queue: &VecDeque<OutboundQueueItem>) -> i64 {
+    queue.iter().map(|x| x.payload_bytes).sum()
+}
+
+fn queue_routine_bytes(queue: &VecDeque<OutboundQueueItem>) -> i64 {
+    queue
+        .iter()
+        .filter(|x| !x.is_critical)
+        .map(|x| x.payload_bytes)
+        .sum()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn in_memory_store_enforces_aggregate_byte_quota_and_critical_reserve() {
+        // 16 MiB total, 4 MiB critical reserve -> 12 MiB routine allowance.
+        let store = InMemoryAgentStore::new(1000, 16 * 1024 * 1024, 4 * 1024 * 1024);
+        let now = Utc::now();
+        let ten_mib = "x".repeat(10 * 1024 * 1024);
+
+        let id1 = store
+            .enqueue_outbound("telemetry_batch", &ten_mib, false, None, now)
+            .unwrap();
+        let id2 = store
+            .enqueue_outbound("telemetry_batch", &ten_mib, false, None, now)
+            .unwrap();
+        assert!(id1.is_some());
+        assert!(id2.is_some());
+        // First 10 MiB routine entry must be evicted so aggregate routine bytes stay <= 12 MiB.
+        assert_eq!(store.get_outbound_count().unwrap(), 1);
+        let health = store.get_queue_health(now).unwrap();
+        assert!(health.total_pending_bytes <= 12 * 1024 * 1024);
+        assert_eq!(health.dropped_routine_count, 1);
+
+        // Critical 5 MiB fits alongside the remaining 10 MiB routine (15 <= 16 MiB)
+        // because routine stays at 10 <= 12 MiB; second 5 MiB critical evicts routine.
+        let five_mib = "c".repeat(5 * 1024 * 1024);
+        assert!(
+            store
+                .enqueue_outbound("audit", &five_mib, true, None, now)
+                .unwrap()
+                .is_some()
+        );
+        assert!(
+            store
+                .enqueue_outbound("audit", &five_mib, true, None, now)
+                .unwrap()
+                .is_some()
+        );
+        let h2 = store.get_queue_health(now).unwrap();
+        assert!(h2.total_pending_bytes <= 16 * 1024 * 1024);
     }
 }

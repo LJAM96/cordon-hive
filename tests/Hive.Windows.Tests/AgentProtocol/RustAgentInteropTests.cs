@@ -269,6 +269,7 @@ public sealed class RustAgentInteropTests : IDisposable
 
                 Assert.Equal(deviceId, status.DeviceId);
                 Assert.Equal("Active", status.EnrollmentState);
+                Assert.Equal(19, status.PolicyRevision);
                 Assert.True(status.PendingQueueCount >= 1);
                 Assert.False(status.ProtectedModeActive);
 
@@ -295,6 +296,7 @@ public sealed class RustAgentInteropTests : IDisposable
         Assert.Equal(deviceId, reloadedState!.DeviceId);
         Assert.Equal("lab-cutover", reloadedState.SiteId);
         Assert.Equal("AABBCCDD11223344", reloadedState.CertificateThumbprint);
+        Assert.Equal(19, reloadedState.PolicyRevision);
         Assert.True(reloadedState.ProtectedModeActive);
 
         var lockCursor = await csharpAfter.GetSyncCursorAsync("maintenance_lock");
