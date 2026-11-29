@@ -89,6 +89,7 @@ public static class HiveApiEndpoints
         api.MapSoftwareCentreEndpoints();
         api.MapQualityAssuranceEndpoints();
         api.MapForensicOperationsEndpoints();
+        api.MapBenchmarkEndpoints();
         endpoints.MapOperationsEndpoints();
 
         return endpoints;

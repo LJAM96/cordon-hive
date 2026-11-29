@@ -389,6 +389,20 @@ public static class ScopeAuthorizationService
         actor.HasAnyRole(HiveRole.Supervisor, HiveRole.Administrator) &&
         actor.CanAccessSite(siteId);
 
+    public static bool CanViewBenchmarks(ActorIdentity actor, string siteId) =>
+        !actor.IsDevice &&
+        actor.HasAnyRole(HiveRole.Supervisor, HiveRole.Administrator, HiveRole.Auditor, HiveRole.SoftwareAdmin) &&
+        actor.CanAccessSite(siteId);
+
+    public static bool CanManageBenchmarkProfiles(ActorIdentity actor) =>
+        !actor.IsDevice &&
+        actor.HasAnyRole(HiveRole.Administrator, HiveRole.SoftwareApprover);
+
+    public static bool CanRunBenchmarks(ActorIdentity actor, string siteId) =>
+        !actor.IsDevice &&
+        actor.HasAnyRole(HiveRole.Supervisor, HiveRole.Administrator) &&
+        actor.CanAccessSite(siteId);
+
     public static bool CanSendHeartbeat(ActorIdentity actor, Guid deviceId) =>
         actor.IsDevice &&
         actor.DeviceId == deviceId;

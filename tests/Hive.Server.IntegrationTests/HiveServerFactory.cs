@@ -40,6 +40,10 @@ public sealed class HiveServerFactory : WebApplicationFactory<Program>
 
     public bool EnableSoftwareCentreExecution { get; init; }
 
+    public bool EnableBenchmarks { get; init; }
+
+    public string[]? BenchmarkAllowlistedScratchRoots { get; init; }
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Testing");
@@ -89,6 +93,19 @@ public sealed class HiveServerFactory : WebApplicationFactory<Program>
         if (EnableSoftwareCentreExecution)
         {
             builder.UseSetting("SoftwareCentre:EnableSelfServiceExecution", "true");
+        }
+
+        if (EnableBenchmarks)
+        {
+            builder.UseSetting("Benchmarks:Enabled", "true");
+        }
+
+        if (BenchmarkAllowlistedScratchRoots is { Length: > 0 })
+        {
+            for (var i = 0; i < BenchmarkAllowlistedScratchRoots.Length; i++)
+            {
+                builder.UseSetting($"Benchmarks:AllowlistedScratchRoots:{i}", BenchmarkAllowlistedScratchRoots[i]);
+            }
         }
 
         builder.ConfigureServices(services =>
