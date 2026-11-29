@@ -125,4 +125,90 @@ public sealed class ForensicOperationsDomainTests
         var pausedEval = ForensicOperationPolicyEvaluator.EvaluateLiveState(paused, adapter, NowUtc.AddMinutes(16));
         Assert.False(pausedEval.IsStalled);
     }
+
+    [Fact]
+    public void PolicyEvaluator_RequiresApprovedRegistryForConfirmedCapabilities_AndRetainsActiveLockAcrossUnknownOrUnconfirmedTerminal()
+    {
+        var opId = Guid.NewGuid();
+        var unapprovedAdapter = CreateApprovedProgressAdapter(supportsProgress: true, supportsEta: true) with { IsApproved = false };
+
+        // Unregistered adapter cannot assert Confirmed status
+        var unregisteredConfirmed = ForensicOperationPolicyEvaluator.EvaluateIncomingEvent(
+            null,
+            adapter: null,
+            new ForensicOperationEventRequest(
+                opId, "unregistered-sdk", "UnknownTool", "1.0",
+                "Imaging", "Running", "Confirmed", 1, 10.0, 60, "linear", "Phase1", null, null, NowUtc),
+            ForensicOperationStatus.Running,
+            ForensicOperationConfidence.Confirmed);
+        Assert.False(unregisteredConfirmed.Accepted);
+        Assert.Equal("adapter_lacks_confirmed_capability", unregisteredConfirmed.ReasonCode);
+
+        // Registered but unapproved adapter cannot assert Confirmed status
+        var unapprovedConfirmed = ForensicOperationPolicyEvaluator.EvaluateIncomingEvent(
+            null,
+            unapprovedAdapter,
+            new ForensicOperationEventRequest(
+                opId, "cordon-capture-sdk", "Cordon Capture", "3.1.0",
+                "Imaging", "Running", "Confirmed", 1, 10.0, 60, "linear", "Phase1", null, null, NowUtc),
+            ForensicOperationStatus.Running,
+            ForensicOperationConfidence.Confirmed);
+        Assert.False(unapprovedConfirmed.Accepted);
+        Assert.Equal("adapter_lacks_confirmed_capability", unapprovedConfirmed.ReasonCode);
+
+        // Unapproved adapter strips progress & ETA on Inferred presence events
+        var unapprovedInferred = ForensicOperationPolicyEvaluator.EvaluateIncomingEvent(
+            null,
+            unapprovedAdapter,
+            new ForensicOperationEventRequest(
+                opId, "cordon-capture-sdk", "Cordon Capture", "3.1.0",
+                "Imaging", "Inferred", "Inferred", 1, 55.0, 120, "linear", "Phase1", null, null, NowUtc),
+            ForensicOperationStatus.Inferred,
+            ForensicOperationConfidence.Inferred);
+        Assert.True(unapprovedInferred.Accepted);
+        Assert.Null(unapprovedInferred.EffectiveProgressPercent);
+        Assert.Null(unapprovedInferred.EffectiveEtaSeconds);
+        Assert.True(unapprovedInferred.ShouldHoldProtectionLock);
+
+        // Existing active lock MUST be retained across Unknown or unconfirmed Completed/Failed/Cancelled events
+        var activeRecord = new ForensicOperationRecord(
+            opId, Guid.NewGuid(), "site-a", "cordon-capture-sdk", "Cordon Capture", "3.1.0",
+            ForensicOperationType.Imaging, ForensicOperationStatus.Running, ForensicOperationConfidence.Confirmed,
+            2, 45.0, 120, "linear", "Phase1", null, Guid.NewGuid(), ProtectionLockActive: true, NowUtc, NowUtc, NowUtc, null);
+
+        var approvedAdapter = CreateApprovedProgressAdapter();
+        var lostSignalUnknown = ForensicOperationPolicyEvaluator.EvaluateIncomingEvent(
+            activeRecord,
+            approvedAdapter,
+            new ForensicOperationEventRequest(
+                opId, "cordon-capture-sdk", "Cordon Capture", "3.1.0",
+                "Imaging", "Unknown", "Detected", 3, null, null, null, "Phase1", null, null, NowUtc.AddMinutes(1)),
+            ForensicOperationStatus.Unknown,
+            ForensicOperationConfidence.Detected);
+        Assert.True(lostSignalUnknown.Accepted);
+        Assert.True(lostSignalUnknown.ShouldHoldProtectionLock);
+
+        var unconfirmedCompleted = ForensicOperationPolicyEvaluator.EvaluateIncomingEvent(
+            activeRecord,
+            approvedAdapter,
+            new ForensicOperationEventRequest(
+                opId, "cordon-capture-sdk", "Cordon Capture", "3.1.0",
+                "Imaging", "Completed", "Inferred", 4, null, null, null, "Phase1", null, null, NowUtc.AddMinutes(2)),
+            ForensicOperationStatus.Completed,
+            ForensicOperationConfidence.Inferred);
+        Assert.True(unconfirmedCompleted.Accepted);
+        Assert.True(unconfirmedCompleted.ShouldHoldProtectionLock);
+
+        // Only owning-source Confirmed terminal releases the lock
+        var confirmedCompleted = ForensicOperationPolicyEvaluator.EvaluateIncomingEvent(
+            activeRecord with { LastSequence = 4 },
+            approvedAdapter,
+            new ForensicOperationEventRequest(
+                opId, "cordon-capture-sdk", "Cordon Capture", "3.1.0",
+                "Imaging", "Completed", "Confirmed", 5, 100.0, 0, "linear", "Phase1", null, null, NowUtc.AddMinutes(3)),
+            ForensicOperationStatus.Completed,
+            ForensicOperationConfidence.Confirmed);
+        Assert.True(confirmedCompleted.Accepted);
+        Assert.False(confirmedCompleted.ShouldHoldProtectionLock);
+    }
 }

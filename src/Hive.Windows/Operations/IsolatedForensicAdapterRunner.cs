@@ -41,17 +41,40 @@ public sealed class IsolatedForensicAdapterRunner
         ArgumentNullException.ThrowIfNull(probe);
 
         var budget = timeout ?? DefaultTimeout;
+        if (budget <= TimeSpan.Zero)
+        {
+            budget = TimeSpan.FromMilliseconds(1);
+        }
+
         using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeoutCts.CancelAfter(budget);
 
+        var probeTask = Task.Run(() => probe.PollAsync(timeoutCts.Token), CancellationToken.None);
+        _ = probeTask.ContinueWith(
+            static t => _ = t.Exception,
+            CancellationToken.None,
+            TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
+            TaskScheduler.Default);
+
         try
         {
-            var events = await probe.PollAsync(timeoutCts.Token).ConfigureAwait(false);
+            var events = await probeTask.WaitAsync(budget, cancellationToken).ConfigureAwait(false);
             return new AdapterPollOutcome(true, probe.AdapterSource, events ?? Array.Empty<ForensicOperationEventRequest>());
+        }
+        catch (TimeoutException)
+        {
+            timeoutCts.Cancel();
+            return new AdapterPollOutcome(false, probe.AdapterSource, Array.Empty<ForensicOperationEventRequest>(), "adapter_timeout");
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
+            timeoutCts.Cancel();
             return new AdapterPollOutcome(false, probe.AdapterSource, Array.Empty<ForensicOperationEventRequest>(), "adapter_timeout");
+        }
+        catch (OperationCanceledException)
+        {
+            timeoutCts.Cancel();
+            throw;
         }
         catch (Exception)
         {

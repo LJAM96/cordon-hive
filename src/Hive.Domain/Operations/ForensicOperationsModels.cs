@@ -149,23 +149,41 @@ public static class ForensicOperationPolicyEvaluator
             }
         }
 
+        var isApprovedAdapter = adapter is { IsApproved: true };
         if (parsedConfidence == ForensicOperationConfidence.Confirmed &&
-            adapter is { SupportsConfirmedStatus: false })
+            (!isApprovedAdapter || !adapter!.SupportsConfirmedStatus))
         {
-            return new OperationEventDecision(false, false, "adapter_lacks_confirmed_capability", $"Adapter '{adapter.AdapterSource}' is not approved for Confirmed state assertions.", null, null, false);
+            var reasonTarget = adapter is null
+                ? $"{evt.ProductName.Trim()} ({evt.AdapterSource.Trim()})"
+                : adapter.AdapterSource;
+            return new OperationEventDecision(
+                false,
+                false,
+                "adapter_lacks_confirmed_capability",
+                $"Adapter '{reasonTarget}' is not approved for Confirmed state assertions.",
+                null,
+                null,
+                existing?.ProtectionLockActive ?? false);
         }
 
         if (parsedStatus is ForensicOperationStatus.Detected or ForensicOperationStatus.Inferred &&
             parsedConfidence == ForensicOperationConfidence.Confirmed)
         {
-            return new OperationEventDecision(false, false, "invalid_confidence_for_status", "Process presence or inferred resource load cannot assert Confirmed status.", null, null, false);
+            return new OperationEventDecision(
+                false,
+                false,
+                "invalid_confidence_for_status",
+                "Process presence or inferred resource load cannot assert Confirmed status.",
+                null,
+                null,
+                existing?.ProtectionLockActive ?? false);
         }
 
-        // Progress & ETA only admitted when adapter supports progress/ETA and state is Confirmed/Running/Paused/Completed.
+        // Progress & ETA only admitted when an approved adapter supports progress/ETA.
         double? effectiveProgress = null;
         if (evt.ProgressPercent.HasValue)
         {
-            var canReportProgress = adapter?.SupportsProgress ?? false;
+            var canReportProgress = isApprovedAdapter && adapter!.SupportsProgress;
             if (canReportProgress && !double.IsNaN(evt.ProgressPercent.Value) && !double.IsInfinity(evt.ProgressPercent.Value))
             {
                 effectiveProgress = Math.Clamp(evt.ProgressPercent.Value, 0.0, 100.0);
@@ -175,14 +193,21 @@ public static class ForensicOperationPolicyEvaluator
         int? effectiveEta = null;
         var phaseChanged = existing is not null &&
                            !string.Equals(existing.PhaseName ?? string.Empty, evt.PhaseName?.Trim() ?? string.Empty, StringComparison.OrdinalIgnoreCase);
-        if (!phaseChanged && evt.EtaSeconds.HasValue && evt.EtaSeconds.Value >= 0 && (adapter?.SupportsEta ?? false))
+        if (!phaseChanged && evt.EtaSeconds.HasValue && evt.EtaSeconds.Value >= 0 && isApprovedAdapter && adapter!.SupportsEta)
         {
             effectiveEta = evt.EtaSeconds.Value;
         }
 
-        var holdLock = parsedConfidence == ForensicOperationConfidence.Confirmed
+        var confirmedTerminalByOwningSource = parsedConfidence == ForensicOperationConfidence.Confirmed && IsTerminal(parsedStatus);
+        var incomingRequestsLock = parsedConfidence == ForensicOperationConfidence.Confirmed
             ? !IsTerminal(parsedStatus)
             : parsedStatus is ForensicOperationStatus.Detected or ForensicOperationStatus.Inferred or ForensicOperationStatus.Running or ForensicOperationStatus.Paused;
+
+        var holdLock = existing is not null
+            ? (existing.ProtectionLockActive
+                ? ShouldRetainProtectionLock(existing, explicitAuthorizedManualRelease: false, confirmedTerminalByOwningSource)
+                : incomingRequestsLock)
+            : incomingRequestsLock;
 
         return new OperationEventDecision(true, false, "event_accepted", "Operation event validated.", effectiveProgress, effectiveEta, holdLock);
     }
@@ -209,9 +234,10 @@ public static class ForensicOperationPolicyEvaluator
             return (ForensicOperationStatus.Unknown, true, false, $"Telemetry stale since {record.LastUpdatedAtUtc:u}; retaining protection lock fail-closed.");
         }
 
+        var supportsApprovedProgress = adapter is { IsApproved: true, SupportsProgress: true };
         var isStalled = false;
         if (record.Status == ForensicOperationStatus.Running &&
-            (adapter?.SupportsProgress ?? false) &&
+            supportsApprovedProgress &&
             nowUtc - record.LastProgressChangedAtUtc > stallSpan)
         {
             isStalled = true;
@@ -221,7 +247,7 @@ public static class ForensicOperationPolicyEvaluator
             ? "Paused by workstation/operator; stall alert suppressed."
             : isStalled
                 ? $"Progress unchanged since {record.LastProgressChangedAtUtc:u}; possible stall."
-                : (adapter?.SupportsProgress ?? false)
+                : supportsApprovedProgress
                     ? "Active monitored operation."
                     : "Status progress unavailable (presence/inferred or non-progress adapter).";
 
