@@ -25,6 +25,7 @@ public partial class App : Application
     public static SoftwareViewModel SoftwareViewModel { get; } = new(ApiClient, MainViewModel);
     public static SoftwareCentreViewModel SoftwareCentreViewModel { get; } = new(ApiClient, MainViewModel);
     public static QualityViewModel QualityViewModel { get; } = new(ApiClient, MainViewModel);
+    public static OperationsViewModel OperationsViewModel { get; } = new(ApiClient, MainViewModel);
     public static DeploymentsViewModel DeploymentsViewModel { get; } = new(ApiClient, MainViewModel);
     public static AuditViewModel AuditViewModel { get; } = new(ApiClient, MainViewModel, LocalAgentIpcClient);
     public static UpdatesViewModel UpdatesViewModel { get; } = new(LocalAgentIpcClient, ApiClient, MainViewModel);

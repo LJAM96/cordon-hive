@@ -363,6 +363,32 @@ public static class ScopeAuthorizationService
         !actor.IsDevice &&
         actor.HasAnyRole(HiveRole.SoftwareApprover, HiveRole.Administrator, HiveRole.Auditor);
 
+    public static bool CanViewForensicOperations(ActorIdentity actor, string siteId, string? assignedUserSid)
+    {
+        if (actor.IsDevice || !actor.CanAccessSite(siteId))
+        {
+            return false;
+        }
+
+        if (actor.HasAnyRole(HiveRole.Supervisor, HiveRole.Administrator, HiveRole.Auditor))
+        {
+            return true;
+        }
+
+        return actor.HasRole(HiveRole.Examiner) &&
+               !string.IsNullOrWhiteSpace(assignedUserSid) &&
+               string.Equals(actor.UserSid, assignedUserSid, StringComparison.OrdinalIgnoreCase);
+    }
+
+    public static bool CanManageAdapterRegistry(ActorIdentity actor) =>
+        !actor.IsDevice &&
+        actor.HasAnyRole(HiveRole.Administrator, HiveRole.SoftwareApprover);
+
+    public static bool CanReleaseForensicLock(ActorIdentity actor, string siteId) =>
+        !actor.IsDevice &&
+        actor.HasAnyRole(HiveRole.Supervisor, HiveRole.Administrator) &&
+        actor.CanAccessSite(siteId);
+
     public static bool CanSendHeartbeat(ActorIdentity actor, Guid deviceId) =>
         actor.IsDevice &&
         actor.DeviceId == deviceId;

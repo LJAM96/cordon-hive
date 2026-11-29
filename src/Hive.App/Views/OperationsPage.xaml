@@ -1,0 +1,106 @@
+<Page
+    x:Class="Hive.App.Views.OperationsPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:vm="using:Hive.App.ViewModels">
+
+    <ScrollViewer>
+        <StackPanel Spacing="16" Padding="4">
+            <Grid ColumnSpacing="12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Column="0" Spacing="2">
+                    <TextBlock
+                        Text="Forensic Operations"
+                        Style="{ThemeResource TitleTextBlockStyle}"
+                        AutomationProperties.Name="Forensic Operations Heading" />
+                    <TextBlock
+                        Text="Confirmed vs inferred job states, fail-closed protection locks, and stall monitoring (zero evidence paths or case fields)"
+                        Style="{ThemeResource CaptionTextBlockStyle}"
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        TextWrapping="Wrap" />
+                </StackPanel>
+
+                <Button
+                    Grid.Column="1"
+                    Content="Refresh"
+                    Style="{ThemeResource AccentButtonStyle}"
+                    IsEnabled="{x:Bind ViewModel.IsNotBusy, Mode=OneWay}"
+                    Command="{x:Bind ViewModel.RefreshCommand}"
+                    VerticalAlignment="Center"
+                    AutomationProperties.Name="Refresh Forensic Operations" />
+            </Grid>
+
+            <InfoBar
+                IsOpen="{x:Bind ViewModel.IsFeedbackOpen, Mode=TwoWay}"
+                Severity="{x:Bind ViewModel.FeedbackSeverity, Mode=OneWay}"
+                Title="{x:Bind ViewModel.FeedbackTitle, Mode=OneWay}"
+                Message="{x:Bind ViewModel.FeedbackMessage, Mode=OneWay}"
+                AutomationProperties.Name="Forensic Operations Feedback Banner" />
+
+            <Border
+                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                BorderThickness="1"
+                CornerRadius="8"
+                Padding="16">
+                <StackPanel Spacing="10">
+                    <TextBlock Text="Active &amp; Protected Workloads" Style="{ThemeResource SubtitleTextBlockStyle}" />
+                    <ListView
+                        ItemsSource="{x:Bind ViewModel.ActiveOperations, Mode=OneWay}"
+                        SelectedItem="{x:Bind ViewModel.SelectedActiveOperation, Mode=TwoWay}"
+                        MaxHeight="260"
+                        AutomationProperties.Name="Active Forensic Operations List">
+                        <ListView.ItemTemplate>
+                            <DataTemplate x:DataType="vm:ForensicOperationItemViewModel">
+                                <StackPanel Padding="4,6" Spacing="2">
+                                    <TextBlock Text="{x:Bind Headline}" Style="{ThemeResource BodyStrongTextBlockStyle}" />
+                                    <TextBlock Text="{x:Bind ProgressDisplay}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    <TextBlock Text="{x:Bind FlagsLine}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </DataTemplate>
+                        </ListView.ItemTemplate>
+                    </ListView>
+
+                    <TextBox
+                        Header="Explicit Lock Release Reason"
+                        Visibility="{x:Bind ViewModel.ReleaseLockControlsVisibility, Mode=OneWay}"
+                        Text="{x:Bind ViewModel.ReleaseReasonText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                        PlaceholderText="Supervisor audit justification to release stale/orphaned protection lock"
+                        AutomationProperties.Name="Explicit Lock Release Reason" />
+
+                    <Button
+                        Content="Release Selected Protection Lock"
+                        Visibility="{x:Bind ViewModel.ReleaseLockControlsVisibility, Mode=OneWay}"
+                        IsEnabled="{x:Bind ViewModel.IsNotBusy, Mode=OneWay}"
+                        Command="{x:Bind ViewModel.ReleaseSelectedLockCommand}"
+                        AutomationProperties.Name="Release Selected Protection Lock" />
+                </StackPanel>
+            </Border>
+
+            <Border
+                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                BorderThickness="1"
+                CornerRadius="8"
+                Padding="16">
+                <StackPanel Spacing="10">
+                    <TextBlock Text="Operation History" Style="{ThemeResource SubtitleTextBlockStyle}" />
+                    <ItemsControl ItemsSource="{x:Bind ViewModel.HistoryOperations, Mode=OneWay}" AutomationProperties.Name="Forensic Operations History List">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:ForensicOperationItemViewModel">
+                                <StackPanel Padding="0,4" Spacing="1">
+                                    <TextBlock Text="{x:Bind Headline}" Style="{ThemeResource BodyStrongTextBlockStyle}" />
+                                    <TextBlock Text="{x:Bind FlagsLine}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</Page>

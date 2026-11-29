@@ -36,6 +36,7 @@ public sealed partial class MainViewModel : ObservableObject
         public const string Software = "Software";
         public const string SoftwareCentre = "SoftwareCentre";
         public const string Quality = "Quality";
+        public const string Operations = "Operations";
         public const string Deployments = "Deployments";
         public const string Updates = "Updates";
         public const string Notifications = "Notifications";
@@ -59,6 +60,7 @@ public sealed partial class MainViewModel : ObservableObject
         PageKeys.Assets,
         PageKeys.Software,
         PageKeys.SoftwareCentre,
+        PageKeys.Operations,
         PageKeys.Updates,
         PageKeys.Notifications,
         PageKeys.Support,
@@ -377,6 +379,7 @@ public sealed partial class MainViewModel : ObservableObject
 
         AddNavItem(PageKeys.Software, "Software", Symbol.Library);
         AddNavItem(PageKeys.SoftwareCentre, "Software Centre", Symbol.Shop);
+        AddNavItem(PageKeys.Operations, "Operations", Symbol.Play);
 
         if (roles.Any(r => r is HiveRole.SoftwareApprover or HiveRole.SoftwareAdmin or HiveRole.Supervisor or HiveRole.Administrator or HiveRole.Auditor))
         {

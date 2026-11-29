@@ -5,6 +5,7 @@ using Hive.Domain.Devices;
 using Hive.Domain.Enrollment;
 using Hive.Domain.Fleet;
 using Hive.Domain.Lifecycle;
+using Hive.Domain.Operations;
 using Hive.Domain.Software;
 using Hive.Domain.Support;
 
@@ -90,6 +91,8 @@ public sealed class InMemoryHiveStore
     internal readonly Dictionary<Guid, ValidationRecord> QaValidationRecords = new();
     internal readonly Dictionary<Guid, ValidationException> QaValidationExceptions = new();
     internal readonly List<ModuleIntegrityObservationRecord> QaModuleObservations = new();
+    internal readonly Dictionary<Guid, AdapterCapabilityRecord> ForensicAdapters = new();
+    internal readonly Dictionary<Guid, ForensicOperationRecord> ForensicOperations = new();
 }
 
 public sealed class InMemoryDeviceRepository : IDeviceRepository
