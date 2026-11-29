@@ -1,0 +1,45 @@
+{
+  "type": [
+    "object",
+    "null"
+  ],
+  "properties": {
+    "displayName": {
+      "type": "string"
+    },
+    "publisher": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "observedVersionRaw": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "detectionSource": {
+      "type": "string"
+    },
+    "installScope": {
+      "type": "string"
+    },
+    "confidenceState": {
+      "type": "string"
+    },
+    "observedAtUtc": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "required": [
+    "displayName",
+    "publisher",
+    "observedVersionRaw",
+    "detectionSource",
+    "installScope",
+    "confidenceState",
+    "observedAtUtc"
+  ]
+}

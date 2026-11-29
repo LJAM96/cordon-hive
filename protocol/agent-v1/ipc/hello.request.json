@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "messageType": "hello",
+  "correlationId": "000102030405060708090a0b0c0d0e0f",
+  "payloadJson": "{\u0022clientVersion\u0022:1,\u0022clientName\u0022:\u0022Hive.App\u0022}"
+}

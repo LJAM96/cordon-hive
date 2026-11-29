@@ -1,0 +1,54 @@
+{
+  "type": [
+    "object",
+    "null"
+  ],
+  "properties": {
+    "deviceId": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "uuid"
+    },
+    "enrollmentState": {
+      "type": "string"
+    },
+    "connectivityState": {
+      "type": "string"
+    },
+    "lastHeartbeatUtc": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time"
+    },
+    "policyRevision": {
+      "type": [
+        "string",
+        "integer"
+      ],
+      "pattern": "^-?(?:0|[1-9]\\d*)$"
+    },
+    "protectedModeActive": {
+      "type": "boolean"
+    },
+    "pendingQueueCount": {
+      "type": [
+        "string",
+        "integer"
+      ],
+      "pattern": "^-?(?:0|[1-9]\\d*)$"
+    }
+  },
+  "required": [
+    "deviceId",
+    "enrollmentState",
+    "connectivityState",
+    "lastHeartbeatUtc",
+    "policyRevision",
+    "protectedModeActive",
+    "pendingQueueCount"
+  ]
+}

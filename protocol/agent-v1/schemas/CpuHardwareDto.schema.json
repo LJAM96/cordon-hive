@@ -1,0 +1,62 @@
+{
+  "type": [
+    "object",
+    "null"
+  ],
+  "properties": {
+    "name": {
+      "type": "string"
+    },
+    "logicalCores": {
+      "type": [
+        "string",
+        "integer"
+      ],
+      "pattern": "^-?(?:0|[1-9]\\d*)$"
+    },
+    "physicalCores": {
+      "type": [
+        "string",
+        "integer"
+      ],
+      "pattern": "^-?(?:0|[1-9]\\d*)$"
+    },
+    "maxClockMhz": {
+      "type": [
+        "string",
+        "number",
+        "null"
+      ],
+      "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$"
+    },
+    "temperatureCelsius": {
+      "type": [
+        "string",
+        "number",
+        "null"
+      ],
+      "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$"
+    },
+    "isThrottling": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "reasonIfUnavailable": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "default": null
+    }
+  },
+  "required": [
+    "name",
+    "logicalCores",
+    "physicalCores",
+    "maxClockMhz",
+    "temperatureCelsius",
+    "isThrottling"
+  ]
+}

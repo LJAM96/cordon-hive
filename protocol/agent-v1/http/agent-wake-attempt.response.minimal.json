@@ -1,0 +1,17 @@
+{
+  "wakeRequestId": "44444444-4444-4444-4444-444444444444",
+  "targetDeviceId": "77777777-7777-7777-7777-777777777777",
+  "targetHostname": "SYNTH-TARGET-01",
+  "siteId": "default",
+  "state": "Sent",
+  "reason": "Scheduled maintenance",
+  "requestedBySid": "S-1-5-21-1000-2000-3000-500",
+  "assignedRelayDeviceId": null,
+  "createdAtUtc": "2026-01-01T00:00:00+00:00",
+  "scheduledForUtc": null,
+  "expiresAtUtc": "2026-01-01T00:15:00+00:00",
+  "sentAtUtc": null,
+  "confirmedAtUtc": null,
+  "followUpRdpRequested": false,
+  "lastMessage": null
+}

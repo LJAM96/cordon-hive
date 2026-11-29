@@ -1,0 +1,76 @@
+{
+  "type": [
+    "object",
+    "null"
+  ],
+  "properties": {
+    "detectionRevision": {
+      "type": [
+        "string",
+        "integer"
+      ],
+      "pattern": "^-?(?:0|[1-9]\\d*)$"
+    },
+    "isComplete": {
+      "type": "boolean"
+    },
+    "items": {
+      "type": "array",
+      "items": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "properties": {
+          "displayName": {
+            "type": "string"
+          },
+          "publisher": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "observedVersionRaw": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "detectionSource": {
+            "type": "string"
+          },
+          "installScope": {
+            "type": "string"
+          },
+          "confidenceState": {
+            "type": "string"
+          },
+          "observedAtUtc": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "displayName",
+          "publisher",
+          "observedVersionRaw",
+          "detectionSource",
+          "installScope",
+          "confidenceState",
+          "observedAtUtc"
+        ]
+      }
+    },
+    "capturedAtUtc": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "required": [
+    "detectionRevision",
+    "isComplete",
+    "items",
+    "capturedAtUtc"
+  ]
+}

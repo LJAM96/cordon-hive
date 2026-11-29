@@ -1,0 +1,9 @@
+{
+  "token": "synthetic-token-0002",
+  "hostname": "SYNTH-LAB-02",
+  "certificateThumbprint": "FEDCBA9876543210FEDCBA9876543210FEDCBA98",
+  "assetNumber": "ASSET-SYNTH-002",
+  "agentVersion": "1.0.0.0",
+  "certificatePem": "-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAESYNTHETICPUBLICKEYPLACEHOLDER00000000000000000000000=\n-----END PUBLIC KEY-----",
+  "proofOfPossessionSignatureBase64": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+}

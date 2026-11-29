@@ -1,0 +1,30 @@
+{
+  "type": [
+    "object",
+    "null"
+  ],
+  "properties": {
+    "version": {
+      "type": [
+        "string",
+        "integer"
+      ],
+      "pattern": "^-?(?:0|[1-9]\\d*)$"
+    },
+    "messageType": {
+      "type": "string"
+    },
+    "correlationId": {
+      "type": "string"
+    },
+    "payloadJson": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "version",
+    "messageType",
+    "correlationId",
+    "payloadJson"
+  ]
+}

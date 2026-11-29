@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "messageType": "get_resilience_status",
+  "correlationId": "000102030405060708090a0b0c0d0e0f",
+  "payloadJson": "{\u0022connectivityState\u0022:\u0022Online\u0022,\u0022lastSuccessfulSyncUtc\u0022:\u00222026-01-01T00:00:00\u002B00:00\u0022,\u0022localClockUtc\u0022:\u00222026-01-01T00:00:00\u002B00:00\u0022,\u0022lastCentralTimestampUtc\u0022:\u00222026-01-01T00:00:00\u002B00:00\u0022,\u0022queueHealth\u0022:{\u0022totalPendingCount\u0022:1,\u0022criticalPendingCount\u0022:1,\u0022routinePendingCount\u0022:0,\u0022totalPendingBytes\u0022:256,\u0022maxQueueBytes\u0022:16777216,\u0022droppedRoutineCount\u0022:0,\u0022droppedExpiredCount\u0022:0,\u0022coalescedCount\u0022:0,\u0022criticalPersistenceDegraded\u0022:false,\u0022degradedReason\u0022:null,\u0022lastSuccessfulSyncUtc\u0022:\u00222026-01-01T00:00:00\u002B00:00\u0022,\u0022oldestPendingOccurredUtc\u0022:\u00222025-12-31T23:59:55\u002B00:00\u0022,\u0022capturedAtUtc\u0022:\u00222026-01-01T00:00:00\u002B00:00\u0022},\u0022privilegedWorkBlocked\u0022:false,\u0022privilegedWorkBlockReason\u0022:null}"
+}

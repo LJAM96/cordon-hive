@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "messageType": "broker_install",
+  "correlationId": "000102030405060708090a0b0c0d0e0f",
+  "payloadJson": "{\u0022targetId\u0022:\u002288888888-8888-8888-8888-888888888888\u0022,\u0022releaseId\u0022:\u002299999999-9999-9999-9999-999999999999\u0022,\u0022manifestDigest\u0022:\u00220123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\u0022,\u0022leaseId\u0022:\u0022aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa\u0022}"
+}

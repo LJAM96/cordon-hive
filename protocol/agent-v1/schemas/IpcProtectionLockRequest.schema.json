@@ -1,0 +1,18 @@
+{
+  "type": [
+    "object",
+    "null"
+  ],
+  "properties": {
+    "enable": {
+      "type": "boolean"
+    },
+    "reasonCode": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "enable",
+    "reasonCode"
+  ]
+}

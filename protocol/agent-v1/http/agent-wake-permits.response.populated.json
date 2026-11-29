@@ -1,0 +1,20 @@
+{
+  "serverUtc": "2026-01-01T00:00:00+00:00",
+  "permitSigningPublicKeyPem": "-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAESYNTHETICPUBLICKEYPLACEHOLDER00000000000000000000000=\n-----END PUBLIC KEY-----",
+  "permits": [
+    {
+      "permitId": "55555555-5555-5555-5555-555555555555",
+      "wakeRequestId": "44444444-4444-4444-4444-444444444444",
+      "relayDeviceId": "66666666-6666-6666-6666-666666666666",
+      "targetDeviceId": "77777777-7777-7777-7777-777777777777",
+      "targetMacAddress": "02:00:00:00:00:02",
+      "approvedSubnetCidr": "10.20.0.0/24",
+      "approvedBroadcastAddress": "10.20.0.255",
+      "udpPort": 9,
+      "issuedAtUtc": "2026-01-01T00:00:00+00:00",
+      "expiresAtUtc": "2026-01-01T00:15:00+00:00",
+      "signatureBase64": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+      "keyId": "0123456789abcdef"
+    }
+  ]
+}

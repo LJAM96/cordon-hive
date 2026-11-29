@@ -1,0 +1,37 @@
+{
+  "samples": [
+    {
+      "bootId": "22222222-2222-2222-2222-222222222222",
+      "sampleSequence": 42,
+      "sampledAtUtc": "2026-01-01T00:00:00+00:00",
+      "cpuPercent": 12.5,
+      "memoryUsedPercent": 48.25,
+      "memoryUsedBytes": 17179869184,
+      "memoryTotalBytes": 34359738368,
+      "gpuPercent": null,
+      "diskActivePercent": null
+    }
+  ],
+  "volumes": [
+    {
+      "volumeId": "C:",
+      "driveType": "Fixed",
+      "totalBytes": 1073741824000,
+      "freeBytes": 665719930880,
+      "observedAtUtc": "2026-01-01T00:00:00+00:00"
+    }
+  ],
+  "processSnapshot": {
+    "snapshotId": "33333333-3333-3333-3333-333333333333",
+    "sampledAtUtc": "2026-01-01T00:00:00+00:00",
+    "processes": [
+      {
+        "imageName": "synth-tool",
+        "pid": 4200,
+        "startTimeUtc": "2025-12-31T23:50:00+00:00",
+        "cpuPercent": 1.75,
+        "workingSetBytes": 67108864
+      }
+    ]
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "messageType": "broker_install",
+  "correlationId": "000102030405060708090a0b0c0d0e0f",
+  "payloadJson": "{\u0022accepted\u0022:true,\u0022reasonCode\u0022:\u0022lease_verified\u0022,\u0022message\u0022:\u0022Install permitted.\u0022}"
+}

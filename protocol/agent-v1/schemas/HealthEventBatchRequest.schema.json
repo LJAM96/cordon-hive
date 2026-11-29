@@ -1,0 +1,105 @@
+{
+  "type": [
+    "object",
+    "null"
+  ],
+  "properties": {
+    "bootId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "sequence": {
+      "type": [
+        "string",
+        "integer"
+      ],
+      "pattern": "^-?(?:0|[1-9]\\d*)$"
+    },
+    "logGapDetected": {
+      "type": "boolean"
+    },
+    "gapReason": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "events": {
+      "type": "array",
+      "items": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "properties": {
+          "channel": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "eventId": {
+            "type": [
+              "string",
+              "integer"
+            ],
+            "pattern": "^-?(?:0|[1-9]\\d*)$"
+          },
+          "level": {
+            "type": "string"
+          },
+          "category": {
+            "type": "string"
+          },
+          "sanitisedReason": {
+            "type": "string"
+          },
+          "recordId": {
+            "type": [
+              "string",
+              "integer"
+            ],
+            "pattern": "^-?(?:0|[1-9]\\d*)$"
+          },
+          "channelGeneration": {
+            "type": [
+              "string",
+              "integer"
+            ],
+            "pattern": "^-?(?:0|[1-9]\\d*)$"
+          },
+          "occurredAtUtc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "occurrenceCount": {
+            "type": [
+              "string",
+              "integer"
+            ],
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "default": 1
+          }
+        },
+        "required": [
+          "channel",
+          "provider",
+          "eventId",
+          "level",
+          "category",
+          "sanitisedReason",
+          "recordId",
+          "channelGeneration",
+          "occurredAtUtc"
+        ]
+      }
+    }
+  },
+  "required": [
+    "bootId",
+    "sequence",
+    "logGapDetected",
+    "gapReason",
+    "events"
+  ]
+}

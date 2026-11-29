@@ -1,0 +1,59 @@
+{
+  "type": [
+    "object",
+    "null"
+  ],
+  "properties": {
+    "manufacturer": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "model": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "serialNumber": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "biosVersion": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "tpmPresent": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "tpmReady": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "secureBootEnabled": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "manufacturer",
+    "model",
+    "serialNumber",
+    "biosVersion",
+    "tpmPresent",
+    "tpmReady",
+    "secureBootEnabled"
+  ]
+}

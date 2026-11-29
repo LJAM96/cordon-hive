@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "messageType": "set_protection_lock",
+  "correlationId": "000102030405060708090a0b0c0d0e0f",
+  "payloadJson": "{\u0022enable\u0022:true,\u0022reasonCode\u0022:\u0022imaging_in_progress\u0022}"
+}

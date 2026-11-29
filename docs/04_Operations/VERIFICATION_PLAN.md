@@ -72,7 +72,7 @@ All gates require non-evidential fixtures and explicit security/quality approval
 
 | ID | Requirement | Expected evidence |
 |---|---|---|
-| V43 | Contract and baseline | Commit-pinned C# fixtures, schemas, signing byte vectors, default settings, baseline test matrix; unknown/null/error/enum/timestamp parity |
+| V43 | Contract and baseline | Partial (R0 fixtures, schemas, signing vectors, defaults, parity checklist & baseline harness landed; runtime baseline measurements pending) — commit-pinned C# fixtures, schemas, signing byte vectors, default settings, baseline test matrix; unknown/null/error/enum/timestamp parity |
 | V44 | Native service/collectors | SCM start/stop/recovery, restricted identity, bounded concurrency, collector parity and sanitisation, cancellation, handle/thread leaks, offline reproducible build |
 | V45 | PKI | Windows machine certificate and non-exportable key, RSA/ECDSA enrollment proof, mTLS, expiry/revocation/untrusted CA/name mismatch, renewal, no production HTTP or validation bypass |
 | V46 | Durable sync | SQLite migration/rollback with active state, queued critical events, cursors, lost acknowledgements, replay, queue caps and gap accounting; kill/power-loss fault injection, no duplicate privileged effects |

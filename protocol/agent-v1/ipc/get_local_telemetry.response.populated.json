@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "messageType": "get_local_telemetry",
+  "correlationId": "000102030405060708090a0b0c0d0e0f",
+  "payloadJson": "{\u0022latestSample\u0022:{\u0022bootId\u0022:\u002222222222-2222-2222-2222-222222222222\u0022,\u0022sampleSequence\u0022:10,\u0022sampledAtUtc\u0022:\u00222026-01-01T00:00:00\u002B00:00\u0022,\u0022cpuPercent\u0022:8.5,\u0022memoryUsedPercent\u0022:40,\u0022memoryUsedBytes\u0022:8589934592,\u0022memoryTotalBytes\u0022:21474836480,\u0022gpuPercent\u0022:null,\u0022diskActivePercent\u0022:null},\u0022volumes\u0022:[{\u0022volumeId\u0022:\u0022C:\u0022,\u0022driveType\u0022:\u0022Fixed\u0022,\u0022totalBytes\u0022:500000000000,\u0022freeBytes\u0022:250000000000,\u0022observedAtUtc\u0022:\u00222026-01-01T00:00:00\u002B00:00\u0022}],\u0022latestProcessSnapshot\u0022:{\u0022snapshotId\u0022:\u002233333333-3333-3333-3333-333333333333\u0022,\u0022sampledAtUtc\u0022:\u00222026-01-01T00:00:00\u002B00:00\u0022,\u0022processes\u0022:[{\u0022imageName\u0022:\u0022synth-proc\u0022,\u0022pid\u0022:1234,\u0022startTimeUtc\u0022:\u00222025-12-31T23:55:00\u002B00:00\u0022,\u0022cpuPercent\u0022:0.5,\u0022workingSetBytes\u0022:32000000}]},\u0022connectivityState\u0022:\u0022Online\u0022,\u0022lastHeartbeatUtc\u0022:\u00222026-01-01T00:00:00\u002B00:00\u0022}"
+}

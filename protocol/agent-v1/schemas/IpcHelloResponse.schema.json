@@ -1,0 +1,26 @@
+{
+  "type": [
+    "object",
+    "null"
+  ],
+  "properties": {
+    "serverVersion": {
+      "type": [
+        "string",
+        "integer"
+      ],
+      "pattern": "^-?(?:0|[1-9]\\d*)$"
+    },
+    "agentVersion": {
+      "type": "string"
+    },
+    "authenticatedCallerSid": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "serverVersion",
+    "agentVersion",
+    "authenticatedCallerSid"
+  ]
+}

@@ -1,0 +1,70 @@
+{
+  "type": [
+    "object",
+    "null"
+  ],
+  "properties": {
+    "diskKey": {
+      "type": "string"
+    },
+    "model": {
+      "type": "string"
+    },
+    "firmwareVersion": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "serialNumber": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "capacityBytes": {
+      "type": [
+        "string",
+        "integer",
+        "null"
+      ],
+      "pattern": "^-?(?:0|[1-9]\\d*)$"
+    },
+    "temperatureCelsius": {
+      "type": [
+        "string",
+        "number",
+        "null"
+      ],
+      "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$"
+    },
+    "wearPercentRemaining": {
+      "type": [
+        "string",
+        "integer",
+        "null"
+      ],
+      "pattern": "^-?(?:0|[1-9]\\d*)$"
+    },
+    "healthStatus": {
+      "type": "string"
+    },
+    "reasonIfUnavailable": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "default": null
+    }
+  },
+  "required": [
+    "diskKey",
+    "model",
+    "firmwareVersion",
+    "serialNumber",
+    "capacityBytes",
+    "temperatureCelsius",
+    "wearPercentRemaining",
+    "healthStatus"
+  ]
+}

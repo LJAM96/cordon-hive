@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "messageType": "get_status",
+  "correlationId": "000102030405060708090a0b0c0d0e0f",
+  "payloadJson": "{\u0022deviceId\u0022:null,\u0022enrollmentState\u0022:\u0022Pending\u0022,\u0022connectivityState\u0022:\u0022Offline\u0022,\u0022lastHeartbeatUtc\u0022:null,\u0022policyRevision\u0022:0,\u0022protectedModeActive\u0022:false,\u0022pendingQueueCount\u0022:0}"
+}
