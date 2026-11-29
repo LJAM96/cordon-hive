@@ -136,7 +136,7 @@ The following discrepancies and risks were identified during R0 inspection. Per 
 
 ## 10. Baseline Measurement Procedure (`V43` / `V49`)
 
-> **Important:** **No baseline measurements have been taken yet.** All performance figures remain unmeasured until run in the dedicated measurement procedure below.
+> **Important:** **Full `>= 24h` and 7-day pilot benchmarks (`V49`) remain pending on clean lab hardware.** A short 6s synthetic smoke run of `scripts/agent-benchmark-compare.ps1` verified the harness and observed `4.97 MiB` release binary size, `1.89 MiB` mean private working set, `3.03 MiB` mean private bytes, `0%` mean process CPU, `149` handles, and `31` threads for `hive-agent.exe --console --synthetic`; these short-window figures are smoke observations only, not soak or workload conclusions.
 
 To capture repeatable C# reference vs no-agent baseline measurements:
 
