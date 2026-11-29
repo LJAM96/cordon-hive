@@ -51,8 +51,11 @@ mod win32_http {
 
     use hive_protocol::constants::{API_PREFIX, CORRELATION_ID_HEADER};
     use hive_protocol::dto::{
-        EnrollDeviceRequest, EnrollDeviceResponse, HeartbeatRequest, HeartbeatResponse,
-        MetricsBatchRequest, MetricsBatchResponse, ProblemDetailsDto,
+        AgentWakePermitsResponse, EnrollDeviceRequest, EnrollDeviceResponse,
+        HealthEventBatchRequest, HealthEventBatchResponse, HeartbeatRequest, HeartbeatResponse,
+        InventorySnapshotRequest, InventorySnapshotResponse, MetricsBatchRequest,
+        MetricsBatchResponse, OsObservationRequest, ProblemDetailsDto, ReportWakeAttemptRequest,
+        WakeRequestDto,
     };
     use serde::Serialize;
     use serde::de::DeserializeOwned;
@@ -95,8 +98,36 @@ mod win32_http {
             method: &str,
             relative_path: &str,
             cert_thumbprint: Option<&str>,
-            body: &Req,
+            body: Option<&Req>,
         ) -> Result<Resp, TransportError> {
+            let bytes =
+                self.send_raw_json(api_base_url, method, relative_path, cert_thumbprint, body)?;
+            serde_json::from_slice(&bytes).map_err(|e| {
+                TransportError::Transient(format!("Failed to parse response JSON: {e}"))
+            })
+        }
+
+        fn send_json_unit<Req: Serialize>(
+            &self,
+            api_base_url: &str,
+            method: &str,
+            relative_path: &str,
+            cert_thumbprint: Option<&str>,
+            body: Option<&Req>,
+        ) -> Result<(), TransportError> {
+            let _ =
+                self.send_raw_json(api_base_url, method, relative_path, cert_thumbprint, body)?;
+            Ok(())
+        }
+
+        fn send_raw_json<Req: Serialize>(
+            &self,
+            api_base_url: &str,
+            method: &str,
+            relative_path: &str,
+            cert_thumbprint: Option<&str>,
+            body: Option<&Req>,
+        ) -> Result<Vec<u8>, TransportError> {
             let base =
                 validate_endpoint_url(api_base_url, self.config.allow_insecure_http_for_loopback)?;
             let full = join_api_path(&base, relative_path)?;
@@ -115,9 +146,13 @@ mod win32_http {
                 path_and_query.push_str(q);
             }
 
-            let payload = serde_json::to_vec(body).map_err(|e| {
-                TransportError::Configuration(format!("JSON serialize failed: {e}"))
-            })?;
+            let has_body = body.is_some();
+            let payload = match body {
+                Some(b) => serde_json::to_vec(b).map_err(|e| {
+                    TransportError::Configuration(format!("JSON serialize failed: {e}"))
+                })?,
+                None => Vec::new(),
+            };
 
             let ua: Vec<u16> = "CordonHiveAgent-Native/0.1\0".encode_utf16().collect();
             // SAFETY: Initializes WinHTTP session with automatic OS proxy discovery.
@@ -204,19 +239,28 @@ mod win32_http {
             };
 
             let corr_id = Uuid::new_v4().simple().to_string();
-            let headers =
-                format!("Content-Type: application/json\r\n{CORRELATION_ID_HEADER}: {corr_id}\r\n");
+            let headers = if has_body {
+                format!("Content-Type: application/json\r\n{CORRELATION_ID_HEADER}: {corr_id}\r\n")
+            } else {
+                format!("{CORRELATION_ID_HEADER}: {corr_id}\r\n")
+            };
             let headers_w: Vec<u16> = headers.encode_utf16().collect();
 
-            // SAFETY: Sends request with UTF-8 JSON buffer; payload length fits u32.
+            let (opt_ptr, opt_len) = if payload.is_empty() {
+                (ptr::null_mut(), 0)
+            } else {
+                (payload.as_ptr().cast_mut().cast(), payload.len() as u32)
+            };
+
+            // SAFETY: Sends request with optional UTF-8 JSON buffer; payload length fits u32.
             let sent = unsafe {
                 WinHttpSendRequest(
                     request,
                     headers_w.as_ptr(),
                     headers_w.len() as u32,
-                    payload.as_ptr().cast_mut().cast(),
-                    payload.len() as u32,
-                    payload.len() as u32,
+                    opt_ptr,
+                    opt_len,
+                    opt_len,
                     0,
                 )
             };
@@ -276,9 +320,7 @@ mod win32_http {
                 )));
             }
 
-            serde_json::from_slice(&response_bytes).map_err(|e| {
-                TransportError::Transient(format!("Failed to parse response JSON: {e}"))
-            })
+            Ok(response_bytes)
         }
     }
 
@@ -347,7 +389,7 @@ mod win32_http {
             request: &EnrollDeviceRequest,
             _thumbprint_hint: Option<&str>,
         ) -> Result<EnrollDeviceResponse, TransportError> {
-            self.send_json(api_base_url, "POST", "devices/enroll", None, request)
+            self.send_json(api_base_url, "POST", "devices/enroll", None, Some(request))
         }
 
         fn send_heartbeat(
@@ -361,7 +403,7 @@ mod win32_http {
                 "POST",
                 "agent/heartbeat",
                 cert_thumbprint,
-                request,
+                Some(request),
             )
         }
 
@@ -376,7 +418,76 @@ mod win32_http {
                 "POST",
                 "agent/metrics",
                 cert_thumbprint,
-                batch,
+                Some(batch),
+            )
+        }
+
+        fn upload_inventory(
+            &self,
+            api_base_url: &str,
+            cert_thumbprint: Option<&str>,
+            snapshot: &InventorySnapshotRequest,
+        ) -> Result<InventorySnapshotResponse, TransportError> {
+            self.send_json(
+                api_base_url,
+                "PUT",
+                "agent/inventory",
+                cert_thumbprint,
+                Some(snapshot),
+            )
+        }
+
+        fn fetch_wake_permits(
+            &self,
+            api_base_url: &str,
+            cert_thumbprint: Option<&str>,
+        ) -> Result<AgentWakePermitsResponse, TransportError> {
+            self.send_json(
+                api_base_url,
+                "GET",
+                "agent/wake-permits",
+                cert_thumbprint,
+                None::<&()>,
+            )
+        }
+
+        fn report_wake_attempt(
+            &self,
+            api_base_url: &str,
+            cert_thumbprint: Option<&str>,
+            wake_request_id: Uuid,
+            request: &ReportWakeAttemptRequest,
+        ) -> Result<WakeRequestDto, TransportError> {
+            self.send_json(
+                api_base_url,
+                "POST",
+                &format!("agent/wake/{wake_request_id}/attempt"),
+                cert_thumbprint,
+                Some(request),
+            )
+        }
+
+        fn upload_os_observation(
+            &self,
+            api_base_url: &str,
+            cert_thumbprint: Option<&str>,
+            obs: &OsObservationRequest,
+        ) -> Result<(), TransportError> {
+            self.send_json_unit(api_base_url, "PUT", "agent/os", cert_thumbprint, Some(obs))
+        }
+
+        fn upload_health_events(
+            &self,
+            api_base_url: &str,
+            cert_thumbprint: Option<&str>,
+            batch: &HealthEventBatchRequest,
+        ) -> Result<HealthEventBatchResponse, TransportError> {
+            self.send_json(
+                api_base_url,
+                "POST",
+                "agent/health-events",
+                cert_thumbprint,
+                Some(batch),
             )
         }
     }

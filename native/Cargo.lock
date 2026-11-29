@@ -452,9 +452,14 @@ name = "hive-windows"
 version = "0.1.0"
 dependencies = [
  "chrono",
+ "hex",
  "hive-protocol",
+ "serde",
+ "serde_json",
  "sha2",
  "thiserror",
+ "tokio",
+ "tokio-util",
  "uuid",
  "windows-sys 0.59.0",
 ]

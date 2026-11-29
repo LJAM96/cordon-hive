@@ -1,6 +1,8 @@
 mod config;
 mod enroll;
 mod health;
+mod ipc_server;
+mod runtime_state;
 mod scheduler;
 mod service;
 
@@ -32,6 +34,7 @@ fn init_tracing() {
 async fn run_console_synthetic() -> i32 {
     let config = AgentConfig {
         api_base_url: "https://synth.local".to_string(),
+        user_pipe_name: format!("CordonHive.Agent.User.Synth.{}", std::process::id()),
         ..Default::default()
     };
     if let Err(err) = config.validate() {
