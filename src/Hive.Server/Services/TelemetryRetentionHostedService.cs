@@ -26,6 +26,7 @@ public sealed class TelemetryRetentionHostedService : BackgroundService
     private readonly TelemetryRetentionOptions _options;
     private readonly TimeProvider _timeProvider;
     private readonly ILogger<TelemetryRetentionHostedService> _logger;
+    private readonly IDistributedWorkerLeaseCoordinator? _leaseCoordinator;
     private readonly object _syncRoot = new();
     private DateTimeOffset? _lastPruneUtc;
 
@@ -33,12 +34,14 @@ public sealed class TelemetryRetentionHostedService : BackgroundService
         ITelemetryRepository telemetryRepository,
         IOptions<TelemetryRetentionOptions> options,
         TimeProvider timeProvider,
-        ILogger<TelemetryRetentionHostedService> logger)
+        ILogger<TelemetryRetentionHostedService> logger,
+        IDistributedWorkerLeaseCoordinator? leaseCoordinator = null)
     {
         _telemetryRepository = telemetryRepository ?? throw new ArgumentNullException(nameof(telemetryRepository));
         _options = options?.Value ?? throw new ArgumentNullException(nameof(options));
         _timeProvider = timeProvider ?? throw new ArgumentNullException(nameof(timeProvider));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+        _leaseCoordinator = leaseCoordinator;
     }
 
     public DateTimeOffset? LastPruneUtc
@@ -97,7 +100,11 @@ public sealed class TelemetryRetentionHostedService : BackgroundService
 
             try
             {
-                await RunOnceAsync(stoppingToken);
+                if (_leaseCoordinator is null ||
+                    await _leaseCoordinator.TryAcquireLeaseAsync("telemetry-retention", stoppingToken))
+                {
+                    await RunOnceAsync(stoppingToken);
+                }
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {

@@ -24,6 +24,20 @@ public sealed class HiveServerFactory : WebApplicationFactory<Program>
 
     public bool RequireEnrollmentProofOfPossession { get; init; }
 
+    public bool EnablePeerPackageCache { get; init; }
+
+    public int? MaxReconnectPerMinuteFleet { get; init; }
+
+    public int? MaxReconnectPerMinutePerDevice { get; init; }
+
+    public bool EnableHighAvailability { get; init; }
+
+    public string? HaNodeRole { get; init; }
+
+    public string? HaInstanceId { get; init; }
+
+    public string? HaArtifactManifestSha256 { get; init; }
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Testing");
@@ -33,6 +47,41 @@ public sealed class HiveServerFactory : WebApplicationFactory<Program>
         if (RequireEnrollmentProofOfPossession)
         {
             builder.UseSetting("Enrollment:RequireProofOfPossession", "true");
+        }
+
+        if (EnablePeerPackageCache)
+        {
+            builder.UseSetting("PeerCache:Enabled", "true");
+        }
+
+        if (MaxReconnectPerMinuteFleet.HasValue)
+        {
+            builder.UseSetting("PeerCache:MaxReconnectPerMinuteFleet", MaxReconnectPerMinuteFleet.Value.ToString());
+        }
+
+        if (MaxReconnectPerMinutePerDevice.HasValue)
+        {
+            builder.UseSetting("PeerCache:MaxReconnectPerMinutePerDevice", MaxReconnectPerMinutePerDevice.Value.ToString());
+        }
+
+        if (EnableHighAvailability)
+        {
+            builder.UseSetting("HighAvailability:Enabled", "true");
+        }
+
+        if (!string.IsNullOrWhiteSpace(HaNodeRole))
+        {
+            builder.UseSetting("HighAvailability:NodeRole", HaNodeRole);
+        }
+
+        if (!string.IsNullOrWhiteSpace(HaInstanceId))
+        {
+            builder.UseSetting("HighAvailability:InstanceId", HaInstanceId);
+        }
+
+        if (!string.IsNullOrWhiteSpace(HaArtifactManifestSha256))
+        {
+            builder.UseSetting("HighAvailability:ArtifactManifestSha256", HaArtifactManifestSha256);
         }
 
         builder.ConfigureServices(services =>

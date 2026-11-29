@@ -397,15 +397,25 @@ public sealed class NamedPipeIpcTests
     private sealed class NoOpAgentLocalStore : IAgentLocalStore
     {
         public int MaxQueueItems => 100;
+        public long MaxQueueBytes => AgentLocalStore.DefaultMaxQueueBytes;
+        public long CriticalReservedBytes => AgentLocalStore.DefaultCriticalReservedBytes;
         public Task InitializeAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
         public Task<AgentDeviceState?> GetDeviceStateAsync(CancellationToken cancellationToken = default) => Task.FromResult<AgentDeviceState?>(null);
         public Task SaveDeviceStateAsync(AgentDeviceState state, CancellationToken cancellationToken = default) => Task.CompletedTask;
         public Task UpdateEnrollmentStateAsync(string enrollmentState, DateTimeOffset updatedAtUtc, CancellationToken cancellationToken = default) => Task.CompletedTask;
         public Task<long?> EnqueueOutboundAsync(string itemType, string payloadJson, bool isCritical = false, string? coalesceKey = null, DateTimeOffset? createdAtUtc = null, CancellationToken cancellationToken = default) => Task.FromResult<long?>(null);
+        public Task<long?> EnqueueResilientEventAsync(Hive.Contracts.ResilientEventEnvelopeDto envelope, string? coalesceKey = null, CancellationToken cancellationToken = default) => Task.FromResult<long?>(null);
         public Task<IReadOnlyList<OutboundQueueItem>> GetPendingOutboundAsync(int limit = 50, CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<OutboundQueueItem>>(Array.Empty<OutboundQueueItem>());
         public Task RemoveOutboundAsync(long id, CancellationToken cancellationToken = default) => Task.CompletedTask;
         public Task RemoveOutboundBatchAsync(IEnumerable<long> ids, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task IncrementRetryCountAsync(IEnumerable<long> ids, CancellationToken cancellationToken = default) => Task.CompletedTask;
         public Task<int> GetOutboundCountAsync(CancellationToken cancellationToken = default) => Task.FromResult(0);
+        public Task<Hive.Contracts.LocalQueueHealthDto> GetQueueHealthAsync(DateTimeOffset? nowUtc = null, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new Hive.Contracts.LocalQueueHealthDto(0, 0, 0, 0, MaxQueueBytes, 0, 0, 0, false, null, null, null, nowUtc ?? DateTimeOffset.UtcNow));
+        public Task RecordSyncSuccessAsync(DateTimeOffset localUtc, DateTimeOffset centralUtc, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task SetCriticalDegradedStateAsync(bool isDegraded, string? reason, DateTimeOffset updatedAtUtc, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task<int> PruneExpiredRoutineAsync(TimeSpan maxRoutineAge, DateTimeOffset nowUtc, CancellationToken cancellationToken = default) => Task.FromResult(0);
+        public Task<(DateTimeOffset? LastLocalSyncUtc, DateTimeOffset? LastCentralTimestampUtc)> GetLastSyncTimestampsAsync(CancellationToken cancellationToken = default) => Task.FromResult<(DateTimeOffset?, DateTimeOffset?)>((null, null));
         public Task<string?> GetSyncCursorAsync(string streamName, CancellationToken cancellationToken = default) => Task.FromResult<string?>(null);
         public Task SaveSyncCursorAsync(string streamName, string cursorValue, DateTimeOffset? updatedAtUtc = null, CancellationToken cancellationToken = default) => Task.CompletedTask;
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;

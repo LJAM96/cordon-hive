@@ -15,15 +15,18 @@ public sealed class OutboxDispatcherService : BackgroundService
     private readonly IOutboxRepository _outboxRepository;
     private readonly IHubContext<StateHub> _hubContext;
     private readonly ILogger<OutboxDispatcherService> _logger;
+    private readonly IDistributedWorkerLeaseCoordinator? _leaseCoordinator;
 
     public OutboxDispatcherService(
         IOutboxRepository outboxRepository,
         IHubContext<StateHub> hubContext,
-        ILogger<OutboxDispatcherService> logger)
+        ILogger<OutboxDispatcherService> logger,
+        IDistributedWorkerLeaseCoordinator? leaseCoordinator = null)
     {
         _outboxRepository = outboxRepository ?? throw new ArgumentNullException(nameof(outboxRepository));
         _hubContext = hubContext ?? throw new ArgumentNullException(nameof(hubContext));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+        _leaseCoordinator = leaseCoordinator;
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -61,6 +64,12 @@ public sealed class OutboxDispatcherService : BackgroundService
 
     public async Task<int> DispatchBatchAsync(CancellationToken cancellationToken)
     {
+        if (_leaseCoordinator is not null &&
+            !await _leaseCoordinator.TryAcquireLeaseAsync("outbox-dispatcher", cancellationToken))
+        {
+            return 0;
+        }
+
         var pending = await _outboxRepository.GetPendingAsync(100, cancellationToken);
         if (pending.Count == 0)
         {

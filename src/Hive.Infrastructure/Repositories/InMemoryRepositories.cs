@@ -64,6 +64,20 @@ public sealed class InMemoryHiveStore
     internal readonly Dictionary<Guid, StoredFloorPlan> FloorPlans = new();
     internal readonly Dictionary<Guid, List<StoredFloorPlanRevision>> FloorPlanRevisions = new();
     internal readonly Dictionary<Guid, List<StoredAssetPlacement>> AssetPlacements = new();
+    internal readonly Dictionary<Guid, ResilientEventEnvelopeDto> ResilientIngestedEvents = new();
+    internal readonly HashSet<string> ResilientEventSequenceKeys = new(StringComparer.Ordinal);
+    internal readonly Dictionary<Guid, LocalQueueHealthDto> DeviceResilienceStatuses = new();
+    internal long DeduplicatedEventsTotal;
+    internal readonly Dictionary<Guid, CacheHostDto> CacheHosts = new();
+    internal readonly Dictionary<Guid, CacheAdvertisementDto> CacheAdvertisements = new();
+    internal readonly Dictionary<Guid, PackageTransferGrantDto> TransferGrants = new();
+    internal readonly Dictionary<Guid, (string Reason, DateTimeOffset RevokedAtUtc)> RevokedTransferGrants = new();
+    internal readonly HashSet<string> ConsumedGrantNonces = new(StringComparer.Ordinal);
+    internal readonly List<TransferEventDto> TransferEvents = new();
+    internal ClusterFencingStateRecord? ClusterFencingState;
+    internal readonly Dictionary<string, WorkerLeaseDto> WorkerLeases = new(StringComparer.Ordinal);
+    internal readonly Dictionary<string, StoredReplicationHealthSnapshot> ReplicationHealthSnapshots = new(StringComparer.OrdinalIgnoreCase);
+    internal readonly List<RpoRtoDrillRecordDto> HaDrills = new();
 }
 
 public sealed class InMemoryDeviceRepository : IDeviceRepository

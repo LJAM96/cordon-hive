@@ -45,6 +45,10 @@ public sealed class LocalAgentIpcClient
         CancellationToken cancellationToken = default) =>
         SendRequestAsync<IpcProtectionLockResponse>(IpcMessageTypes.GetProtectionLock, cancellationToken);
 
+    public Task<LocalIpcResult<IpcResilienceStatusResponse>> GetResilienceStatusAsync(
+        CancellationToken cancellationToken = default) =>
+        SendRequestAsync<IpcResilienceStatusResponse>(IpcMessageTypes.GetResilienceStatus, cancellationToken);
+
     public Task<LocalIpcResult<IpcProtectionLockResponse>> SetProtectionLockAsync(
         bool enable,
         string reasonCode,

@@ -1660,6 +1660,66 @@ private async Task<ApiResult<string>> GetTextAsync(string relativePath, Cancella
         _tokenStore.Clear();
     }
 
+    public Task<ApiResult<CapacitySnapshotDto>> GetCapacitySnapshotAsync(CancellationToken ct = default) =>
+        GetJsonAsync<CapacitySnapshotDto>($"{ProtocolConstants.ApiPrefix}/operations/capacity", ct);
+
+    public Task<ApiResult<PeerCacheStatusDto>> GetPeerCacheStatusAsync(CancellationToken ct = default) =>
+        GetJsonAsync<PeerCacheStatusDto>($"{ProtocolConstants.ApiPrefix}/peer-cache/status", ct);
+
+    public Task<ApiResult<IReadOnlyList<CacheHostDto>>> GetPeerCacheHostsAsync(
+        string? siteId = null,
+        CancellationToken ct = default)
+    {
+        var query = string.IsNullOrWhiteSpace(siteId)
+            ? string.Empty
+            : $"?siteId={Uri.EscapeDataString(siteId.Trim())}";
+        return GetJsonAsync<IReadOnlyList<CacheHostDto>>($"{ProtocolConstants.ApiPrefix}/peer-cache/hosts{query}", ct);
+    }
+
+    public Task<ApiResult<CacheHostDto>> ApprovePeerCacheHostAsync(
+        ApproveCacheHostRequest request,
+        CancellationToken ct = default) =>
+        SendJsonAsync<ApproveCacheHostRequest, CacheHostDto>(
+            HttpMethod.Post,
+            $"{ProtocolConstants.ApiPrefix}/peer-cache/hosts/approve",
+            request,
+            attachBearerToken: true,
+            allowRefreshRetry: true,
+            includeIdempotencyHeader: true,
+            ct);
+
+    public Task<ApiResult<PeerCacheKillSwitchResponse>> UpdatePeerCacheKillSwitchAsync(
+        PeerCacheKillSwitchRequest request,
+        CancellationToken ct = default) =>
+        SendJsonAsync<PeerCacheKillSwitchRequest, PeerCacheKillSwitchResponse>(
+            HttpMethod.Post,
+            $"{ProtocolConstants.ApiPrefix}/peer-cache/kill-switch",
+            request,
+            attachBearerToken: true,
+            allowRefreshRetry: true,
+            includeIdempotencyHeader: true,
+            ct);
+
+    public Task<ApiResult<IReadOnlyList<TransferEventDto>>> GetPeerCacheEventsAsync(
+        string? siteId = null,
+        int limit = 50,
+        CancellationToken ct = default)
+    {
+        var query = string.IsNullOrWhiteSpace(siteId)
+            ? $"?limit={Math.Clamp(limit, 1, 500)}"
+            : $"?siteId={Uri.EscapeDataString(siteId.Trim())}&limit={Math.Clamp(limit, 1, 500)}";
+        return GetJsonAsync<IReadOnlyList<TransferEventDto>>($"{ProtocolConstants.ApiPrefix}/peer-cache/events{query}", ct);
+    }
+
+    public Task<ApiResult<ClusterTopologyStatusDto>> GetHighAvailabilityStatusAsync(CancellationToken ct = default) =>
+        GetJsonAsync<ClusterTopologyStatusDto>($"{ProtocolConstants.ApiPrefix}/ha/status", ct);
+
+    public Task<ApiResult<ClusterResyncCursorDto>> GetClusterResyncCursorAsync(CancellationToken ct = default) =>
+        GetJsonAsync<ClusterResyncCursorDto>($"{ProtocolConstants.ApiPrefix}/ha/resync-cursor", ct);
+
+    public Task<ApiResult<IReadOnlyList<RpoRtoDrillRecordDto>>> ListHaDrillsAsync(int limit = 20, CancellationToken ct = default) =>
+        GetJsonAsync<IReadOnlyList<RpoRtoDrillRecordDto>>($"{ProtocolConstants.ApiPrefix}/ha/drills?limit={Math.Clamp(limit, 1, 200)}", ct);
+
     private (string? AccessToken, string? RefreshToken) GetTokensSnapshot()
     {
         lock (_tokenLock)

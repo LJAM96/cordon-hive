@@ -277,6 +277,25 @@ public static class ScopeAuthorizationService
         actor.CanAccessSite(siteId) &&
         actor.HasAnyRole(HiveRole.Administrator, HiveRole.Supervisor);
 
+    public static bool CanManagePeerCache(ActorIdentity actor, string siteId) =>
+        !actor.IsDevice &&
+        actor.HasRole(HiveRole.Administrator) &&
+        actor.CanAccessSite(siteId);
+
+    public static bool CanViewPeerCache(ActorIdentity actor, string siteId) =>
+        !actor.IsDevice &&
+        actor.CanAccessSite(siteId) &&
+        actor.HasAnyRole(HiveRole.Administrator, HiveRole.SoftwareAdmin, HiveRole.Supervisor, HiveRole.Auditor);
+
+    public static bool CanManageHighAvailability(ActorIdentity actor) =>
+        !actor.IsDevice &&
+        actor.HasRole(HiveRole.Administrator) &&
+        actor.AllSitesAccess;
+
+    public static bool CanViewHighAvailability(ActorIdentity actor) =>
+        !actor.IsDevice &&
+        actor.HasAnyRole(HiveRole.Administrator, HiveRole.Auditor, HiveRole.Supervisor);
+
     public static bool CanSendHeartbeat(ActorIdentity actor, Guid deviceId) =>
         actor.IsDevice &&
         actor.DeviceId == deviceId;

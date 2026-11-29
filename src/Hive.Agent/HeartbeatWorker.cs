@@ -153,6 +153,9 @@ public sealed class HeartbeatWorker : BackgroundService
             _runtimeState.RecordHeartbeatSuccess(nowUtc);
             _consecutiveFailures = 0;
 
+            await _store.RecordSyncSuccessAsync(nowUtc, body?.ServerTimeUtc ?? nowUtc, cancellationToken)
+                .ConfigureAwait(false);
+
             var newPolicyRevision = body?.PolicyRevision ?? state.PolicyRevision;
             if (newPolicyRevision != state.PolicyRevision || state.LastHeartbeatUtc is null || (nowUtc - state.LastHeartbeatUtc.Value) > TimeSpan.FromMinutes(1))
             {

@@ -29,5 +29,7 @@
     <EmbeddedResource Include="Migrations\0011_AssetManagement.sql" />
     <EmbeddedResource Include="Migrations\0012_ServiceDesk.sql" />
     <EmbeddedResource Include="Migrations\0013_LaboratoryMapping.sql" />
+    <EmbeddedResource Include="Migrations\0014_ResilienceAndPeerCache.sql" />
+    <EmbeddedResource Include="Migrations\0015_ServerHighAvailability.sql" />
   </ItemGroup>
 </Project>

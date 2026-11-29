@@ -18,7 +18,11 @@ if (args.Length > 0 && string.Equals(args[0], "enroll", StringComparison.Ordinal
     configBuilder.Services.AddSingleton<AgentLocalStore>(sp =>
     {
         var options = sp.GetRequiredService<IOptions<AgentOptions>>().Value;
-        return AgentLocalStore.FromFilePath(options.DatabasePath, options.MaxQueueItems);
+        return AgentLocalStore.FromFilePath(
+            options.DatabasePath,
+            options.MaxQueueItems,
+            options.MaxQueueBytes,
+            options.CriticalReservedBytes);
     });
     configBuilder.Services.AddSingleton<IAgentLocalStore>(sp => sp.GetRequiredService<AgentLocalStore>());
     configBuilder.Services.AddSingleton<WindowsMachineInfoProvider>();
@@ -54,7 +58,11 @@ builder.Services.Configure<AgentOptions>(
 builder.Services.AddSingleton<AgentLocalStore>(sp =>
 {
     var options = sp.GetRequiredService<IOptions<AgentOptions>>().Value;
-    return AgentLocalStore.FromFilePath(options.DatabasePath, options.MaxQueueItems);
+    return AgentLocalStore.FromFilePath(
+        options.DatabasePath,
+        options.MaxQueueItems,
+        options.MaxQueueBytes,
+        options.CriticalReservedBytes);
 });
 builder.Services.AddSingleton<IAgentLocalStore>(sp => sp.GetRequiredService<AgentLocalStore>());
 builder.Services.AddSingleton<WindowsMachineInfoProvider>();

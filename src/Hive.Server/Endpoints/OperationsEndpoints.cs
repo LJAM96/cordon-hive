@@ -4,10 +4,12 @@ using System.Text.Json;
 using Hive.Contracts;
 using Hive.Domain.Audit;
 using Hive.Domain.Identity;
+using Hive.Domain.Resilience;
 using Hive.Infrastructure.Repositories;
 using Hive.Server.Authentication;
 using Hive.Server.Middleware;
 using Hive.Server.Services;
+using Microsoft.Extensions.Options;
 using Npgsql;
 
 namespace Hive.Server.Endpoints;
@@ -41,11 +43,29 @@ public static class OperationsEndpoints
     private static async Task<IResult> GetReadiness(
         IConfiguration configuration,
         IServiceProvider serviceProvider,
+        IOptions<HighAvailabilityOptions> haOptionsAccessor,
         TimeProvider timeProvider,
         CancellationToken cancellationToken)
     {
         var storageProvider = configuration["Storage:Provider"] ?? "InMemory";
         var nowUtc = timeProvider.GetUtcNow();
+        var haOptions = haOptionsAccessor.Value;
+        var nodeRole = haOptions.ParsedNodeRole;
+
+        if (nodeRole != ClusterNodeRole.Primary)
+        {
+            return Results.Json(
+                new
+                {
+                    status = "Unready",
+                    storageProvider,
+                    clusterRole = nodeRole.ToString(),
+                    protocolVersion = ProtocolConstants.ProtocolVersion,
+                    utc = nowUtc,
+                    error = "Node is fenced or read-only standby; refusing stale-sensitive reads and writes."
+                },
+                statusCode: StatusCodes.Status503ServiceUnavailable);
+        }
 
         if (string.Equals(storageProvider, "PostgreSQL", StringComparison.OrdinalIgnoreCase))
         {
@@ -67,9 +87,25 @@ public static class OperationsEndpoints
                 }
 
                 await using var conn = await dataSource.OpenConnectionAsync(cancellationToken);
-                await using var cmd = conn.CreateCommand();
-                cmd.CommandText = "SELECT 1;";
-                await cmd.ExecuteScalarAsync(cancellationToken);
+                await using (var cmd = conn.CreateCommand())
+                {
+                    cmd.CommandText = "SELECT pg_is_in_recovery();";
+                    var inRecovery = Convert.ToBoolean(await cmd.ExecuteScalarAsync(cancellationToken));
+                    if (inRecovery)
+                    {
+                        return Results.Json(
+                            new
+                            {
+                                status = "Unready",
+                                storageProvider,
+                                clusterRole = nameof(ClusterNodeRole.StandbyReadOnly),
+                                protocolVersion = ProtocolConstants.ProtocolVersion,
+                                utc = nowUtc,
+                                error = "PostgreSQL node is in read-only recovery (standby); refusing stale-sensitive authorization reads and writes."
+                            },
+                            statusCode: StatusCodes.Status503ServiceUnavailable);
+                    }
+                }
             }
             catch (Exception)
             {
@@ -90,6 +126,7 @@ public static class OperationsEndpoints
         {
             status = "Ready",
             storageProvider,
+            clusterRole = nodeRole.ToString(),
             protocolVersion = ProtocolConstants.ProtocolVersion,
             utc = nowUtc
         });
@@ -136,6 +173,8 @@ public static class OperationsEndpoints
         HttpContext context,
         DeploymentControlState controlState,
         IDeploymentRepository deploymentRepository,
+        IHighAvailabilityRepository haRepository,
+        IOptions<HighAvailabilityOptions> haOptionsAccessor,
         IAuditRepository auditRepository,
         TimeProvider timeProvider,
         CancellationToken cancellationToken)
@@ -154,6 +193,17 @@ public static class OperationsEndpoints
         var nowUtc = timeProvider.GetUtcNow();
         var reason = request.Reason.Trim();
         controlState.Update(request.PauseDeployments, reason, actor.UserSid, nowUtc);
+        await haRepository.SaveControlFlagsAsync(
+            haOptionsAccessor.Value.PrimaryNodeId,
+            request.PauseDeployments,
+            request.PauseDeployments ? reason : null,
+            request.PauseDeployments ? nowUtc : null,
+            request.PauseDeployments ? actor.UserSid : null,
+            null,
+            null,
+            null,
+            nowUtc,
+            cancellationToken);
 
         var invalidatedLeaseCount = 0;
         if (request.InvalidateActiveLeases)

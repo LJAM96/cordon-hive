@@ -9,6 +9,7 @@ public static class IpcMessageTypes
     public const string SetProtectionLock = "set_protection_lock";
     public const string RequestEligibleUpdate = "request_eligible_update";
     public const string BrokerInstall = "broker_install";
+    public const string GetResilienceStatus = "get_resilience_status";
     public const string Error = "error";
 }
 

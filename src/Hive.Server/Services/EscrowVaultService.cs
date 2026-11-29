@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using Hive.Domain.RemoteAccess;
 
 namespace Hive.Server.Services;
@@ -22,20 +23,27 @@ public sealed class EscrowVaultService
         if (string.IsNullOrWhiteSpace(rawKey))
         {
             _masterKey = null;
+            KeyFingerprintSha256 = null;
             return;
         }
 
         try
         {
             _masterKey = EscrowCredentialCrypto.ParseMasterKey(rawKey);
+            KeyFingerprintSha256 = Convert.ToHexString(SHA256.HashData(_masterKey)).ToLowerInvariant();
         }
         catch (FormatException)
         {
             _masterKey = null;
+            KeyFingerprintSha256 = null;
         }
     }
 
     public bool IsConfigured => _masterKey is not null;
+
+    public int ActiveKeyVersion => CurrentKeyVersion;
+
+    public string? KeyFingerprintSha256 { get; }
 
     public EscrowedCredentialRecord EncryptNew(
         Guid deviceId,

@@ -1,0 +1,118 @@
+version: "3.8"
+
+# Optional E13 Server High Availability Docker Stack Overlay (ADR21, FR29, V41)
+# Opt-in only after P7 acceptance and operational need. Baseline remains deploy/docker/docker-stack.yml.
+# Prerequisites:
+#   - External fenced single-writable PostgreSQL primary endpoint (plus optional streaming standby;
+#     never route stale-sensitive API reads/auth to standby; PostgreSQL remains private on LAN).
+#   - Shared immutable artifact volume (e.g. NFSv4/replicated read-write-many) so all API replicas
+#     serve identical SHA-256 package bytes and manifests.
+#   - Identical externally managed secrets (hive_vault_master_key, hive_jwt_signing_key, TLS/mTLS CA).
+#   - Clients use /api/v1/ha/resync-cursor as durable polling fallback across API failover.
+
+services:
+  hive-server:
+    image: ${HIVE_IMAGE:-cordon-hive-server:local}
+    ports:
+      - target: 8443
+        published: 443
+        protocol: tcp
+        mode: ingress
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ASPNETCORE_URLS: "https://+:8443;http://+:8080"
+      Storage__Provider: "PostgreSQL"
+      Authentication__UserMode: "LocalJwt"
+      BootstrapAdmin__Username: "${HIVE_BOOTSTRAP_ADMIN_USER:-hive-admin}"
+      Tls__CertificatePath: "/run/secrets/hive_tls_cert"
+      Tls__PrivateKeyPath: "/run/secrets/hive_tls_key"
+      ArtifactStorage__RootPath: "/var/lib/hive/artifacts"
+      PackageStorage__RootPath: "/var/lib/hive/artifacts"
+      SSL_CERT_FILE: "/etc/hive/internal-ca.crt"
+      HighAvailability__Enabled: "true"
+      HighAvailability__NodeRole: "Primary"
+      HighAvailability__PrimaryNodeId: "${HIVE_PG_PRIMARY_NODE:-pg-primary-01}"
+      HighAvailability__WorkerLeaseDurationSeconds: "30"
+      HighAvailability__RpoTargetHours: "24"
+      HighAvailability__RtoTargetHours: "4"
+    secrets:
+      - source: hive_db_connection_string
+        target: hive_db_connection_string
+        mode: 0400
+      - source: hive_jwt_signing_key
+        target: hive_jwt_signing_key
+        mode: 0400
+      - source: hive_tls_cert
+        target: hive_tls_cert
+        mode: 0444
+      - source: hive_tls_key
+        target: hive_tls_key
+        mode: 0400
+      - source: hive_bootstrap_admin_password
+        target: hive_bootstrap_admin_password
+        mode: 0400
+      - source: hive_vault_master_key
+        target: hive_vault_master_key
+        mode: 0400
+    volumes:
+      - type: bind
+        source: ${HIVE_INTERNAL_CA_PATH:-/etc/cordon-hive/internal-ca.crt}
+        target: /etc/hive/internal-ca.crt
+        read_only: true
+      - type: volume
+        source: hive_shared_artifacts
+        target: /var/lib/hive/artifacts
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - hive_lan
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8080/health/ready || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+    deploy:
+      replicas: 2
+      update_config:
+        parallelism: 1
+        delay: 10s
+        order: start-first
+        failure_action: rollback
+      restart_policy:
+        condition: on-failure
+        delay: 5s
+        max_attempts: 5
+      resources:
+        limits:
+          cpus: "2.0"
+          memory: 1024M
+        reservations:
+          cpus: "0.25"
+          memory: 256M
+
+secrets:
+  hive_db_connection_string:
+    external: true
+  hive_jwt_signing_key:
+    external: true
+  hive_tls_cert:
+    external: true
+  hive_tls_key:
+    external: true
+  hive_bootstrap_admin_password:
+    external: true
+  hive_vault_master_key:
+    external: true
+
+volumes:
+  hive_shared_artifacts:
+    driver: local
+
+networks:
+  hive_lan:
+    driver: overlay

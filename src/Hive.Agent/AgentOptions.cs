@@ -47,4 +47,24 @@ public sealed class AgentOptions
     public string UserPipeName { get; set; } = "CordonHive.Agent.User";
 
     public int MaxQueueItems { get; set; } = 1000;
+
+    public long MaxQueueBytes { get; set; } = 16L * 1024L * 1024L;
+
+    public long CriticalReservedBytes { get; set; } = 4L * 1024L * 1024L;
+
+    public int MaxRoutineQueueAgeHours { get; set; } = 24;
+
+    /// <summary>
+    /// Optional E12 peer-assisted package cache is strictly opt-in and disabled by default (ADR20).
+    /// </summary>
+    public bool EnablePeerPackageCache { get; set; } = false;
+
+    public bool EnablePeerPackageServing { get; set; } = false;
+
+    public string PeerCacheDirectory { get; set; } = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
+        "CordonHive",
+        "peer-cache");
+
+    public long PeerCacheMaxBytes { get; set; } = 20L * 1024L * 1024L * 1024L;
 }

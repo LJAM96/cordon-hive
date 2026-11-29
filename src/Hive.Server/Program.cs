@@ -2,6 +2,7 @@ using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Security.Cryptography.X509Certificates;
 using Hive.Domain.Devices;
+using Hive.Domain.Resilience;
 using Hive.Infrastructure.Migrations;
 using Hive.Infrastructure.Repositories;
 using Hive.Notifications;
@@ -59,12 +60,25 @@ builder.Services.Configure<EnrollmentOptions>(
     builder.Configuration.GetSection(EnrollmentOptions.SectionName));
 builder.Services.Configure<PublisherRegistryOptions>(
     builder.Configuration.GetSection(PublisherRegistryOptions.SectionName));
+builder.Services.Configure<PeerCacheOptions>(
+    builder.Configuration.GetSection(PeerCacheOptions.SectionName));
+builder.Services.Configure<HighAvailabilityOptions>(
+    builder.Configuration.GetSection(HighAvailabilityOptions.SectionName));
 builder.Services.AddSingleton<JwtTokenService>();
 builder.Services.AddSingleton<IPackageArtifactStore, FileSystemPackageArtifactStore>();
 builder.Services.AddSingleton<ReleaseSigningService>();
 builder.Services.AddSingleton<ComponentReleaseSigningService>();
 builder.Services.AddSingleton<WakePermitSigningService>();
+builder.Services.AddSingleton<TransferGrantSigningService>();
 builder.Services.AddSingleton<DeploymentControlState>();
+builder.Services.AddSingleton<PeerCacheControlState>();
+builder.Services.AddSingleton<ReconnectStormController>(sp =>
+{
+    var opts = sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<PeerCacheOptions>>().Value;
+    return new ReconnectStormController(
+        Math.Clamp(opts.MaxReconnectPerMinuteFleet, 1, 10000),
+        Math.Clamp(opts.MaxReconnectPerMinutePerDevice, 1, 600));
+});
 builder.Services.AddSingleton<PublisherRegistryService>();
 builder.Services.AddSingleton<IAttachmentMalwareScanner, UnavailableMalwareScanner>();
 
@@ -106,6 +120,9 @@ if (usePostgres)
     builder.Services.AddSingleton<IAssetRepository, PostgresAssetRepository>();
     builder.Services.AddSingleton<ISupportRepository, PostgresSupportRepository>();
     builder.Services.AddSingleton<ILaboratoryMapRepository, PostgresLaboratoryMapRepository>();
+    builder.Services.AddSingleton<IResilienceRepository, PostgresResilienceRepository>();
+    builder.Services.AddSingleton<IPeerCacheRepository, PostgresPeerCacheRepository>();
+    builder.Services.AddSingleton<IHighAvailabilityRepository, PostgresHighAvailabilityRepository>();
 }
 else
 {
@@ -126,7 +143,13 @@ else
     builder.Services.AddSingleton<IAssetRepository, InMemoryAssetRepository>();
     builder.Services.AddSingleton<ISupportRepository, InMemorySupportRepository>();
     builder.Services.AddSingleton<ILaboratoryMapRepository, InMemoryLaboratoryMapRepository>();
+    builder.Services.AddSingleton<IResilienceRepository, InMemoryResilienceRepository>();
+    builder.Services.AddSingleton<IPeerCacheRepository, InMemoryPeerCacheRepository>();
+    builder.Services.AddSingleton<IHighAvailabilityRepository, InMemoryHighAvailabilityRepository>();
 }
+
+builder.Services.AddSingleton<DistributedWorkerLeaseCoordinator>();
+builder.Services.AddSingleton<IDistributedWorkerLeaseCoordinator>(sp => sp.GetRequiredService<DistributedWorkerLeaseCoordinator>());
 
 builder.Services.AddSingleton<EscrowVaultService>();
 builder.Services.AddSingleton<INotificationPublisherContract, HiveNotificationPublisherService>();
@@ -278,6 +301,9 @@ if (usePostgres && builder.Configuration.GetValue("Storage:AutoMigrate", true))
 }
 
 await BootstrapAdminInitializer.EnsureBootstrapAdminAsync(app.Services);
+await app.Services.GetRequiredService<DistributedWorkerLeaseCoordinator>().SyncControlStateFromStoreAsync(
+    app.Services.GetRequiredService<DeploymentControlState>(),
+    app.Services.GetRequiredService<PeerCacheControlState>());
 
 app.UseMiddleware<CorrelationIdMiddleware>();
 app.UseExceptionHandler();

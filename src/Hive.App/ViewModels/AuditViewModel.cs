@@ -39,16 +39,40 @@ public sealed class AuditEventItemViewModel
     public string AccessibilityName { get; }
 }
 
+public sealed class PeerCacheHostItemViewModel
+{
+    public PeerCacheHostItemViewModel(CacheHostDto dto)
+    {
+        DeviceId = dto.DeviceId;
+        Hostname = dto.Hostname;
+        SiteId = dto.SiteId;
+        SecurityZone = dto.SecurityZone;
+        EndpointUri = dto.EndpointUri;
+        StatusDisplay = dto.IsQuarantined ? $"Quarantined ({dto.QuarantineReason ?? "integrity failure"})" : dto.Status;
+        AccessibilityName = $"{Hostname}, site {SiteId}, zone {SecurityZone}, status {StatusDisplay}";
+    }
+
+    public Guid DeviceId { get; }
+    public string Hostname { get; }
+    public string SiteId { get; }
+    public string SecurityZone { get; }
+    public string EndpointUri { get; }
+    public string StatusDisplay { get; }
+    public string AccessibilityName { get; }
+}
+
 public sealed partial class AuditViewModel : ObservableObject
 {
     private const int DefaultPageSize = 50;
 
     private readonly HiveApiClient _apiClient;
     private readonly MainViewModel _mainViewModel;
+    private readonly LocalAgentIpcClient? _localIpcClient;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsNotBusy))]
     [NotifyCanExecuteChangedFor(nameof(ToggleEmergencyStopCommand))]
+    [NotifyCanExecuteChangedFor(nameof(TogglePeerCacheKillSwitchCommand))]
     [NotifyCanExecuteChangedFor(nameof(ApplyFiltersCommand))]
     [NotifyCanExecuteChangedFor(nameof(ExportCsvCommand))]
     [NotifyCanExecuteChangedFor(nameof(PreviousPageCommand))]
@@ -163,14 +187,80 @@ public sealed partial class AuditViewModel : ObservableObject
     [ObservableProperty]
     public partial Visibility EmptyAuditEventsVisibility { get; set; } = Visibility.Visible;
 
+    // E11 — Offline Resilience & Capacity
+    [ObservableProperty]
+    public partial string FleetDevicesSummaryValue { get; set; } = "-";
+
+    [ObservableProperty]
+    public partial string DegradedQueuesValue { get; set; } = "-";
+
+    [ObservableProperty]
+    public partial string PendingQueueItemsValue { get; set; } = "-";
+
+    [ObservableProperty]
+    public partial string DeduplicatedEventsValue { get; set; } = "-";
+
+    [ObservableProperty]
+    public partial string EstimatedDailySamplesValue { get; set; } = "-";
+
+    [ObservableProperty]
+    public partial string LocalAgentSyncSummaryValue { get; set; } = "Local IPC unavailable";
+
+    // E12 — Optional Peer Package Cache
+    [ObservableProperty]
+    public partial string PeerCacheModeValue { get; set; } = "Disabled (Default)";
+
+    [ObservableProperty]
+    public partial string PeerCacheHostsSummaryValue { get; set; } = "0 approved / 0 active / 0 quarantined";
+
+    [ObservableProperty]
+    public partial string PeerCacheTransferSummaryValue { get; set; } = "0 B peer / 0 fallbacks / 0 corrupt";
+
+    [ObservableProperty]
+    public partial bool PeerCacheKillSwitchActive { get; set; }
+
+    [ObservableProperty]
+    public partial string PeerCacheKillSwitchReason { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string PeerCacheKillSwitchButtonText { get; set; } = "Activate Peer Cache Kill Switch";
+
+    [ObservableProperty]
+    public partial Visibility EmptyPeerCacheHostsVisibility { get; set; } = Visibility.Visible;
+
+    // E13 — Optional Server High Availability
+    [ObservableProperty]
+    public partial string HaModeValue { get; set; } = "Disabled (Single Primary Default)";
+
+    [ObservableProperty]
+    public partial string HaPrimaryEpochValue { get; set; } = "-";
+
+    [ObservableProperty]
+    public partial string HaReplicationBackupValue { get; set; } = "-";
+
+    [ObservableProperty]
+    public partial string HaConsistencyValue { get; set; } = "-";
+
+    [ObservableProperty]
+    public partial string HaWorkerLeasesValue { get; set; } = "-";
+
+    [ObservableProperty]
+    public partial string HaAlertsSummaryValue { get; set; } = "None";
+
     public bool IsNotBusy => !IsBusy;
 
     public ObservableCollection<AuditEventItemViewModel> AuditEvents { get; } = [];
 
-    public AuditViewModel(HiveApiClient apiClient, MainViewModel mainViewModel)
+    public ObservableCollection<PeerCacheHostItemViewModel> PeerCacheHosts { get; } = [];
+
+    public AuditViewModel(
+        HiveApiClient apiClient,
+        MainViewModel mainViewModel,
+        LocalAgentIpcClient? localIpcClient = null)
     {
         _apiClient = apiClient;
         _mainViewModel = mainViewModel;
+        _localIpcClient = localIpcClient;
     }
 
     [RelayCommand]
@@ -197,11 +287,14 @@ public sealed partial class AuditViewModel : ObservableObject
             if (CanViewOperationalHealth)
             {
                 await LoadOperationalStatusCoreAsync(errors);
+                await LoadResilienceAndPeerCacheCoreAsync(errors);
             }
             else
             {
                 ResetOperationalStatusFields();
             }
+
+            await LoadLocalAgentResilienceCoreAsync();
 
             if (CanViewAudit)
             {
@@ -431,6 +524,134 @@ public sealed partial class AuditViewModel : ObservableObject
             : "Pause Deployments (Emergency Stop)";
     }
 
+    [RelayCommand(CanExecute = nameof(CanExecuteEmergencyStop))]
+    private async Task TogglePeerCacheKillSwitchAsync()
+    {
+        if (!CanOperateEmergencyStop)
+        {
+            SetFeedback(InfoBarSeverity.Error, "Permission Denied", "Only Administrator accounts can operate the peer cache kill switch.");
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(PeerCacheKillSwitchReason))
+        {
+            SetFeedback(InfoBarSeverity.Warning, "Reason Required", "Enter a mandatory operational reason before toggling the peer cache kill switch.");
+            return;
+        }
+
+        IsBusy = true;
+        try
+        {
+            var enable = !PeerCacheKillSwitchActive;
+            var result = await _apiClient.UpdatePeerCacheKillSwitchAsync(
+                new PeerCacheKillSwitchRequest(enable, RevokeActiveGrants: enable, PeerCacheKillSwitchReason.Trim()));
+            if (!result.IsSuccess || result.Value is null)
+            {
+                SetFeedback(InfoBarSeverity.Error, "Peer Cache Kill Switch Failed", result.ErrorMessage ?? "Unable to update kill switch.");
+                return;
+            }
+
+            PeerCacheKillSwitchReason = string.Empty;
+            var errors = new List<string>();
+            await LoadResilienceAndPeerCacheCoreAsync(errors);
+            SetFeedback(
+                result.Value.KillSwitchActive ? InfoBarSeverity.Warning : InfoBarSeverity.Success,
+                result.Value.KillSwitchActive ? "Peer Cache Kill Switch Activated" : "Peer Cache Kill Switch Cleared",
+                result.Value.KillSwitchActive
+                    ? $"Peer cache halted ({result.Value.RevokedGrantCount} grant(s) revoked). Reason: {result.Value.Reason}"
+                    : $"Peer cache kill switch cleared. Reason: {result.Value.Reason}");
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    private async Task LoadResilienceAndPeerCacheCoreAsync(List<string> errors)
+    {
+        var capResult = await _apiClient.GetCapacitySnapshotAsync();
+        if (capResult.IsSuccess && capResult.Value is { } cap)
+        {
+            FleetDevicesSummaryValue = $"{cap.OnlineDevices} online / {cap.StaleOrOfflineDevices} stale ({cap.TotalDevices} total)";
+            DegradedQueuesValue = cap.DevicesWithDegradedQueues.ToString();
+            PendingQueueItemsValue = $"{cap.TotalReportedPendingQueueItems} pending / {cap.TotalReportedDroppedRoutineItems} dropped";
+            DeduplicatedEventsValue = cap.DeduplicatedEventsTotal.ToString();
+            EstimatedDailySamplesValue = $"{cap.EstimatedDailySamplesAt10s:N0} / day @ 10s";
+        }
+        else
+        {
+            errors.Add($"Capacity Snapshot: {capResult.ErrorMessage ?? "Unavailable"}");
+        }
+
+        var peerStatusResult = await _apiClient.GetPeerCacheStatusAsync();
+        if (peerStatusResult.IsSuccess && peerStatusResult.Value is { } peer)
+        {
+            PeerCacheKillSwitchActive = peer.KillSwitchActive;
+            PeerCacheModeValue = peer.KillSwitchActive
+                ? $"Kill Switch Active ({peer.KillSwitchReason ?? "halted"})"
+                : peer.Enabled ? "Enabled (Opt-In LAN)" : "Disabled (Default)";
+            PeerCacheHostsSummaryValue = $"{peer.ApprovedHostCount} approved / {peer.ActiveHostCount} active / {peer.QuarantinedHostCount} quarantined";
+            PeerCacheTransferSummaryValue = $"{peer.PeerBytesServedTotal:N0} B peer / {peer.CentralFallbackCountTotal} fallbacks / {peer.CorruptPeerEventsTotal} corrupt";
+            PeerCacheKillSwitchButtonText = peer.KillSwitchActive
+                ? "Clear Peer Cache Kill Switch"
+                : "Activate Peer Cache Kill Switch";
+        }
+
+        var hostsResult = await _apiClient.GetPeerCacheHostsAsync();
+        PeerCacheHosts.Clear();
+        if (hostsResult.IsSuccess && hostsResult.Value is not null)
+        {
+            foreach (var h in hostsResult.Value)
+            {
+                PeerCacheHosts.Add(new PeerCacheHostItemViewModel(h));
+            }
+        }
+
+        EmptyPeerCacheHostsVisibility = PeerCacheHosts.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+
+        var haResult = await _apiClient.GetHighAvailabilityStatusAsync();
+        if (haResult.IsSuccess && haResult.Value is { } ha)
+        {
+            HaModeValue = ha.Enabled
+                ? $"Enabled ({ha.ClusterRole} · {ha.ClusterState})"
+                : $"Disabled (Single Primary Default · {ha.ClusterRole})";
+            HaPrimaryEpochValue = $"{ha.PrimaryNodeId} · Epoch #{ha.FencingEpoch}";
+            var lagDisplay = ha.StandbyLagSeconds.HasValue ? $"{ha.StandbyLagSeconds.Value:F1}s lag" : "No standby";
+            var backupDisplay = ha.BackupWithinRpo ? "Backup within RPO" : "Backup stale/unreported";
+            HaReplicationBackupValue = $"{ha.ReplicationMode} ({lagDisplay}) · {backupDisplay}";
+            HaConsistencyValue = $"Artifacts: {(ha.ArtifactManifestConsistent ? "OK" : "Mismatch")} · Escrow v{ha.ActiveEscrowKeyVersion}: {(ha.EscrowKeyConsistent ? "OK" : "Mismatch")}";
+            HaWorkerLeasesValue = ha.ActiveWorkerLeases.Count == 0
+                ? "None active"
+                : string.Join(", ", ha.ActiveWorkerLeases.Select(l => $"{l.LeaseName}={l.HolderInstanceId}"));
+            HaAlertsSummaryValue = ha.ActiveAlerts.Count == 0
+                ? "None"
+                : string.Join(", ", ha.ActiveAlerts);
+        }
+    }
+
+    private async Task LoadLocalAgentResilienceCoreAsync()
+    {
+        if (_localIpcClient is null)
+        {
+            LocalAgentSyncSummaryValue = "Local IPC not configured";
+            return;
+        }
+
+        var ipcResult = await _localIpcClient.GetResilienceStatusAsync();
+        if (!ipcResult.IsAvailable || ipcResult.Value is null)
+        {
+            LocalAgentSyncSummaryValue = ipcResult.StatusMessage;
+            return;
+        }
+
+        var r = ipcResult.Value;
+        var syncText = r.LastSuccessfulSyncUtc is { } lastSync
+            ? lastSync.ToLocalTime().ToString("g")
+            : "Never synced";
+        var privText = r.PrivilegedWorkBlocked ? "Blocked (Fail-Closed)" : "Eligible";
+        LocalAgentSyncSummaryValue = $"{r.ConnectivityState} · Last sync: {syncText} · Backlog: {r.QueueHealth.TotalPendingCount} (drops {r.QueueHealth.DroppedRoutineCount}) · Privileged: {privText}";
+    }
+
     private async Task LoadAuditEventsCoreAsync(List<string> errors)
     {
         var auditResult = await _apiClient.GetAuditEventsAsync(
@@ -544,6 +765,25 @@ public sealed partial class AuditViewModel : ObservableObject
         DeploymentsPaused = false;
         PauseReason = string.Empty;
         EmergencyStopButtonText = "Pause Deployments (Emergency Stop)";
+        FleetDevicesSummaryValue = "-";
+        DegradedQueuesValue = "-";
+        PendingQueueItemsValue = "-";
+        DeduplicatedEventsValue = "-";
+        EstimatedDailySamplesValue = "-";
+        PeerCacheModeValue = "Disabled (Default)";
+        PeerCacheHostsSummaryValue = "0 approved / 0 active / 0 quarantined";
+        PeerCacheTransferSummaryValue = "0 B peer / 0 fallbacks / 0 corrupt";
+        PeerCacheKillSwitchActive = false;
+        PeerCacheKillSwitchReason = string.Empty;
+        PeerCacheKillSwitchButtonText = "Activate Peer Cache Kill Switch";
+        PeerCacheHosts.Clear();
+        EmptyPeerCacheHostsVisibility = Visibility.Visible;
+        HaModeValue = "Disabled (Single Primary Default)";
+        HaPrimaryEpochValue = "-";
+        HaReplicationBackupValue = "-";
+        HaConsistencyValue = "-";
+        HaWorkerLeasesValue = "-";
+        HaAlertsSummaryValue = "None";
     }
 
     private void SetFeedback(InfoBarSeverity severity, string title, string message)

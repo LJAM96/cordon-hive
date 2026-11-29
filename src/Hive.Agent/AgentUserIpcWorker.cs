@@ -2,6 +2,7 @@ using System.Text.Json;
 using Hive.Contracts;
 using Hive.Domain.Deployments;
 using Hive.Domain.Devices;
+using Hive.Domain.Resilience;
 using Hive.Infrastructure.Sqlite;
 using Hive.Windows.Ipc;
 using Microsoft.Extensions.Hosting;
@@ -59,6 +60,7 @@ public sealed class AgentUserIpcWorker : BackgroundService
             IpcMessageTypes.GetLocalTelemetry => HandleGetLocalTelemetry(request),
             IpcMessageTypes.GetProtectionLock => await HandleGetProtectionLockAsync(request, cancellationToken).ConfigureAwait(false),
             IpcMessageTypes.SetProtectionLock => await HandleSetProtectionLockAsync(request, callerSid, cancellationToken).ConfigureAwait(false),
+            IpcMessageTypes.GetResilienceStatus => await HandleGetResilienceStatusAsync(request, cancellationToken).ConfigureAwait(false),
             _ => new IpcEnvelope(
                 ProtocolConstants.IpcProtocolVersion,
                 IpcMessageTypes.Error,
@@ -208,6 +210,38 @@ public sealed class AgentUserIpcWorker : BackgroundService
         return new IpcEnvelope(
             ProtocolConstants.IpcProtocolVersion,
             IpcMessageTypes.SetProtectionLock,
+            request.CorrelationId,
+            NamedPipeFraming.SerializePayload(response));
+    }
+
+    private async Task<IpcEnvelope> HandleGetResilienceStatusAsync(
+        IpcEnvelope request,
+        CancellationToken cancellationToken)
+    {
+        var nowUtc = DateTimeOffset.UtcNow;
+        var connectivity = _runtimeState.GetConnectivityState(nowUtc);
+        var queueHealth = await _store.GetQueueHealthAsync(nowUtc, cancellationToken).ConfigureAwait(false);
+        var (lastLocalSync, lastCentralSync) = await _store.GetLastSyncTimestampsAsync(cancellationToken).ConfigureAwait(false);
+
+        var serverAvailable = connectivity == ConnectivityState.Online;
+        var protectionFresh = !_runtimeState.ProtectedModeActive;
+        var eligibility = QueueHealthEvaluator.EvaluatePrivilegedWorkEligibility(
+            queueHealth,
+            serverAvailable,
+            protectionFresh);
+
+        var response = new IpcResilienceStatusResponse(
+            ConnectivityState: connectivity.ToString(),
+            LastSuccessfulSyncUtc: lastLocalSync ?? queueHealth.LastSuccessfulSyncUtc,
+            LocalClockUtc: nowUtc,
+            LastCentralTimestampUtc: lastCentralSync,
+            QueueHealth: queueHealth,
+            PrivilegedWorkBlocked: !eligibility.Allowed,
+            PrivilegedWorkBlockReason: eligibility.Allowed ? null : eligibility.Message);
+
+        return new IpcEnvelope(
+            ProtocolConstants.IpcProtocolVersion,
+            IpcMessageTypes.GetResilienceStatus,
             request.CorrelationId,
             NamedPipeFraming.SerializePayload(response));
     }
