@@ -1178,6 +1178,58 @@ public Task<ApiResult<OperationalStatusDto>> GetOperationalStatusAsync(
         return GetListAsync<SoftwareCentreHistoryEntryDto>(path, "Software Centre history", cancellationToken);
     }
 
+    public Task<ApiResult<IReadOnlyList<ValidationRecordDto>>> GetValidationRecordsAsync(
+        Guid? productId = null,
+        CancellationToken cancellationToken = default)
+    {
+        var path = productId.HasValue
+            ? $"{ProtocolConstants.ApiPrefix}/quality/validations?productId={productId.Value:D}"
+            : $"{ProtocolConstants.ApiPrefix}/quality/validations";
+        return GetListAsync<ValidationRecordDto>(path, "validation records", cancellationToken);
+    }
+
+    public Task<ApiResult<ValidationRecordDto>> ReviewValidationRecordAsync(
+        Guid recordId,
+        ReviewValidationRecordRequest request,
+        CancellationToken cancellationToken = default) =>
+        SendJsonAsync<ReviewValidationRecordRequest, ValidationRecordDto>(
+            HttpMethod.Post,
+            $"{ProtocolConstants.ApiPrefix}/quality/validations/{recordId:D}/review",
+            request,
+            attachBearerToken: true,
+            allowRefreshRetry: true,
+            includeIdempotencyHeader: true,
+            cancellationToken);
+
+    public Task<ApiResult<AsOfComplianceReportDto>> GetAsOfComplianceReportAsync(
+        DateTimeOffset asOfUtc,
+        string? siteId = null,
+        CancellationToken cancellationToken = default)
+    {
+        var path = $"{ProtocolConstants.ApiPrefix}/quality/reports/as-of?asOfUtc={Uri.EscapeDataString(asOfUtc.ToString("O"))}";
+        if (!string.IsNullOrWhiteSpace(siteId))
+        {
+            path += $"&siteId={Uri.EscapeDataString(siteId.Trim())}";
+        }
+
+        return GetJsonAsync<AsOfComplianceReportDto>(path, cancellationToken);
+    }
+
+    public Task<ApiResult<string>> ExportAsOfComplianceReportAsync(
+        DateTimeOffset asOfUtc,
+        string format = "csv",
+        string? siteId = null,
+        CancellationToken cancellationToken = default)
+    {
+        var path = $"{ProtocolConstants.ApiPrefix}/quality/reports/as-of/export?format={Uri.EscapeDataString(format)}&asOfUtc={Uri.EscapeDataString(asOfUtc.ToString("O"))}";
+        if (!string.IsNullOrWhiteSpace(siteId))
+        {
+            path += $"&siteId={Uri.EscapeDataString(siteId.Trim())}";
+        }
+
+        return GetTextAsync(path, cancellationToken);
+    }
+
     private async Task<ApiResult<TResponse>> UploadMultipartAsync<TResponse>(
         string relativePath,
         string fileName,
