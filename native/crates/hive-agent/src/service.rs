@@ -57,20 +57,22 @@ fn run_scm_inner() -> windows_service::Result<()> {
         process_id: None,
     })?;
 
-    let config = AgentConfig::default();
-    if let Err(err) = config.validate() {
-        error!("Configuration validation failed: {err}");
-        status_handle.set_service_status(ServiceStatus {
-            service_type: ServiceType::OWN_PROCESS,
-            current_state: ServiceState::Stopped,
-            controls_accepted: ServiceControlAccept::empty(),
-            exit_code: ServiceExitCode::Win32(1),
-            checkpoint: 0,
-            wait_hint: Duration::default(),
-            process_id: None,
-        })?;
-        return Ok(());
-    }
+    let mut config = match AgentConfig::load(None) {
+        Ok(c) => c,
+        Err(err) => {
+            error!("Configuration load/validation failed: {err}");
+            status_handle.set_service_status(ServiceStatus {
+                service_type: ServiceType::OWN_PROCESS,
+                current_state: ServiceState::Stopped,
+                controls_accepted: ServiceControlAccept::empty(),
+                exit_code: ServiceExitCode::Win32(1),
+                checkpoint: 0,
+                wait_hint: Duration::default(),
+                process_id: None,
+            })?;
+            return Ok(());
+        }
+    };
 
     let store = match SqliteAgentStore::from_file_path(
         &config.database_path,
@@ -109,6 +111,14 @@ fn run_scm_inner() -> windows_service::Result<()> {
         }
     };
 
+    if config.api_base_url.trim().is_empty()
+        && let Ok(Some(enrolled_url)) =
+            store.get_sync_cursor(crate::enroll::ENROLLED_API_BASE_URL_CURSOR_KEY)
+        && !enrolled_url.trim().is_empty()
+    {
+        config.api_base_url = enrolled_url.trim().to_string();
+    }
+
     let rt = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .worker_threads(4)
@@ -130,6 +140,7 @@ fn run_scm_inner() -> windows_service::Result<()> {
     let health = Arc::new(AgentHealthCounters::default());
 
     rt.block_on(run_agent_runtime(config, store, transport, health, cancel));
+    rt.shutdown_timeout(Duration::from_secs(5));
 
     status_handle.set_service_status(ServiceStatus {
         service_type: ServiceType::OWN_PROCESS,

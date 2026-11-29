@@ -18,7 +18,8 @@ pub const MAINTENANCE_LOCK_CURSOR_KEY: &str = "maintenance_lock";
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MaintenanceLockRecord {
-    pub active: bool,
+    #[serde(rename = "manualProtectedMode", alias = "active")]
+    pub manual_protected_mode: bool,
     pub reason_code: String,
     pub locked_by_sid: Option<String>,
     pub updated_utc: Option<DateTime<Utc>>,
@@ -152,7 +153,7 @@ impl<S: AgentStore + ?Sized> AgentIpcHandler<S> {
     fn handle_get_protection_lock(&self, req: &IpcEnvelope) -> IpcEnvelope {
         if let Some(lock) = load_maintenance_lock(&*self.store) {
             let resp = IpcProtectionLockResponse {
-                protected_mode_active: lock.active,
+                protected_mode_active: lock.manual_protected_mode,
                 reason_code: lock.reason_code,
                 locked_by_sid: lock.locked_by_sid,
                 updated_utc: lock.updated_utc,
@@ -194,7 +195,7 @@ impl<S: AgentStore + ?Sized> AgentIpcHandler<S> {
         let now = Utc::now();
         // Always derive caller SID from OS impersonation, ignoring any client-supplied claims.
         let lock_record = MaintenanceLockRecord {
-            active: parsed.enable,
+            manual_protected_mode: parsed.enable,
             reason_code: reason_trimmed.clone(),
             locked_by_sid: Some(caller_sid.to_string()),
             updated_utc: Some(now),
@@ -485,6 +486,17 @@ mod tests {
             serde_json::from_str(&get_lock.payload_json).unwrap();
         assert!(get_lock_body.protected_mode_active);
         assert_eq!(get_lock_body.reason_code, "maint-window");
+
+        // Verify C# MaintenanceLock JSON schema compatibility ("manualProtectedMode")
+        let cursor_raw = store
+            .get_sync_cursor(MAINTENANCE_LOCK_CURSOR_KEY)
+            .unwrap()
+            .unwrap();
+        assert!(cursor_raw.contains("manualProtectedMode"));
+        let csharp_lock_json = r#"{"manualProtectedMode":true,"reasonCode":"cs-lock","lockedBySid":"S-1-5-18","updatedUtc":"2026-11-29T00:00:00Z"}"#;
+        let parsed_cs: MaintenanceLockRecord = serde_json::from_str(csharp_lock_json).unwrap();
+        assert!(parsed_cs.manual_protected_mode);
+        assert_eq!(parsed_cs.reason_code, "cs-lock");
 
         let res2 =
             NamedPipeClient::send_request(&pipe_name, &req("get_resilience_status", "{}".into()))

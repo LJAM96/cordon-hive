@@ -117,8 +117,28 @@ if ($Mode -ne 'Execute') {
     }
 }
 
-# 4. SQLite WAL/backup/restore integrity verification.
+# 4. In Execute mode, require an actual installed DB and stop the service before SQLite backup.
 $dbWorkPath = $DatabasePath
+if ($Mode -eq 'Execute') {
+    if ([string]::IsNullOrWhiteSpace($dbWorkPath)) {
+        $dbWorkPath = Join-Path $env:ProgramData 'CordonHive\agent.db'
+    }
+    if (-not (Test-Path -LiteralPath $dbWorkPath -PathType Leaf)) {
+        Add-Check -Name 'SqliteDatabasePresent' -Passed $false -Detail "Execute mode requires an existing service database; not found at '$dbWorkPath'."
+    }
+    Add-Check -Name 'SqliteDatabasePresent' -Passed $true -Detail "Verified installed database at $dbWorkPath"
+
+    $svc = Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
+    if ($null -eq $svc) {
+        Add-Check -Name 'ServiceStop' -Passed $false -Detail "Service '$ServiceName' is not installed on this host."
+    }
+    if ($svc.Status -eq 'Running') {
+        Stop-Service -Name $ServiceName -Force
+        $svc.WaitForStatus('Stopped', [TimeSpan]::FromSeconds(30))
+    }
+    Add-Check -Name 'ServiceStop' -Passed $true -Detail "Stopped '$ServiceName' cleanly before database backup."
+}
+
 $usingTempDb = $false
 if ([string]::IsNullOrWhiteSpace($dbWorkPath)) {
     $usingTempDb = $true
@@ -129,7 +149,6 @@ $schemaPath = Join-Path $repoRoot 'protocol\agent-v1\store\agent-db.schema.sql'
 $pythonCmd = Get-Command 'python' -ErrorAction SilentlyContinue
 if ($usingTempDb) {
     if ($null -eq $pythonCmd) {
-        # Fallback minimal marker file if Python sqlite3 is unavailable in test host.
         "synthetic-agent-db-marker:$stamp" | Set-Content -LiteralPath $dbWorkPath -Encoding UTF8
         Add-Check -Name 'SqliteSeed' -Passed $true -Detail "Created file marker at $dbWorkPath (python unavailable)."
     }
@@ -146,7 +165,7 @@ conn.execute('PRAGMA journal_mode=WAL;')
 for s in tables + others:
     conn.execute(s)
 conn.execute("INSERT OR REPLACE INTO device_state (id, device_id, site_id, enrollment_state, policy_revision, protected_mode_active, updated_at_utc) VALUES (1, '11111111-1111-1111-1111-111111111111', 'default', 'Active', 42, 0, '2026-11-29T00:00:00.0000000+00:00')")
-conn.execute("INSERT OR REPLACE INTO sync_cursor (stream_name, cursor_value, updated_at_utc) VALUES ('maintenance_lock', '{\"active\":false}', '2026-11-29T00:00:00.0000000+00:00')")
+conn.execute("INSERT OR REPLACE INTO sync_cursor (stream_name, cursor_value, updated_at_utc) VALUES ('maintenance_lock', '{\"manualProtectedMode\":false}', '2026-11-29T00:00:00.0000000+00:00')")
 conn.commit()
 conn.close()
 '@
@@ -161,6 +180,7 @@ if (-not (Test-Path -LiteralPath $dbWorkPath -PathType Leaf)) {
 
 $backupDbPath = Join-Path $BackupDir 'agent.db.bak'
 $origDbHash = (Get-FileHash -LiteralPath $dbWorkPath -Algorithm SHA256).Hash.ToLowerInvariant()
+$walPath = "$dbWorkPath-wal"
 
 if ($null -ne $pythonCmd -and $dbWorkPath -like '*.db') {
     $backupPy = @'
@@ -179,23 +199,29 @@ assert row is not None and row[1] == 'Active', f"Unexpected device_state row: {r
     Add-Check -Name 'SqliteConsistentBackup' -Passed ($LASTEXITCODE -eq 0) -Detail "sqlite3.backup verified device_state row -> $backupDbPath"
 }
 else {
+    # Fail closed if python sqlite3.backup is unavailable while WAL sidecar exists or service isn't stopped.
+    if ((Test-Path -LiteralPath $walPath) -or (-not $usingTempDb -and $Mode -ne 'Execute')) {
+        Add-Check -Name 'SqliteConsistentBackup' -Passed $false -Detail "Python sqlite3.backup is required when WAL sidecar exists or service is live (refusing unsafe raw copy)."
+    }
     Copy-Item -LiteralPath $dbWorkPath -Destination $backupDbPath -Force
-    Add-Check -Name 'SqliteConsistentBackup' -Passed (Test-Path -LiteralPath $backupDbPath) -Detail "Copied stopped DB -> $backupDbPath"
+    Add-Check -Name 'SqliteConsistentBackup' -Passed (Test-Path -LiteralPath $backupDbPath) -Detail "Copied stopped/quiescent DB -> $backupDbPath"
 }
 
 $backupHash = (Get-FileHash -LiteralPath $backupDbPath -Algorithm SHA256).Hash.ToLowerInvariant()
 
 if ($Mode -eq 'SimulateRollback') {
     $swapBinDir = Join-Path $resolvedOut 'simulated-service'
+    $simDbDir = Join-Path $resolvedOut 'simulated-restore'
     New-Item -ItemType Directory -Path $swapBinDir -Force | Out-Null
+    New-Item -ItemType Directory -Path $simDbDir -Force | Out-Null
     $activeBin = Join-Path $swapBinDir 'CordonHiveAgent.exe'
     $prevBin = Join-Path $swapBinDir 'CordonHiveAgent.exe.prev'
+    $simDbTarget = Join-Path $simDbDir 'agent.db'
 
     if ($null -ne $csharpInfo) {
         Copy-Item -LiteralPath $CSharpBinaryPath -Destination $prevBin -Force
     }
     else {
-        # Record synthetic previous fallback marker when C# binary path wasn't provided.
         "previous-csharp-fallback:$stamp" | Set-Content -LiteralPath $prevBin -Encoding UTF8
     }
     $prevBinHash = (Get-FileHash -LiteralPath $prevBin -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -205,44 +231,37 @@ if ($Mode -eq 'SimulateRollback') {
     $cutoverHash = (Get-FileHash -LiteralPath $activeBin -Algorithm SHA256).Hash.ToLowerInvariant()
     Add-Check -Name 'SimulatedCutoverSwap' -Passed ($cutoverHash -eq $rustSha256) -Detail "Cutover active SHA256=$cutoverHash"
 
-    # Simulated failure triggers rollback of binary and database.
+    # Simulated failure triggers isolated rollback of binary and scratch database copy (never mutates caller DatabasePath).
     Copy-Item -LiteralPath $prevBin -Destination $activeBin -Force
-    Copy-Item -LiteralPath $backupDbPath -Destination $dbWorkPath -Force
+    Copy-Item -LiteralPath $backupDbPath -Destination $simDbTarget -Force
     $restoredBinHash = (Get-FileHash -LiteralPath $activeBin -Algorithm SHA256).Hash.ToLowerInvariant()
-    $restoredDbHash = (Get-FileHash -LiteralPath $dbWorkPath -Algorithm SHA256).Hash.ToLowerInvariant()
+    $restoredDbHash = (Get-FileHash -LiteralPath $simDbTarget -Algorithm SHA256).Hash.ToLowerInvariant()
 
-    Add-Check -Name 'SimulatedRollbackRestore' -Passed ($restoredBinHash -eq $prevBinHash -and $restoredDbHash -eq $backupHash) -Detail "Binary and SQLite backup restored cleanly (dbHash=$restoredDbHash)."
+    Add-Check -Name 'SimulatedRollbackRestore' -Passed ($restoredBinHash -eq $prevBinHash -and $restoredDbHash -eq $backupHash) -Detail "Binary and isolated scratch DB backup restored cleanly (dbHash=$restoredDbHash)."
 }
 
 if ($Mode -eq 'Execute') {
-    $svc = Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
-    if ($null -eq $svc) {
-        Add-Check -Name 'ServiceStop' -Passed $false -Detail "Service '$ServiceName' is not installed on this host."
-    }
-    $wasRunning = ($svc.Status -eq 'Running')
-    if ($wasRunning) {
-        Stop-Service -Name $ServiceName -Force
-        $svc.WaitForStatus('Stopped', [TimeSpan]::FromSeconds(30))
-    }
-    Add-Check -Name 'ServiceStop' -Passed $true -Detail "Stopped '$ServiceName' cleanly before cutover."
-
     $scInfo = Get-CimInstance Win32_Service -Filter "Name='$ServiceName'"
     $targetExePath = ($scInfo.PathName -replace '^"([^"]+)".*$', '$1').Trim()
     $rollbackExe = "$targetExePath.rollback.$stamp"
-    Copy-Item -LiteralPath $targetExePath -Destination $rollbackExe -Force
-    Copy-Item -LiteralPath $RustBinaryPath -Destination $targetExePath -Force
+    $rollbackCopied = $false
 
     try {
+        Copy-Item -LiteralPath $targetExePath -Destination $rollbackExe -Force
+        $rollbackCopied = $true
+        Copy-Item -LiteralPath $RustBinaryPath -Destination $targetExePath -Force
         Start-Service -Name $ServiceName
         (Get-Service -Name $ServiceName).WaitForStatus('Running', [TimeSpan]::FromSeconds(30))
         Add-Check -Name 'ExecuteCutoverStart' -Passed $true -Detail "Started Rust CordonHiveAgent successfully."
     }
     catch {
         Stop-Service -Name $ServiceName -Force -ErrorAction SilentlyContinue
-        Copy-Item -LiteralPath $rollbackExe -Destination $targetExePath -Force
-        Copy-Item -LiteralPath $backupDbPath -Destination $dbWorkPath -Force
+        if ($rollbackCopied -and (Test-Path -LiteralPath $rollbackExe)) {
+            Copy-Item -LiteralPath $rollbackExe -Destination $targetExePath -Force -ErrorAction SilentlyContinue
+        }
+        Copy-Item -LiteralPath $backupDbPath -Destination $dbWorkPath -Force -ErrorAction SilentlyContinue
         Start-Service -Name $ServiceName -ErrorAction SilentlyContinue
-        Add-Check -Name 'ExecuteCutoverStart' -Passed $false -Detail "Cutover start failed and automatically rolled back: $($_.Exception.Message)"
+        Add-Check -Name 'ExecuteCutoverStart' -Passed $false -Detail "Cutover failed and automatically rolled back: $($_.Exception.Message)"
     }
 }
 

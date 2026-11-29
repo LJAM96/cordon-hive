@@ -8,6 +8,8 @@ use sha2::{Digest, Sha256};
 
 use crate::config::AgentConfig;
 
+pub const ENROLLED_API_BASE_URL_CURSOR_KEY: &str = "enrolled_api_base_url";
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EnrollCliArgs {
     pub token: String,
@@ -137,6 +139,9 @@ pub fn run_enroll<S: AgentStore, T: AgentTransport>(
     store
         .save_device_state(&device_state)
         .map_err(|e| format!("Failed to persist device state: {e}"))?;
+    store
+        .save_sync_cursor(ENROLLED_API_BASE_URL_CURSOR_KEY, api_base_url, Utc::now())
+        .map_err(|e| format!("Failed to persist enrolled API endpoint: {e}"))?;
 
     println!(
         "Device enrolled successfully. DeviceId={}, SiteId={}, PolicyRevision={}, Thumbprint={}",
