@@ -154,6 +154,18 @@ impl AgentConfig {
     pub fn process_sample_interval(&self) -> Duration {
         Duration::from_secs(self.process_sample_interval_seconds.clamp(5, 3600) as u64)
     }
+
+    pub fn inventory_interval(&self) -> Duration {
+        Duration::from_secs((self.inventory_interval_minutes.clamp(5, 1440) as u64) * 60)
+    }
+
+    pub fn fleet_poll_interval(&self) -> Duration {
+        Duration::from_secs((self.fleet_poll_interval_minutes.clamp(1, 1440) as u64) * 60)
+    }
+
+    pub fn wake_relay_poll_interval(&self) -> Duration {
+        Duration::from_secs(self.wake_relay_poll_interval_seconds.clamp(5, 300) as u64)
+    }
 }
 
 #[cfg(test)]

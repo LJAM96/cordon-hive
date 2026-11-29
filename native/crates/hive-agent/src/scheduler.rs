@@ -1,22 +1,37 @@
 use std::sync::Arc;
-use std::sync::atomic::{AtomicI64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::time::Duration;
 
-use chrono::Utc;
-use hive_protocol::dto::{HeartbeatRequest, MetricSampleDto, MetricsBatchRequest};
+use chrono::{DateTime, Utc};
+use hive_protocol::dto::{
+    HeartbeatRequest, InventorySnapshotRequest, MetricSampleDto, MetricsBatchRequest,
+    OsObservationRequest, ReportWakeAttemptRequest, SanitizedHealthEventDto,
+};
 use hive_store::AgentStore;
 use hive_transport::{AgentTransport, TransportError};
+use hive_windows::fleet::{WindowsOsObservationCollector, sanitize_health_events};
+use hive_windows::inventory::{SoftwareInventoryOptions, WindowsSoftwareInventoryCollector};
+use hive_windows::ipc_pipe::NamedPipeServer;
 use hive_windows::sanitizer::DEFAULT_MAX_PROCESSES;
+use hive_windows::wake::{StdUdpBroadcastTransport, UdpBroadcastTransport, WakeOnLanRelayExecutor};
 use hive_windows::{WindowsMachineInfoProvider, WindowsTelemetryCollector};
 use rand::Rng;
+use serde::Serialize;
+use serde::de::DeserializeOwned;
 use tokio::sync::{Mutex, Semaphore};
 use tokio::time::{Instant, MissedTickBehavior};
 use tokio_util::sync::CancellationToken;
 
 use crate::config::AgentConfig;
 use crate::health::AgentHealthCounters;
+use crate::ipc_server::{AgentIpcHandler, load_maintenance_lock};
+use crate::runtime_state::AgentRuntimeState;
 
 pub const TELEMETRY_BATCH_ITEM_TYPE: &str = "telemetry_batch";
+pub const SOFTWARE_INVENTORY_ITEM_TYPE: &str = "software_inventory";
+pub const OS_OBSERVATION_ITEM_TYPE: &str = "os_observation";
+pub const HEALTH_EVENTS_ITEM_TYPE: &str = "health_events";
+pub const FLEET_HEALTH_BOOKMARKS_CURSOR_KEY: &str = "fleet_health_bookmarks";
 const MAX_BUFFERED_SAMPLES: usize = 300;
 const MAX_DRAIN_PER_CYCLE: usize = 20;
 const MAX_BACKOFF_SECONDS: f64 = 120.0;
@@ -80,13 +95,37 @@ pub async fn run_agent_runtime_with_intervals<S, T>(
 {
     let collector = Arc::new(WindowsTelemetryCollector::new());
     let machine_info = Arc::new(WindowsMachineInfoProvider::new());
+    let runtime_state = Arc::new(AgentRuntimeState::default());
+    if let Some(lock) = load_maintenance_lock(&*store) {
+        runtime_state.set_protection_lock(lock.active, Some(lock.reason_code));
+    }
     let collector_permits = Arc::new(Semaphore::new(2));
     let sample_seq = Arc::new(AtomicI64::new(0));
+    let inventory_seq = Arc::new(AtomicI64::new(0));
+    let fleet_seq = Arc::new(AtomicI64::new(0));
     let pending_samples = Arc::new(Mutex::new(Vec::<MetricSampleDto>::new()));
     let pending_volumes = Arc::new(Mutex::new(None));
     let pending_processes = Arc::new(Mutex::new(None));
+    let wake_executor = Arc::new(WakeOnLanRelayExecutor::new(StdUdpBroadcastTransport));
 
     let agent_version = env!("CARGO_PKG_VERSION").to_string();
+
+    // Named-pipe IPC server task (CordonHive.Agent.User by default).
+    let ipc_stop = Arc::new(AtomicBool::new(false));
+    let ipc_task = if !config.user_pipe_name.trim().is_empty() {
+        let pipe_name = config.user_pipe_name.clone();
+        let handler = Arc::new(AgentIpcHandler::new(
+            Arc::clone(&store),
+            Arc::clone(&runtime_state),
+            config.heartbeat_interval_seconds,
+        ));
+        let stop_flag = Arc::clone(&ipc_stop);
+        Some(tokio::task::spawn_blocking(move || {
+            let _ = NamedPipeServer::run(&pipe_name, handler, stop_flag);
+        }))
+    } else {
+        None
+    };
 
     // Heartbeat task (monotonic intervals + revocation halt + sync timestamp persistence).
     let hb_task = {
@@ -94,8 +133,11 @@ pub async fn run_agent_runtime_with_intervals<S, T>(
         let transport = Arc::clone(&transport);
         let health = Arc::clone(&health);
         let machine_info = Arc::clone(&machine_info);
+        let runtime_state = Arc::clone(&runtime_state);
         let cancel = cancel.clone();
         let api_base_url = config.api_base_url.clone();
+        let enable_wake_relay = config.enable_wake_relay;
+        let enable_fleet = config.enable_fleet_intelligence_collection;
         let permits = Arc::clone(&collector_permits);
         tokio::spawn(async move {
             let mut next_delay = heartbeat_interval;
@@ -106,6 +148,7 @@ pub async fn run_agent_runtime_with_intervals<S, T>(
                 let st = Arc::clone(&store);
                 let tr = Arc::clone(&transport);
                 let hl = Arc::clone(&health);
+                let rs = Arc::clone(&runtime_state);
                 let ver = agent_version.clone();
                 let url = api_base_url.clone();
 
@@ -126,19 +169,44 @@ pub async fn run_agent_runtime_with_intervals<S, T>(
                             return HeartbeatStep::TransientFail;
                         }
 
+                        let (runtime_protected, runtime_reason) = rs.protection_status();
+                        let locked = state.protected_mode_active || runtime_protected;
+                        let lock_reason = if locked {
+                            runtime_reason.or_else(|| {
+                                load_maintenance_lock(&*st).and_then(|r| {
+                                    if r.reason_code.trim().is_empty() {
+                                        None
+                                    } else {
+                                        Some(r.reason_code)
+                                    }
+                                })
+                            })
+                        } else {
+                            None
+                        };
+
+                        let mut caps = vec![
+                            "p1-heartbeat".to_string(),
+                            "p1-ipc".to_string(),
+                            "p2-telemetry".to_string(),
+                            "p3-inventory".to_string(),
+                        ];
+                        if enable_wake_relay {
+                            caps.push("p3-wake-relay".to_string());
+                        }
+                        if enable_fleet {
+                            caps.push("p3-fleet-intel".to_string());
+                        }
+
                         let info = mi.get_machine_info();
                         let req = HeartbeatRequest {
                             boot_id: info.boot_id,
                             agent_version: ver,
-                            capabilities: vec![
-                                "p1-heartbeat".to_string(),
-                                "p1-ipc".to_string(),
-                                "p2-telemetry".to_string(),
-                            ],
+                            capabilities: caps,
                             sessions: info.observed_sessions,
                             hostname: Some(info.hostname),
-                            protected_mode_active: state.protected_mode_active,
-                            protected_mode_reason: None,
+                            protected_mode_active: locked,
+                            protected_mode_reason: lock_reason,
                         };
 
                         match tr.send_heartbeat(&url, state.certificate_thumbprint.as_deref(), &req)
@@ -146,6 +214,7 @@ pub async fn run_agent_runtime_with_intervals<S, T>(
                             Ok(resp) => {
                                 let now = Utc::now();
                                 hl.heartbeats_sent.fetch_add(1, Ordering::Relaxed);
+                                rs.record_heartbeat(now, resp.server_time_utc);
                                 let _ = st.record_sync_success(now, resp.server_time_utc);
                                 if resp.policy_revision != state.policy_revision
                                     || state.last_heartbeat_utc.is_none()
@@ -209,6 +278,7 @@ pub async fn run_agent_runtime_with_intervals<S, T>(
     let tel_task = {
         let collector = Arc::clone(&collector);
         let machine_info = Arc::clone(&machine_info);
+        let runtime_state = Arc::clone(&runtime_state);
         let store = Arc::clone(&store);
         let transport = Arc::clone(&transport);
         let health = Arc::clone(&health);
@@ -270,6 +340,7 @@ pub async fn run_agent_runtime_with_intervals<S, T>(
                         match sampled {
                             Ok((sample, vols, procs)) => {
                                 health.samples_collected.fetch_add(1, Ordering::Relaxed);
+                                runtime_state.update_sample(sample.clone());
                                 {
                                     let mut guard = pending_samples.lock().await;
                                     if guard.len() >= MAX_BUFFERED_SAMPLES {
@@ -280,10 +351,12 @@ pub async fn run_agent_runtime_with_intervals<S, T>(
                                 }
                                 if let Some(v) = vols {
                                     health.volumes_collected.fetch_add(1, Ordering::Relaxed);
+                                    runtime_state.update_volumes(v.clone());
                                     *pending_volumes.lock().await = Some(v);
                                 }
                                 if let Some(p) = procs {
                                     health.processes_collected.fetch_add(1, Ordering::Relaxed);
+                                    runtime_state.update_process_snapshot(p.clone());
                                     *pending_processes.lock().await = Some(p);
                                 }
                             }
@@ -353,10 +426,167 @@ pub async fn run_agent_runtime_with_intervals<S, T>(
         })
     };
 
+    // Periodic software inventory collector (HKLM/WOW6432/MSIX/portable + offline coalesce).
+    let inventory_interval = config.inventory_interval();
+    let inv_task = {
+        let store = Arc::clone(&store);
+        let transport = Arc::clone(&transport);
+        let health = Arc::clone(&health);
+        let permits = Arc::clone(&collector_permits);
+        let seq = Arc::clone(&inventory_seq);
+        let cancel = cancel.clone();
+        let inv_opts = SoftwareInventoryOptions {
+            include_current_user_registry: config.include_current_user_registry,
+            portable_apps: config.portable_apps.clone(),
+        };
+        let api_base_url = config.api_base_url.clone();
+        tokio::spawn(async move {
+            let first_at = Instant::now() + inventory_interval.min(Duration::from_secs(2));
+            let mut ticker = tokio::time::interval_at(first_at, inventory_interval);
+            ticker.set_missed_tick_behavior(MissedTickBehavior::Delay);
+
+            loop {
+                tokio::select! {
+                    _ = cancel.cancelled() => break,
+                    _ = ticker.tick() => {
+                        let Ok(_permit) = permits.try_acquire() else {
+                            health.throttled_ticks.fetch_add(1, Ordering::Relaxed);
+                            continue;
+                        };
+                        let st = Arc::clone(&store);
+                        let tr = Arc::clone(&transport);
+                        let hl = Arc::clone(&health);
+                        let rev = seq.fetch_add(1, Ordering::Relaxed) + 1;
+                        let opts = SoftwareInventoryOptions {
+                            include_current_user_registry: inv_opts.include_current_user_registry,
+                            portable_apps: inv_opts.portable_apps.clone(),
+                        };
+                        let url = api_base_url.clone();
+                        let step = tokio::task::spawn_blocking(move || {
+                            let snapshot = WindowsSoftwareInventoryCollector::new().collect(rev, &opts);
+                            run_inventory_cycle(&*st, &*tr, &hl, &url, &snapshot)
+                        })
+                        .await
+                        .unwrap_or(TelemetrySyncStep::TransientFail);
+
+                        if matches!(step, TelemetrySyncStep::RevokedOrHalted) {
+                            cancel.cancel();
+                            break;
+                        }
+                    }
+                }
+            }
+        })
+    };
+
+    // Opt-in Wake-on-LAN relay worker (zero network traffic when enable_wake_relay == false).
+    let wake_task = {
+        let cfg = config.clone();
+        let store = Arc::clone(&store);
+        let transport = Arc::clone(&transport);
+        let executor = Arc::clone(&wake_executor);
+        let health = Arc::clone(&health);
+        let cancel = cancel.clone();
+        tokio::spawn(async move {
+            if !cfg.enable_wake_relay {
+                return;
+            }
+            let poll_interval = cfg.wake_relay_poll_interval();
+            let first_at = Instant::now() + Duration::from_secs(1);
+            let mut ticker = tokio::time::interval_at(first_at, poll_interval);
+            ticker.set_missed_tick_behavior(MissedTickBehavior::Delay);
+
+            loop {
+                tokio::select! {
+                    _ = cancel.cancelled() => break,
+                    _ = ticker.tick() => {
+                        let st = Arc::clone(&store);
+                        let tr = Arc::clone(&transport);
+                        let ex = Arc::clone(&executor);
+                        let hl = Arc::clone(&health);
+                        let cfg_clone = cfg.clone();
+                        let step = tokio::task::spawn_blocking(move || {
+                            run_wake_relay_cycle(&*st, &*tr, &ex, &hl, &cfg_clone)
+                        })
+                        .await
+                        .unwrap_or(TelemetrySyncStep::TransientFail);
+
+                        if matches!(step, TelemetrySyncStep::RevokedOrHalted) {
+                            cancel.cancel();
+                            break;
+                        }
+                    }
+                }
+            }
+        })
+    };
+
+    // Opt-in Fleet Intelligence worker (zero traffic when enable_fleet_intelligence_collection == false).
+    let fleet_task = {
+        let cfg = config.clone();
+        let store = Arc::clone(&store);
+        let transport = Arc::clone(&transport);
+        let health = Arc::clone(&health);
+        let machine_info = Arc::clone(&machine_info);
+        let permits = Arc::clone(&collector_permits);
+        let seq = Arc::clone(&fleet_seq);
+        let cancel = cancel.clone();
+        tokio::spawn(async move {
+            if !cfg.enable_fleet_intelligence_collection {
+                return;
+            }
+            let poll_interval = cfg.fleet_poll_interval();
+            let first_at = Instant::now() + poll_interval.min(Duration::from_secs(3));
+            let mut ticker = tokio::time::interval_at(first_at, poll_interval);
+            ticker.set_missed_tick_behavior(MissedTickBehavior::Delay);
+
+            loop {
+                tokio::select! {
+                    _ = cancel.cancelled() => break,
+                    _ = ticker.tick() => {
+                        let Ok(_permit) = permits.try_acquire() else {
+                            health.throttled_ticks.fetch_add(1, Ordering::Relaxed);
+                            continue;
+                        };
+                        let st = Arc::clone(&store);
+                        let tr = Arc::clone(&transport);
+                        let hl = Arc::clone(&health);
+                        let mi = Arc::clone(&machine_info);
+                        let cfg_clone = cfg.clone();
+                        let next_seq = seq.fetch_add(1, Ordering::Relaxed) + 1;
+                        let step = tokio::task::spawn_blocking(move || {
+                            let info = mi.get_machine_info();
+                            let os_obs = WindowsOsObservationCollector::new().collect(info.boot_id, next_seq);
+                            run_fleet_cycle(&*st, &*tr, &hl, &cfg_clone, &os_obs, &[], None)
+                        })
+                        .await
+                        .unwrap_or(TelemetrySyncStep::TransientFail);
+
+                        if matches!(step, TelemetrySyncStep::RevokedOrHalted) {
+                            cancel.cancel();
+                            break;
+                        }
+                    }
+                }
+            }
+        })
+    };
+
     cancel.cancelled().await;
+    ipc_stop.store(true, Ordering::Release);
+    if !config.user_pipe_name.trim().is_empty() {
+        NamedPipeServer::wake_accept_loop(&config.user_pipe_name);
+    }
+
     let _ = tokio::time::timeout(STOP_DRAIN_DEADLINE, async {
         let _ = hb_task.await;
         let _ = tel_task.await;
+        let _ = inv_task.await;
+        let _ = wake_task.await;
+        let _ = fleet_task.await;
+        if let Some(handle) = ipc_task {
+            let _ = handle.await;
+        }
     })
     .await;
 }
@@ -368,7 +598,7 @@ enum HeartbeatStep {
     RevokedOrHalted,
 }
 
-enum TelemetrySyncStep {
+pub(crate) enum TelemetrySyncStep {
     Success,
     TransientFail,
     RevokedOrHalted,
@@ -470,6 +700,304 @@ fn upload_and_drain_telemetry<S: AgentStore + ?Sized, T: AgentTransport + ?Sized
     TelemetrySyncStep::Success
 }
 
+fn upload_and_drain_typed<S, Payload, F>(
+    store: &S,
+    item_type: &str,
+    coalesce_key: Option<&str>,
+    payload: &Payload,
+    now: DateTime<Utc>,
+    api_base_url: &str,
+    mut send_fn: F,
+) -> (TelemetrySyncStep, bool)
+where
+    S: AgentStore + ?Sized,
+    Payload: Serialize + DeserializeOwned,
+    F: FnMut(Option<&str>, &Payload) -> Result<Option<DateTime<Utc>>, TransportError>,
+{
+    let state = match store.get_device_state() {
+        Ok(Some(s)) => s,
+        Ok(None) => return (TelemetrySyncStep::Success, false),
+        Err(_) => return (TelemetrySyncStep::TransientFail, false),
+    };
+
+    if is_terminal_enrollment_state(&state.enrollment_state) {
+        return (TelemetrySyncStep::RevokedOrHalted, false);
+    }
+    if !state.enrollment_state.eq_ignore_ascii_case("Active") {
+        return (TelemetrySyncStep::Success, false);
+    }
+
+    let enqueue = |store_ref: &S, p: &Payload, ts: DateTime<Utc>| -> bool {
+        serde_json::to_string(p)
+            .ok()
+            .and_then(|json| {
+                store_ref
+                    .enqueue_outbound(item_type, &json, false, coalesce_key, ts)
+                    .ok()
+            })
+            .flatten()
+            .is_some()
+    };
+
+    if api_base_url.trim().is_empty() {
+        let persisted = enqueue(store, payload, now);
+        return (TelemetrySyncStep::TransientFail, persisted);
+    }
+
+    match send_fn(state.certificate_thumbprint.as_deref(), payload) {
+        Ok(server_ts_opt) => {
+            let _ = store.record_sync_success(now, server_ts_opt.unwrap_or(now));
+        }
+        Err(TransportError::UnauthorizedOrForbidden { .. }) => {
+            let _ = store.update_enrollment_state("Revoked", now);
+            return (TelemetrySyncStep::RevokedOrHalted, false);
+        }
+        Err(_) => {
+            let persisted = enqueue(store, payload, now);
+            return (TelemetrySyncStep::TransientFail, persisted);
+        }
+    }
+
+    let pending = match store.get_pending_outbound(MAX_DRAIN_PER_CYCLE * 4) {
+        Ok(items) => items,
+        Err(_) => return (TelemetrySyncStep::TransientFail, true),
+    };
+
+    let mut acked_ids = Vec::new();
+    for item in pending {
+        if item.item_type != item_type {
+            continue;
+        }
+        let queued: Payload = match serde_json::from_str(&item.payload_json) {
+            Ok(v) => v,
+            Err(_) => {
+                acked_ids.push(item.id);
+                continue;
+            }
+        };
+        match send_fn(state.certificate_thumbprint.as_deref(), &queued) {
+            Ok(server_ts_opt) => {
+                if let Some(ts) = server_ts_opt {
+                    let _ = store.record_sync_success(Utc::now(), ts);
+                }
+                acked_ids.push(item.id);
+            }
+            Err(TransportError::UnauthorizedOrForbidden { .. }) => {
+                if !acked_ids.is_empty() {
+                    let _ = store.remove_outbound_batch(&acked_ids);
+                }
+                let _ = store.update_enrollment_state("Revoked", Utc::now());
+                return (TelemetrySyncStep::RevokedOrHalted, true);
+            }
+            Err(_) => {
+                if !acked_ids.is_empty() {
+                    let _ = store.remove_outbound_batch(&acked_ids);
+                }
+                let _ = store.increment_retry(item.id);
+                return (TelemetrySyncStep::TransientFail, true);
+            }
+        }
+    }
+
+    if !acked_ids.is_empty() {
+        let _ = store.remove_outbound_batch(&acked_ids);
+    }
+    (TelemetrySyncStep::Success, true)
+}
+
+pub(crate) fn run_inventory_cycle<S: AgentStore + ?Sized, T: AgentTransport + ?Sized>(
+    store: &S,
+    transport: &T,
+    health: &AgentHealthCounters,
+    api_base_url: &str,
+    snapshot: &InventorySnapshotRequest,
+) -> TelemetrySyncStep {
+    let (step, _) = upload_and_drain_typed(
+        store,
+        SOFTWARE_INVENTORY_ITEM_TYPE,
+        Some(SOFTWARE_INVENTORY_ITEM_TYPE),
+        snapshot,
+        Utc::now(),
+        api_base_url,
+        |tp, item| {
+            let resp = transport.upload_inventory(api_base_url, tp, item)?;
+            health
+                .inventory_snapshots_sent
+                .fetch_add(1, Ordering::Relaxed);
+            Ok(Some(resp.server_time_utc))
+        },
+    );
+    step
+}
+
+pub(crate) fn run_wake_relay_cycle<
+    S: AgentStore + ?Sized,
+    T: AgentTransport + ?Sized,
+    U: UdpBroadcastTransport,
+>(
+    store: &S,
+    transport: &T,
+    executor: &WakeOnLanRelayExecutor<U>,
+    health: &AgentHealthCounters,
+    config: &AgentConfig,
+) -> TelemetrySyncStep {
+    run_wake_relay_cycle_at(store, transport, executor, health, config, Utc::now())
+}
+
+pub(crate) fn run_wake_relay_cycle_at<
+    S: AgentStore + ?Sized,
+    T: AgentTransport + ?Sized,
+    U: UdpBroadcastTransport,
+>(
+    store: &S,
+    transport: &T,
+    executor: &WakeOnLanRelayExecutor<U>,
+    health: &AgentHealthCounters,
+    config: &AgentConfig,
+    utc_now: DateTime<Utc>,
+) -> TelemetrySyncStep {
+    if !config.enable_wake_relay {
+        return TelemetrySyncStep::Success;
+    }
+
+    let state = match store.get_device_state() {
+        Ok(Some(s)) => s,
+        Ok(None) => return TelemetrySyncStep::Success,
+        Err(_) => return TelemetrySyncStep::TransientFail,
+    };
+
+    if is_terminal_enrollment_state(&state.enrollment_state) {
+        return TelemetrySyncStep::RevokedOrHalted;
+    }
+    if !state.enrollment_state.eq_ignore_ascii_case("Active")
+        || config.api_base_url.trim().is_empty()
+    {
+        return TelemetrySyncStep::Success;
+    }
+    let Some(relay_device_id) = state.device_id else {
+        return TelemetrySyncStep::Success;
+    };
+
+    let permits_resp = match transport.fetch_wake_permits(
+        &config.api_base_url,
+        state.certificate_thumbprint.as_deref(),
+    ) {
+        Ok(resp) => resp,
+        Err(TransportError::UnauthorizedOrForbidden { .. }) => {
+            let _ = store.update_enrollment_state("Revoked", Utc::now());
+            return TelemetrySyncStep::RevokedOrHalted;
+        }
+        Err(_) => return TelemetrySyncStep::TransientFail,
+    };
+
+    for permit in &permits_resp.permits {
+        let exec_res = executor.execute(
+            config.enable_wake_relay,
+            &config.allowed_wake_relay_subnets,
+            relay_device_id,
+            permit,
+            &permits_resp.permit_signing_public_key_pem,
+            utc_now,
+        );
+        let report = ReportWakeAttemptRequest {
+            permit_id: permit.permit_id,
+            outcome: if exec_res.sent {
+                "Sent".to_string()
+            } else {
+                "Failed".to_string()
+            },
+            message: Some(exec_res.message),
+        };
+        match transport.report_wake_attempt(
+            &config.api_base_url,
+            state.certificate_thumbprint.as_deref(),
+            permit.wake_request_id,
+            &report,
+        ) {
+            Ok(_) => {
+                if exec_res.sent {
+                    health.wake_relays_sent.fetch_add(1, Ordering::Relaxed);
+                }
+            }
+            Err(TransportError::UnauthorizedOrForbidden { .. }) => {
+                let _ = store.update_enrollment_state("Revoked", Utc::now());
+                return TelemetrySyncStep::RevokedOrHalted;
+            }
+            Err(_) => return TelemetrySyncStep::TransientFail,
+        }
+    }
+
+    TelemetrySyncStep::Success
+}
+
+pub(crate) fn run_fleet_cycle<S: AgentStore + ?Sized, T: AgentTransport + ?Sized>(
+    store: &S,
+    transport: &T,
+    health: &AgentHealthCounters,
+    config: &AgentConfig,
+    os_obs: &OsObservationRequest,
+    raw_health_events: &[SanitizedHealthEventDto],
+    next_bookmark: Option<&str>,
+) -> TelemetrySyncStep {
+    if !config.enable_fleet_intelligence_collection {
+        return TelemetrySyncStep::Success;
+    }
+
+    let now = Utc::now();
+    let (os_step, _) = upload_and_drain_typed(
+        store,
+        OS_OBSERVATION_ITEM_TYPE,
+        Some(OS_OBSERVATION_ITEM_TYPE),
+        os_obs,
+        now,
+        &config.api_base_url,
+        |tp, obs| {
+            transport.upload_os_observation(&config.api_base_url, tp, obs)?;
+            health
+                .fleet_observations_sent
+                .fetch_add(1, Ordering::Relaxed);
+            Ok(None)
+        },
+    );
+    if matches!(os_step, TelemetrySyncStep::RevokedOrHalted) {
+        return TelemetrySyncStep::RevokedOrHalted;
+    }
+
+    let mut final_step = os_step;
+    if !raw_health_events.is_empty()
+        && let Ok(batch) =
+            sanitize_health_events(os_obs.boot_id, os_obs.sequence, raw_health_events.to_vec())
+    {
+        let (ev_step, persisted_or_uploaded) = upload_and_drain_typed(
+            store,
+            HEALTH_EVENTS_ITEM_TYPE,
+            None,
+            &batch,
+            Utc::now(),
+            &config.api_base_url,
+            |tp, b| {
+                transport.upload_health_events(&config.api_base_url, tp, b)?;
+                health
+                    .fleet_observations_sent
+                    .fetch_add(1, Ordering::Relaxed);
+                Ok(None)
+            },
+        );
+        if matches!(ev_step, TelemetrySyncStep::RevokedOrHalted) {
+            return TelemetrySyncStep::RevokedOrHalted;
+        }
+        // Only advance fleet health bookmarks after durable queue persistence or 2xx upload.
+        if persisted_or_uploaded && let Some(bm) = next_bookmark {
+            let _ = store.save_sync_cursor(FLEET_HEALTH_BOOKMARKS_CURSOR_KEY, bm, Utc::now());
+        }
+        if matches!(ev_step, TelemetrySyncStep::TransientFail) {
+            final_step = TelemetrySyncStep::TransientFail;
+        }
+    }
+
+    final_step
+}
+
 fn enqueue_batch<S: AgentStore + ?Sized>(
     store: &S,
     batch: &MetricsBatchRequest,
@@ -512,6 +1040,7 @@ mod tests {
         let cancel = CancellationToken::new();
         let config = AgentConfig {
             api_base_url: "https://hive.synth.local".into(),
+            user_pipe_name: String::new(),
             ..Default::default()
         };
 
@@ -552,6 +1081,7 @@ mod tests {
 
         let config = AgentConfig {
             api_base_url: "https://hive.synth.local".into(),
+            user_pipe_name: String::new(),
             ..Default::default()
         };
 
@@ -648,6 +1178,7 @@ mod tests {
         let cancel = CancellationToken::new();
         let config = AgentConfig {
             api_base_url: "https://hive.synth.local".into(),
+            user_pipe_name: String::new(),
             ..Default::default()
         };
 
@@ -717,5 +1248,251 @@ mod tests {
         );
         assert!(matches!(step, TelemetrySyncStep::TransientFail));
         assert!(store.get_outbound_count().unwrap() >= 1);
+    }
+
+    #[test]
+    fn inventory_offline_coalesces_into_single_row_and_drains_online() {
+        let dir = TempDir::new().unwrap();
+        let db_path = dir.path().join("inv-coalesce.db");
+        let store =
+            SqliteAgentStore::from_file_path(&db_path, 1000, 16 * 1024 * 1024, 4 * 1024 * 1024)
+                .unwrap();
+        store.initialize().unwrap();
+        store.save_device_state(&active_state()).unwrap();
+
+        let transport = FakeTransport::new();
+        let health = AgentHealthCounters::default();
+        transport.set_failure(Some(FakeFailure::Transient("offline".into())));
+
+        let snap1 = InventorySnapshotRequest {
+            detection_revision: 1,
+            is_complete: true,
+            items: vec![],
+            captured_at_utc: Utc::now(),
+        };
+        let snap2 = InventorySnapshotRequest {
+            detection_revision: 2,
+            is_complete: true,
+            items: vec![],
+            captured_at_utc: Utc::now(),
+        };
+        let snap3 = InventorySnapshotRequest {
+            detection_revision: 3,
+            is_complete: true,
+            items: vec![],
+            captured_at_utc: Utc::now(),
+        };
+
+        assert!(matches!(
+            run_inventory_cycle(
+                &store,
+                &transport,
+                &health,
+                "https://hive.synth.local",
+                &snap1
+            ),
+            TelemetrySyncStep::TransientFail
+        ));
+        assert!(matches!(
+            run_inventory_cycle(
+                &store,
+                &transport,
+                &health,
+                "https://hive.synth.local",
+                &snap2
+            ),
+            TelemetrySyncStep::TransientFail
+        ));
+        assert_eq!(store.get_outbound_count().unwrap(), 1);
+
+        transport.set_failure(None);
+        assert!(matches!(
+            run_inventory_cycle(
+                &store,
+                &transport,
+                &health,
+                "https://hive.synth.local",
+                &snap3
+            ),
+            TelemetrySyncStep::Success
+        ));
+        assert_eq!(store.get_outbound_count().unwrap(), 0);
+        let uploaded = transport.recorded_inventories();
+        assert_eq!(uploaded.len(), 2);
+        assert_eq!(uploaded[0].detection_revision, 3);
+        assert_eq!(uploaded[1].detection_revision, 2);
+    }
+
+    #[test]
+    fn wake_relay_disabled_has_zero_traffic_and_enabled_executes_signed_permit() {
+        use hive_protocol::dto::{AgentWakePermitsResponse, WakeRelayPermitDto};
+        use hive_windows::wake::MAGIC_PACKET_LEN;
+        use serde::Deserialize;
+        use std::net::Ipv4Addr;
+        use std::path::PathBuf;
+
+        #[derive(Default)]
+        struct FakeUdp(std::sync::Mutex<Vec<(Ipv4Addr, u16, [u8; MAGIC_PACKET_LEN])>>);
+        impl UdpBroadcastTransport for FakeUdp {
+            fn send_packet(
+                &self,
+                packet: &[u8; MAGIC_PACKET_LEN],
+                broadcast_ip: Ipv4Addr,
+                port: u16,
+            ) -> Result<(), String> {
+                self.0.lock().unwrap().push((broadcast_ip, port, *packet));
+                Ok(())
+            }
+        }
+
+        #[derive(Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        struct WakeVector {
+            public_key_pem: String,
+            signed_permit: WakeRelayPermitDto,
+        }
+
+        let vec_path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("..")
+            .join("..")
+            .join("..")
+            .join("protocol")
+            .join("agent-v1")
+            .join("signing")
+            .join("wake-permit-vector.json");
+        let wake: WakeVector =
+            serde_json::from_str(&std::fs::read_to_string(vec_path).unwrap()).unwrap();
+
+        let store = InMemoryAgentStore::default();
+        let mut state = active_state();
+        state.device_id = Some(wake.signed_permit.relay_device_id);
+        store.save_device_state(&state).unwrap();
+
+        let transport = FakeTransport::new();
+        transport.set_wake_permits(AgentWakePermitsResponse {
+            server_utc: wake.signed_permit.issued_at_utc,
+            permit_signing_public_key_pem: wake.public_key_pem,
+            permits: vec![wake.signed_permit.clone()],
+        });
+
+        let health = AgentHealthCounters::default();
+        let executor = WakeOnLanRelayExecutor::new(FakeUdp::default());
+        let disabled_cfg = AgentConfig {
+            api_base_url: "https://hive.synth.local".into(),
+            enable_wake_relay: false,
+            ..Default::default()
+        };
+        let valid_now = wake.signed_permit.issued_at_utc + chrono::TimeDelta::seconds(5);
+        assert!(matches!(
+            run_wake_relay_cycle_at(
+                &store,
+                &transport,
+                &executor,
+                &health,
+                &disabled_cfg,
+                valid_now
+            ),
+            TelemetrySyncStep::Success
+        ));
+        assert_eq!(transport.recorded_wake_fetch_count(), 0);
+        assert!(transport.recorded_wake_attempts().is_empty());
+
+        let enabled_cfg = AgentConfig {
+            api_base_url: "https://hive.synth.local".into(),
+            enable_wake_relay: true,
+            allowed_wake_relay_subnets: vec![wake.signed_permit.approved_subnet_cidr.clone()],
+            ..Default::default()
+        };
+        assert!(matches!(
+            run_wake_relay_cycle_at(
+                &store,
+                &transport,
+                &executor,
+                &health,
+                &enabled_cfg,
+                valid_now
+            ),
+            TelemetrySyncStep::Success
+        ));
+        assert_eq!(transport.recorded_wake_fetch_count(), 1);
+        let attempts = transport.recorded_wake_attempts();
+        assert_eq!(attempts.len(), 1);
+        assert_eq!(attempts[0].1.outcome, "Sent");
+    }
+
+    #[test]
+    fn fleet_disabled_has_zero_traffic_and_enabled_uploads_os_and_saves_bookmark() {
+        let store = InMemoryAgentStore::default();
+        store.save_device_state(&active_state()).unwrap();
+        let transport = FakeTransport::new();
+        let health = AgentHealthCounters::default();
+        let info = WindowsMachineInfoProvider::new().get_machine_info();
+        let os_obs = WindowsOsObservationCollector::new().collect(info.boot_id, 1);
+
+        let raw_events = vec![SanitizedHealthEventDto {
+            channel: "System".to_string(),
+            provider: "Disk".to_string(),
+            event_id: 7,
+            level: "Error".to_string(),
+            category: "Storage".to_string(),
+            sanitised_reason: "Disk IO error on Device".to_string(),
+            record_id: 101,
+            channel_generation: 1,
+            occurred_at_utc: Utc::now(),
+            occurrence_count: 1,
+        }];
+
+        let disabled_cfg = AgentConfig {
+            api_base_url: "https://hive.synth.local".into(),
+            enable_fleet_intelligence_collection: false,
+            ..Default::default()
+        };
+        assert!(matches!(
+            run_fleet_cycle(
+                &store,
+                &transport,
+                &health,
+                &disabled_cfg,
+                &os_obs,
+                &raw_events,
+                Some("bm-1"),
+            ),
+            TelemetrySyncStep::Success
+        ));
+        assert!(transport.recorded_os_observations().is_empty());
+        assert!(transport.recorded_health_batches().is_empty());
+        assert_eq!(
+            store
+                .get_sync_cursor(FLEET_HEALTH_BOOKMARKS_CURSOR_KEY)
+                .unwrap(),
+            None
+        );
+
+        let enabled_cfg = AgentConfig {
+            api_base_url: "https://hive.synth.local".into(),
+            enable_fleet_intelligence_collection: true,
+            ..Default::default()
+        };
+        assert!(matches!(
+            run_fleet_cycle(
+                &store,
+                &transport,
+                &health,
+                &enabled_cfg,
+                &os_obs,
+                &raw_events,
+                Some("bm-2"),
+            ),
+            TelemetrySyncStep::Success
+        ));
+        assert_eq!(transport.recorded_os_observations().len(), 1);
+        assert_eq!(transport.recorded_health_batches().len(), 1);
+        assert_eq!(
+            store
+                .get_sync_cursor(FLEET_HEALTH_BOOKMARKS_CURSOR_KEY)
+                .unwrap()
+                .as_deref(),
+            Some("bm-2")
+        );
     }
 }

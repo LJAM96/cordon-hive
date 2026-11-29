@@ -1,6 +1,6 @@
 # Native Rust workstation agent migration
 
-Status: R0 baseline/fixtures, R1 native workspace/collectors, and R2 SQLite `agent.db` + Windows CNG/WinHTTP mTLS + durable sync implemented (25 Rust tests passing; live Kestrel lab validation and baseline measurements pending; R3 IPC/inventory/WoL next). Baseline reviewed: main at 8af68e3b0bf5e2cfa7b40274fefa81810065b833. This workstream changes the endpoint service only, not the authority or topology. Existing C# releases remain the reference until a signed, validated replacement is approved.
+Status: R0 baseline/fixtures, R1 native workspace/collectors, R2 SQLite `agent.db` + Windows CNG/WinHTTP mTLS + durable sync, and R3 named-pipe IPC (`CordonHive.Agent.User`, DACL, impersonated caller SID, bounded telemetry, protection lock, resilience status), software inventory, opt-in WoL relay & opt-in fleet collectors implemented (35 Rust tests passing; live Kestrel lab validation and R4 packaging/benchmark comparison next). Baseline reviewed: main at 8af68e3b0bf5e2cfa7b40274fefa81810065b833. This workstream changes the endpoint service only, not the authority or topology. Existing C# releases remain the reference until a signed, validated replacement is approved.
 
 ## Scope and rationale
 
