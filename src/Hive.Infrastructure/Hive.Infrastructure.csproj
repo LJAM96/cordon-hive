@@ -31,5 +31,6 @@
     <EmbeddedResource Include="Migrations\0013_LaboratoryMapping.sql" />
     <EmbeddedResource Include="Migrations\0014_ResilienceAndPeerCache.sql" />
     <EmbeddedResource Include="Migrations\0015_ServerHighAvailability.sql" />
+    <EmbeddedResource Include="Migrations\0016_SoftwareCentre.sql" />
   </ItemGroup>
 </Project>

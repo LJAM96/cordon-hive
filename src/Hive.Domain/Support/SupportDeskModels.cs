@@ -11,7 +11,8 @@ public enum SupportTicketType
     FaultReport,
     EquipmentRequest,
     AccessOrAccount,
-    Maintenance
+    Maintenance,
+    SoftwareRequest
 }
 
 public enum SupportTicketSeverity
@@ -125,7 +126,7 @@ public static class SupportTicketStateMachine
         Enum.TryParse(raw, ignoreCase: true, out state) && Enum.IsDefined(state);
 
     public static bool RequiresApproval(SupportTicketType type) =>
-        type is SupportTicketType.EquipmentRequest or SupportTicketType.AccessOrAccount;
+        type is SupportTicketType.EquipmentRequest or SupportTicketType.AccessOrAccount or SupportTicketType.SoftwareRequest;
 
     public static (SupportTicketStatus InitialStatus, TicketApprovalState InitialApprovalState) GetInitialWorkflowState(
         SupportTicketType type) =>

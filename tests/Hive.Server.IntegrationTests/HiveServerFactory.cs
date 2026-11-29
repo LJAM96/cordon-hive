@@ -38,6 +38,8 @@ public sealed class HiveServerFactory : WebApplicationFactory<Program>
 
     public string? HaArtifactManifestSha256 { get; init; }
 
+    public bool EnableSoftwareCentreExecution { get; init; }
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Testing");
@@ -82,6 +84,11 @@ public sealed class HiveServerFactory : WebApplicationFactory<Program>
         if (!string.IsNullOrWhiteSpace(HaArtifactManifestSha256))
         {
             builder.UseSetting("HighAvailability:ArtifactManifestSha256", HaArtifactManifestSha256);
+        }
+
+        if (EnableSoftwareCentreExecution)
+        {
+            builder.UseSetting("SoftwareCentre:EnableSelfServiceExecution", "true");
         }
 
         builder.ConfigureServices(services =>
