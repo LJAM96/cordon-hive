@@ -5,6 +5,7 @@ using Hive.Domain.Devices;
 using Hive.Domain.Enrollment;
 using Hive.Domain.Fleet;
 using Hive.Domain.Lifecycle;
+using Hive.Domain.Software;
 using Hive.Domain.Support;
 
 namespace Hive.Infrastructure.Repositories;
@@ -78,6 +79,13 @@ public sealed class InMemoryHiveStore
     internal readonly Dictionary<string, WorkerLeaseDto> WorkerLeases = new(StringComparer.Ordinal);
     internal readonly Dictionary<string, StoredReplicationHealthSnapshot> ReplicationHealthSnapshots = new(StringComparer.OrdinalIgnoreCase);
     internal readonly List<RpoRtoDrillRecordDto> HaDrills = new();
+    internal readonly Dictionary<Guid, SoftwareCatalogMetadata> SoftwareCatalogMetadata = new();
+    internal readonly Dictionary<Guid, SoftwareReleaseMetadata> SoftwareReleaseMetadata = new();
+    internal readonly Dictionary<Guid, List<Guid>> SoftwareReleaseDependencies = new();
+    internal readonly Dictionary<Guid, MaintenanceWindow> MaintenanceWindows = new();
+    internal readonly Dictionary<Guid, SoftwareRolloutRing> SoftwareRolloutRings = new();
+    internal readonly Dictionary<Guid, SoftwareCentreRequestRecord> SoftwareCentreRequests = new();
+    internal readonly List<SoftwareCentreHistoryRecord> SoftwareCentreHistory = new();
 }
 
 public sealed class InMemoryDeviceRepository : IDeviceRepository

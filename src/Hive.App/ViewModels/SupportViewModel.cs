@@ -143,7 +143,8 @@ public sealed partial class SupportViewModel : ObservableObject
         nameof(SupportTicketType.FaultReport),
         nameof(SupportTicketType.EquipmentRequest),
         nameof(SupportTicketType.AccessOrAccount),
-        nameof(SupportTicketType.Maintenance)
+        nameof(SupportTicketType.Maintenance),
+        nameof(SupportTicketType.SoftwareRequest)
     ];
 
     public string[] SeverityOptions { get; } =

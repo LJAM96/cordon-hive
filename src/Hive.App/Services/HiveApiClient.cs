@@ -1069,6 +1069,115 @@ public Task<ApiResult<OperationalStatusDto>> GetOperationalStatusAsync(
             $"{ProtocolConstants.ApiPrefix}/laboratory/floorplans/{floorPlanId:D}/background",
             cancellationToken);
 
+    public Task<ApiResult<SoftwareCentreCatalogResponse>> GetSoftwareCentreCatalogAsync(
+        Guid? deviceId = null,
+        string? search = null,
+        string? category = null,
+        CancellationToken cancellationToken = default)
+    {
+        var queryParts = new List<string>();
+        if (deviceId.HasValue)
+        {
+            queryParts.Add($"deviceId={deviceId.Value:D}");
+        }
+
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            queryParts.Add($"search={Uri.EscapeDataString(search.Trim())}");
+        }
+
+        if (!string.IsNullOrWhiteSpace(category) && !string.Equals(category, "All", StringComparison.OrdinalIgnoreCase))
+        {
+            queryParts.Add($"category={Uri.EscapeDataString(category.Trim())}");
+        }
+
+        var path = queryParts.Count == 0
+            ? $"{ProtocolConstants.ApiPrefix}/software-centre/catalog"
+            : $"{ProtocolConstants.ApiPrefix}/software-centre/catalog?{string.Join("&", queryParts)}";
+
+        return GetJsonAsync<SoftwareCentreCatalogResponse>(path, cancellationToken);
+    }
+
+    public Task<ApiResult<IReadOnlyList<MaintenanceWindowDto>>> GetMaintenanceWindowsAsync(
+        string? siteId = null,
+        CancellationToken cancellationToken = default)
+    {
+        var path = string.IsNullOrWhiteSpace(siteId)
+            ? $"{ProtocolConstants.ApiPrefix}/software-centre/windows"
+            : $"{ProtocolConstants.ApiPrefix}/software-centre/windows?siteId={Uri.EscapeDataString(siteId.Trim())}";
+        return GetListAsync<MaintenanceWindowDto>(path, "maintenance windows", cancellationToken);
+    }
+
+    public Task<ApiResult<IReadOnlyList<SoftwareCentreRequestDto>>> GetSoftwareCentreRequestsAsync(
+        Guid? deviceId = null,
+        CancellationToken cancellationToken = default)
+    {
+        var path = deviceId.HasValue
+            ? $"{ProtocolConstants.ApiPrefix}/software-centre/requests?deviceId={deviceId.Value:D}"
+            : $"{ProtocolConstants.ApiPrefix}/software-centre/requests";
+        return GetListAsync<SoftwareCentreRequestDto>(path, "Software Centre requests", cancellationToken);
+    }
+
+    public Task<ApiResult<SoftwareCentreRequestDto>> CreateSoftwareCentreRequestAsync(
+        CreateSoftwareCentreRequest request,
+        CancellationToken cancellationToken = default) =>
+        SendJsonAsync<CreateSoftwareCentreRequest, SoftwareCentreRequestDto>(
+            HttpMethod.Post,
+            $"{ProtocolConstants.ApiPrefix}/software-centre/requests",
+            request,
+            attachBearerToken: true,
+            allowRefreshRetry: true,
+            includeIdempotencyHeader: true,
+            cancellationToken);
+
+    public Task<ApiResult<SoftwareCentreRequestDto>> ApproveSoftwareCentreRequestAsync(
+        Guid requestId,
+        ApproveSoftwareCentreRequest request,
+        CancellationToken cancellationToken = default) =>
+        SendJsonAsync<ApproveSoftwareCentreRequest, SoftwareCentreRequestDto>(
+            HttpMethod.Post,
+            $"{ProtocolConstants.ApiPrefix}/software-centre/requests/{requestId:D}/approve",
+            request,
+            attachBearerToken: true,
+            allowRefreshRetry: true,
+            includeIdempotencyHeader: true,
+            cancellationToken);
+
+    public Task<ApiResult<SoftwareCentreRequestDto>> DeferSoftwareCentreRequestAsync(
+        Guid requestId,
+        DeferSoftwareCentreRequest request,
+        CancellationToken cancellationToken = default) =>
+        SendJsonAsync<DeferSoftwareCentreRequest, SoftwareCentreRequestDto>(
+            HttpMethod.Post,
+            $"{ProtocolConstants.ApiPrefix}/software-centre/requests/{requestId:D}/defer",
+            request,
+            attachBearerToken: true,
+            allowRefreshRetry: true,
+            includeIdempotencyHeader: true,
+            cancellationToken);
+
+    public Task<ApiResult<SoftwareCentreRequestDto>> CreateSoftwareRollbackRequestAsync(
+        CreateSoftwareRollbackRequest request,
+        CancellationToken cancellationToken = default) =>
+        SendJsonAsync<CreateSoftwareRollbackRequest, SoftwareCentreRequestDto>(
+            HttpMethod.Post,
+            $"{ProtocolConstants.ApiPrefix}/software-centre/rollback",
+            request,
+            attachBearerToken: true,
+            allowRefreshRetry: true,
+            includeIdempotencyHeader: true,
+            cancellationToken);
+
+    public Task<ApiResult<IReadOnlyList<SoftwareCentreHistoryEntryDto>>> GetSoftwareCentreHistoryAsync(
+        Guid? deviceId = null,
+        CancellationToken cancellationToken = default)
+    {
+        var path = deviceId.HasValue
+            ? $"{ProtocolConstants.ApiPrefix}/software-centre/history?deviceId={deviceId.Value:D}"
+            : $"{ProtocolConstants.ApiPrefix}/software-centre/history";
+        return GetListAsync<SoftwareCentreHistoryEntryDto>(path, "Software Centre history", cancellationToken);
+    }
+
     private async Task<ApiResult<TResponse>> UploadMultipartAsync<TResponse>(
         string relativePath,
         string fileName,

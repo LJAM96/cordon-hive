@@ -64,6 +64,8 @@ builder.Services.Configure<PeerCacheOptions>(
     builder.Configuration.GetSection(PeerCacheOptions.SectionName));
 builder.Services.Configure<HighAvailabilityOptions>(
     builder.Configuration.GetSection(HighAvailabilityOptions.SectionName));
+builder.Services.Configure<SoftwareCentreOptions>(
+    builder.Configuration.GetSection(SoftwareCentreOptions.SectionName));
 builder.Services.AddSingleton<JwtTokenService>();
 builder.Services.AddSingleton<IPackageArtifactStore, FileSystemPackageArtifactStore>();
 builder.Services.AddSingleton<ReleaseSigningService>();
@@ -123,6 +125,7 @@ if (usePostgres)
     builder.Services.AddSingleton<IResilienceRepository, PostgresResilienceRepository>();
     builder.Services.AddSingleton<IPeerCacheRepository, PostgresPeerCacheRepository>();
     builder.Services.AddSingleton<IHighAvailabilityRepository, PostgresHighAvailabilityRepository>();
+    builder.Services.AddSingleton<ISoftwareCentreRepository, PostgresSoftwareCentreRepository>();
 }
 else
 {
@@ -146,6 +149,7 @@ else
     builder.Services.AddSingleton<IResilienceRepository, InMemoryResilienceRepository>();
     builder.Services.AddSingleton<IPeerCacheRepository, InMemoryPeerCacheRepository>();
     builder.Services.AddSingleton<IHighAvailabilityRepository, InMemoryHighAvailabilityRepository>();
+    builder.Services.AddSingleton<ISoftwareCentreRepository, InMemorySoftwareCentreRepository>();
 }
 
 builder.Services.AddSingleton<DistributedWorkerLeaseCoordinator>();

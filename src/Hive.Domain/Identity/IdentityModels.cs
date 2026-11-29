@@ -296,6 +296,45 @@ public static class ScopeAuthorizationService
         !actor.IsDevice &&
         actor.HasAnyRole(HiveRole.Administrator, HiveRole.Auditor, HiveRole.Supervisor);
 
+    public static bool CanViewSoftwareCentre(ActorIdentity actor, string siteId) =>
+        !actor.IsDevice &&
+        actor.Roles.Count > 0 &&
+        actor.CanAccessSite(siteId);
+
+    public static bool CanRequestSelfServiceInstall(ActorIdentity actor, string siteId, string? assignedUserSid)
+    {
+        if (actor.IsDevice || !actor.CanAccessSite(siteId))
+        {
+            return false;
+        }
+
+        if (actor.HasAnyRole(HiveRole.Supervisor, HiveRole.SoftwareAdmin, HiveRole.Administrator))
+        {
+            return true;
+        }
+
+        return actor.HasRole(HiveRole.Examiner) &&
+               !string.IsNullOrWhiteSpace(assignedUserSid) &&
+               string.Equals(actor.UserSid, assignedUserSid, StringComparison.OrdinalIgnoreCase);
+    }
+
+    public static bool CanManageSoftwareCentreCatalog(ActorIdentity actor, string siteId) =>
+        !actor.IsDevice &&
+        actor.HasAnyRole(HiveRole.SoftwareAdmin, HiveRole.Administrator) &&
+        (string.Equals(siteId, "*", StringComparison.Ordinal) || actor.CanAccessSite(siteId));
+
+    public static bool CanApproveSoftwareCentreRequest(ActorIdentity actor, string siteId, string requestedBySid) =>
+        !actor.IsDevice &&
+        actor.HasAnyRole(HiveRole.SoftwareApprover, HiveRole.Administrator, HiveRole.Supervisor) &&
+        actor.CanAccessSite(siteId) &&
+        !string.IsNullOrWhiteSpace(requestedBySid) &&
+        !string.Equals(actor.UserSid, requestedBySid, StringComparison.OrdinalIgnoreCase);
+
+    public static bool CanAuthorizeSoftwareRollback(ActorIdentity actor, string siteId) =>
+        !actor.IsDevice &&
+        actor.HasAnyRole(HiveRole.SoftwareAdmin, HiveRole.SoftwareApprover, HiveRole.Administrator) &&
+        actor.CanAccessSite(siteId);
+
     public static bool CanSendHeartbeat(ActorIdentity actor, Guid deviceId) =>
         actor.IsDevice &&
         actor.DeviceId == deviceId;
