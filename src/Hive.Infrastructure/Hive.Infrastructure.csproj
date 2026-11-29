@@ -33,5 +33,6 @@
     <EmbeddedResource Include="Migrations\0015_ServerHighAvailability.sql" />
     <EmbeddedResource Include="Migrations\0016_SoftwareCentre.sql" />
     <EmbeddedResource Include="Migrations\0017_QualityAssurance.sql" />
+    <EmbeddedResource Include="Migrations\0018_ForensicOperations.sql" />
   </ItemGroup>
 </Project>

@@ -429,6 +429,7 @@ public sealed partial class MainWindow : Window
         MainViewModel.PageKeys.Software => typeof(SoftwarePage),
         MainViewModel.PageKeys.SoftwareCentre => typeof(SoftwareCentrePage),
         MainViewModel.PageKeys.Quality => typeof(QualityPage),
+        MainViewModel.PageKeys.Operations => typeof(OperationsPage),
         MainViewModel.PageKeys.Deployments => typeof(DeploymentsPage),
         MainViewModel.PageKeys.Updates => typeof(UpdatesPage),
         MainViewModel.PageKeys.Notifications => typeof(NotificationsPage),

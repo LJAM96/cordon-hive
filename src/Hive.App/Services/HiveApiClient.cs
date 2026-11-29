@@ -1230,6 +1230,39 @@ public Task<ApiResult<OperationalStatusDto>> GetOperationalStatusAsync(
         return GetTextAsync(path, cancellationToken);
     }
 
+    public Task<ApiResult<IReadOnlyList<ForensicOperationDto>>> GetActiveForensicOperationsAsync(
+        Guid? deviceId = null,
+        CancellationToken cancellationToken = default)
+    {
+        var path = deviceId.HasValue
+            ? $"{ProtocolConstants.ApiPrefix}/operations/active?deviceId={deviceId.Value:D}"
+            : $"{ProtocolConstants.ApiPrefix}/operations/active";
+        return GetListAsync<ForensicOperationDto>(path, "active forensic operations", cancellationToken);
+    }
+
+    public Task<ApiResult<IReadOnlyList<ForensicOperationDto>>> GetForensicOperationHistoryAsync(
+        Guid? deviceId = null,
+        CancellationToken cancellationToken = default)
+    {
+        var path = deviceId.HasValue
+            ? $"{ProtocolConstants.ApiPrefix}/operations/history?deviceId={deviceId.Value:D}"
+            : $"{ProtocolConstants.ApiPrefix}/operations/history";
+        return GetListAsync<ForensicOperationDto>(path, "forensic operation history", cancellationToken);
+    }
+
+    public Task<ApiResult<ForensicOperationDto>> ReleaseForensicOperationLockAsync(
+        Guid operationId,
+        ReleaseOperationLockRequest request,
+        CancellationToken cancellationToken = default) =>
+        SendJsonAsync<ReleaseOperationLockRequest, ForensicOperationDto>(
+            HttpMethod.Post,
+            $"{ProtocolConstants.ApiPrefix}/operations/{operationId:D}/release-lock",
+            request,
+            attachBearerToken: true,
+            allowRefreshRetry: true,
+            includeIdempotencyHeader: true,
+            cancellationToken);
+
     private async Task<ApiResult<TResponse>> UploadMultipartAsync<TResponse>(
         string relativePath,
         string fileName,
