@@ -1,0 +1,139 @@
+<Page
+    x:Class="Hive.App.Views.QualityPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:vm="using:Hive.App.ViewModels">
+
+    <ScrollViewer>
+        <StackPanel Spacing="16" Padding="4">
+            <Grid ColumnSpacing="12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Column="0" Spacing="2">
+                    <TextBlock
+                        Text="Quality Assurance &amp; Validation Register"
+                        Style="{ThemeResource TitleTextBlockStyle}"
+                        AutomationProperties.Name="Quality Assurance Heading" />
+                    <TextBlock
+                        Text="{x:Bind ViewModel.PolicyCaveatText, Mode=OneWay}"
+                        Style="{ThemeResource CaptionTextBlockStyle}"
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        TextWrapping="Wrap"
+                        AutomationProperties.Name="Quality Assurance Policy Caveat" />
+                </StackPanel>
+
+                <Button
+                    Grid.Column="1"
+                    Content="Refresh"
+                    Style="{ThemeResource AccentButtonStyle}"
+                    IsEnabled="{x:Bind ViewModel.IsNotBusy, Mode=OneWay}"
+                    Command="{x:Bind ViewModel.RefreshCommand}"
+                    VerticalAlignment="Center"
+                    AutomationProperties.Name="Refresh Quality Assurance" />
+            </Grid>
+
+            <InfoBar
+                IsOpen="{x:Bind ViewModel.IsFeedbackOpen, Mode=TwoWay}"
+                Severity="{x:Bind ViewModel.FeedbackSeverity, Mode=OneWay}"
+                Title="{x:Bind ViewModel.FeedbackTitle, Mode=OneWay}"
+                Message="{x:Bind ViewModel.FeedbackMessage, Mode=OneWay}"
+                AutomationProperties.Name="Quality Assurance Feedback Banner" />
+
+            <Border
+                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                BorderThickness="1"
+                CornerRadius="8"
+                Padding="16">
+                <StackPanel Spacing="10">
+                    <TextBlock Text="Validation Records (Immutable Revisions)" Style="{ThemeResource SubtitleTextBlockStyle}" />
+                    <ListView
+                        ItemsSource="{x:Bind ViewModel.ValidationRecords, Mode=OneWay}"
+                        SelectedItem="{x:Bind ViewModel.SelectedRecord, Mode=TwoWay}"
+                        MaxHeight="240"
+                        AutomationProperties.Name="Validation Register List">
+                        <ListView.ItemTemplate>
+                            <DataTemplate x:DataType="vm:ValidationRecordItemViewModel">
+                                <StackPanel Padding="4,6" Spacing="2">
+                                    <TextBlock Text="{x:Bind Headline}" Style="{ThemeResource BodyStrongTextBlockStyle}" />
+                                    <TextBlock Text="{x:Bind Details}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+                                    <TextBlock Text="{x:Bind Limitations}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </DataTemplate>
+                        </ListView.ItemTemplate>
+                    </ListView>
+
+                    <Button
+                        Content="Approve Selected Record"
+                        Visibility="{x:Bind ViewModel.ApproverControlsVisibility, Mode=OneWay}"
+                        IsEnabled="{x:Bind ViewModel.IsNotBusy, Mode=OneWay}"
+                        Command="{x:Bind ViewModel.ApproveSelectedCommand}"
+                        AutomationProperties.Name="Approve Validation Record" />
+                </StackPanel>
+            </Border>
+
+            <Border
+                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                BorderThickness="1"
+                CornerRadius="8"
+                Padding="16">
+                <StackPanel Spacing="10">
+                    <TextBlock Text="Historical As-Of Compliance Report" Style="{ThemeResource SubtitleTextBlockStyle}" />
+                    <Grid ColumnSpacing="12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+
+                        <TextBox
+                            Grid.Column="0"
+                            Header="As-Of Timestamp (UTC ISO-8601)"
+                            Text="{x:Bind ViewModel.AsOfDateInputText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                            AutomationProperties.Name="As-Of Timestamp Input" />
+
+                        <Button
+                            Grid.Column="1"
+                            Content="Run Query"
+                            VerticalAlignment="Bottom"
+                            IsEnabled="{x:Bind ViewModel.IsNotBusy, Mode=OneWay}"
+                            Command="{x:Bind ViewModel.QueryAsOfReportCommand}"
+                            AutomationProperties.Name="Run As-Of Compliance Query" />
+
+                        <Button
+                            Grid.Column="2"
+                            Content="Export CSV"
+                            VerticalAlignment="Bottom"
+                            Visibility="{x:Bind ViewModel.ExportControlsVisibility, Mode=OneWay}"
+                            IsEnabled="{x:Bind ViewModel.IsNotBusy, Mode=OneWay}"
+                            Command="{x:Bind ViewModel.ExportCsvCommand}"
+                            AutomationProperties.Name="Export As-Of CSV" />
+                    </Grid>
+
+                    <ItemsControl ItemsSource="{x:Bind ViewModel.AsOfItems, Mode=OneWay}" AutomationProperties.Name="As-Of Compliance Items">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:AsOfReportRowViewModel">
+                                <StackPanel Padding="0,4" Spacing="1">
+                                    <TextBlock Text="{x:Bind Headline}" Style="{ThemeResource BodyStrongTextBlockStyle}" />
+                                    <TextBlock Text="{x:Bind Detail}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+
+                    <TextBox
+                        Header="Export Output Preview"
+                        IsReadOnly="True"
+                        AcceptsReturn="True"
+                        MaxHeight="180"
+                        Text="{x:Bind ViewModel.ExportPreviewText, Mode=OneWay}"
+                        AutomationProperties.Name="As-Of Export Output Preview" />
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</Page>

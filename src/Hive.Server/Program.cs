@@ -126,6 +126,7 @@ if (usePostgres)
     builder.Services.AddSingleton<IPeerCacheRepository, PostgresPeerCacheRepository>();
     builder.Services.AddSingleton<IHighAvailabilityRepository, PostgresHighAvailabilityRepository>();
     builder.Services.AddSingleton<ISoftwareCentreRepository, PostgresSoftwareCentreRepository>();
+    builder.Services.AddSingleton<IQualityAssuranceRepository, PostgresQualityAssuranceRepository>();
 }
 else
 {
@@ -150,6 +151,7 @@ else
     builder.Services.AddSingleton<IPeerCacheRepository, InMemoryPeerCacheRepository>();
     builder.Services.AddSingleton<IHighAvailabilityRepository, InMemoryHighAvailabilityRepository>();
     builder.Services.AddSingleton<ISoftwareCentreRepository, InMemorySoftwareCentreRepository>();
+    builder.Services.AddSingleton<IQualityAssuranceRepository, InMemoryQualityAssuranceRepository>();
 }
 
 builder.Services.AddSingleton<DistributedWorkerLeaseCoordinator>();

@@ -86,6 +86,10 @@ public sealed class InMemoryHiveStore
     internal readonly Dictionary<Guid, SoftwareRolloutRing> SoftwareRolloutRings = new();
     internal readonly Dictionary<Guid, SoftwareCentreRequestRecord> SoftwareCentreRequests = new();
     internal readonly List<SoftwareCentreHistoryRecord> SoftwareCentreHistory = new();
+    internal readonly Dictionary<Guid, ApprovedConfigProfile> QaConfigProfiles = new();
+    internal readonly Dictionary<Guid, ValidationRecord> QaValidationRecords = new();
+    internal readonly Dictionary<Guid, ValidationException> QaValidationExceptions = new();
+    internal readonly List<ModuleIntegrityObservationRecord> QaModuleObservations = new();
 }
 
 public sealed class InMemoryDeviceRepository : IDeviceRepository

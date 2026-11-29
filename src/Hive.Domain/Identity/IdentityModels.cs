@@ -335,6 +335,34 @@ public static class ScopeAuthorizationService
         actor.HasAnyRole(HiveRole.SoftwareAdmin, HiveRole.SoftwareApprover, HiveRole.Administrator) &&
         actor.CanAccessSite(siteId);
 
+    public static bool CanViewQualityRegister(ActorIdentity actor) =>
+        !actor.IsDevice &&
+        actor.HasAnyRole(HiveRole.SoftwareApprover, HiveRole.SoftwareAdmin, HiveRole.Supervisor, HiveRole.Administrator, HiveRole.Auditor);
+
+    public static bool CanSubmitValidationRecord(ActorIdentity actor) =>
+        !actor.IsDevice &&
+        actor.HasAnyRole(HiveRole.SoftwareAdmin, HiveRole.SoftwareApprover, HiveRole.Administrator);
+
+    /// <summary>
+    /// Enforces independent quality approval: submitter/uploader cannot approve their own validation record.
+    /// </summary>
+    public static bool CanApproveValidationRecord(ActorIdentity actor, string submittedBySid) =>
+        !actor.IsDevice &&
+        actor.HasAnyRole(HiveRole.SoftwareApprover, HiveRole.Administrator) &&
+        !string.IsNullOrWhiteSpace(submittedBySid) &&
+        !string.Equals(actor.UserSid, submittedBySid, StringComparison.OrdinalIgnoreCase);
+
+    public static bool CanManageValidationExceptions(ActorIdentity actor, string siteId, string requestedBySid) =>
+        !actor.IsDevice &&
+        actor.HasAnyRole(HiveRole.SoftwareApprover, HiveRole.Administrator) &&
+        actor.CanAccessSite(siteId) &&
+        !string.IsNullOrWhiteSpace(requestedBySid) &&
+        !string.Equals(actor.UserSid, requestedBySid, StringComparison.OrdinalIgnoreCase);
+
+    public static bool CanExportQualityReport(ActorIdentity actor) =>
+        !actor.IsDevice &&
+        actor.HasAnyRole(HiveRole.SoftwareApprover, HiveRole.Administrator, HiveRole.Auditor);
+
     public static bool CanSendHeartbeat(ActorIdentity actor, Guid deviceId) =>
         actor.IsDevice &&
         actor.DeviceId == deviceId;
