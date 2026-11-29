@@ -47,3 +47,18 @@ Read the expansion requirements and specifications with the existing architectur
 
 ## Resilience architecture refinement
 [Central authority, offline resilience and selective peer assistance](02_Architecture/RESILIENCE_AND_PEER_ASSIST.md) defines PostgreSQL/SQLite boundaries, outage/reconciliation behaviour, capacity, optional package caching and optional HA. FR27–FR29 and E11–E13 extend the proposed backlog; no P2P database or new infrastructure required for LAN acceptance.
+
+## Native UI modernisation (proposed)
+
+| Document | Purpose |
+|---|---|
+| [Design system](01_Product/UI_DESIGN_SYSTEM.md) | Native Fluent/shadcn-inspired visual direction |
+| [Component registry](01_Product/UI_COMPONENT_REGISTRY.md) | Five UI libraries and shared component ownership |
+| [Page specifications](01_Product/UI_PAGE_SPECIFICATIONS.md) | Supervisor and examiner routes, current and gated features |
+| [Interaction flows](01_Product/UI_INTERACTION_FLOWS.md) | Authorised actions, offline and protected states |
+| [Modernisation roadmap](03_Implementation/UI_MODERNISATION_ROADMAP.md) | Parallel U0–U7 workstream |
+| [UI acceptance](04_Operations/UI_ACCEPTANCE_CRITERIA.md) | Accessibility, performance and security verification |
+| [Dependency review](05_Reference/UI_DEPENDENCY_REVIEW.md) | Candidate packages, compatibility and licensing gates |
+| [Browser design prototype](06_Design/hive-ui-prototype.html) | Synthetic, non-runtime interaction mockup; open locally |
+
+These proposals supplement the existing UX specification; no new production capability or acceptance is claimed.
