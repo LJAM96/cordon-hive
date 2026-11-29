@@ -8,9 +8,11 @@
 
 ---
 
-## Native agent workstream — R0 baseline & contracts landed
+## Native agent workstream — R1 workspace, SCM shell & Win32 collectors landed
 
-R0–R5 plan in [Rust agent migration](docs/03_Implementation/RUST_AGENT_MIGRATION.md) and R0 baseline/parity specification in [Rust agent R0 baseline](docs/03_Implementation/RUST_AGENT_R0_BASELINE.md). R0 deliverables (`V43` partial): 107 checked-in synthetic fixtures in `protocol/agent-v1/` (HTTP routes/contracts, IPC envelopes/framing vectors, Enrollment PoP / WoL permit / Transfer Grant signing vectors, SQLite `agent.db` schema & timestamp format, normalized `AgentOptions` defaults, enum tokens, and 40 JSON Schemas), 23 automated protocol/schema/vector tests in `tests/Hive.Windows.Tests/AgentProtocol/` (`1183/1183` total tests), and [`scripts/agent-baseline.ps1`](scripts/agent-baseline.ps1). Runtime C# vs no-agent baseline measurements remain pending (`No` Rust code yet — `R1` next). P8 remains deferred.
+R0–R5 plan in [Rust agent migration](docs/03_Implementation/RUST_AGENT_MIGRATION.md) and R0 baseline/parity specification in [Rust agent R0 baseline](docs/03_Implementation/RUST_AGENT_R0_BASELINE.md).
+- **R0 (`V43` partial):** 107 checked-in synthetic fixtures in `protocol/agent-v1/`, 23 C# protocol/schema/vector tests (`1183/1183` C# tests), and [`scripts/agent-baseline.ps1`](scripts/agent-baseline.ps1) (runtime baseline measurements pending).
+- **R1 (`V44` partial):** 5-crate Rust workspace under `native/` (`hive-protocol`, `hive-windows`, `hive-store`, `hive-transport`, `hive-agent`), Windows SCM dispatcher (`CordonHiveAgent`), bounded monotonic scheduler with `spawn_blocking` isolation, and Win32 CPU/RAM/volume/process/WTS session collectors with narrow RAII FFI wrappers (14 Rust tests + `--console --synthetic` smoke pass; zero live network/production access; `R2` SQLite/PKI/mTLS next). P8 remains deferred.
 
 ## Proposed v0.3 expansion backlog (`E1`–`E13`)
 

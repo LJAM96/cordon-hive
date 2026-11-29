@@ -1,0 +1,12 @@
+[package]
+name = "hive-transport"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+chrono.workspace = true
+hive-protocol.workspace = true
+thiserror.workspace = true
+uuid.workspace = true
