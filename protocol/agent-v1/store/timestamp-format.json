@@ -1,0 +1,6 @@
+{
+  "columnName": "outbound_queue.created_at_utc",
+  "inputDateTimeOffset": "2026-01-01T02:03:04.5000000\u002B02:00",
+  "storedSqliteText": "2026-01-01T00:03:04.5000000\u002B00:00",
+  "formatNote": "value.ToUniversalTime().ToString(\u0022O\u0022, CultureInfo.InvariantCulture)"
+}

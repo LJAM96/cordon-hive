@@ -1,0 +1,165 @@
+[
+  {
+    "name": "devices-enroll",
+    "agentMethod": "POST",
+    "serverMethod": "POST",
+    "path": "/api/v1/devices/enroll",
+    "auth": "AllowAnonymous (optional or required PoP signature via EnrollmentProofOfPossession)",
+    "requestType": "EnrollDeviceRequest",
+    "responseType": "EnrollDeviceResponse",
+    "idempotencyAndNotes": "CLI one-shot enrollment via AgentEnrollmentBootstrapper; sends X-Correlation-Id (Guid N).",
+    "successStatuses": [
+      201
+    ],
+    "errorStatusesAgentHandles": [
+      400,
+      401,
+      409,
+      422
+    ]
+  },
+  {
+    "name": "agent-heartbeat",
+    "agentMethod": "POST",
+    "serverMethod": "POST",
+    "path": "/api/v1/agent/heartbeat",
+    "auth": "DeviceOnly (client certificate mTLS mapped to active Device)",
+    "requestType": "HeartbeatRequest",
+    "responseType": "HeartbeatResponse",
+    "idempotencyAndNotes": "Sent by HeartbeatWorker every HeartbeatIntervalSeconds (default 15s); server confirms awaiting wakes and returns nextHeartbeatSeconds.",
+    "successStatuses": [
+      200
+    ],
+    "errorStatusesAgentHandles": [
+      401,
+      403
+    ]
+  },
+  {
+    "name": "agent-metrics",
+    "agentMethod": "POST",
+    "serverMethod": "POST",
+    "path": "/api/v1/agent/metrics",
+    "auth": "DeviceOnly (client certificate mTLS)",
+    "requestType": "MetricsBatchRequest",
+    "responseType": "MetricsBatchResponse",
+    "idempotencyAndNotes": "Sent by TelemetryWorker; server deduplicates by (DeviceId, BootId, SampleSequence); offline queue itemType=telemetry_batch (routine, non-coalesced).",
+    "successStatuses": [
+      200
+    ],
+    "errorStatusesAgentHandles": [
+      400,
+      401,
+      403
+    ]
+  },
+  {
+    "name": "agent-inventory",
+    "agentMethod": "PUT",
+    "serverMethod": "PUT",
+    "path": "/api/v1/agent/inventory",
+    "auth": "DeviceOnly (client certificate mTLS)",
+    "requestType": "InventorySnapshotRequest",
+    "responseType": "InventorySnapshotResponse",
+    "idempotencyAndNotes": "Sent by InventoryWorker; offline queue itemType=software_inventory (routine, coalesceKey=software_inventory).",
+    "successStatuses": [
+      200
+    ],
+    "errorStatusesAgentHandles": [
+      400,
+      401,
+      403
+    ]
+  },
+  {
+    "name": "agent-hardware",
+    "agentMethod": "POST",
+    "serverMethod": "PUT",
+    "path": "/api/v1/agent/hardware",
+    "auth": "DeviceOnly (client certificate mTLS)",
+    "requestType": "HardwareObservationRequest",
+    "responseType": "anonymous { recordedChanges }",
+    "idempotencyAndNotes": "KNOWN GAP: FleetIntelligenceWorker sends POST while FleetIntelligenceEndpoints maps PUT. Offline coalesceKey=fleet_hardware.",
+    "successStatuses": [
+      200
+    ],
+    "errorStatusesAgentHandles": [
+      400,
+      401,
+      403
+    ]
+  },
+  {
+    "name": "agent-os",
+    "agentMethod": "POST",
+    "serverMethod": "PUT",
+    "path": "/api/v1/agent/os",
+    "auth": "DeviceOnly (client certificate mTLS)",
+    "requestType": "OsObservationRequest",
+    "responseType": "anonymous { deviceId, receivedAtUtc }",
+    "idempotencyAndNotes": "KNOWN GAP: FleetIntelligenceWorker sends POST while FleetIntelligenceEndpoints maps PUT. Offline coalesceKey=fleet_os.",
+    "successStatuses": [
+      200
+    ],
+    "errorStatusesAgentHandles": [
+      400,
+      401,
+      403
+    ]
+  },
+  {
+    "name": "agent-health-events",
+    "agentMethod": "POST",
+    "serverMethod": "POST",
+    "path": "/api/v1/agent/health-events",
+    "auth": "DeviceOnly (client certificate mTLS)",
+    "requestType": "HealthEventBatchRequest",
+    "responseType": "HealthEventBatchResponse",
+    "idempotencyAndNotes": "Sent by FleetIntelligenceWorker when Events.Count \u003E 0 or LogGapDetected=true; Security channel rejected on server.",
+    "successStatuses": [
+      200
+    ],
+    "errorStatusesAgentHandles": [
+      400,
+      401,
+      403
+    ]
+  },
+  {
+    "name": "agent-wake-permits",
+    "agentMethod": "GET",
+    "serverMethod": "GET",
+    "path": "/api/v1/agent/wake-permits",
+    "auth": "DeviceOnly (client certificate mTLS)",
+    "requestType": null,
+    "responseType": "AgentWakePermitsResponse",
+    "idempotencyAndNotes": "Polled by WakeRelayWorker only when EnableWakeRelay=true; returns short-lived ECDSA P-256 signed permits.",
+    "successStatuses": [
+      200
+    ],
+    "errorStatusesAgentHandles": [
+      401,
+      403
+    ]
+  },
+  {
+    "name": "agent-wake-attempt",
+    "agentMethod": "POST",
+    "serverMethod": "POST",
+    "path": "/api/v1/agent/wake/{wakeRequestId:D}/attempt",
+    "auth": "DeviceOnly (client certificate mTLS)",
+    "requestType": "ReportWakeAttemptRequest",
+    "responseType": "WakeRequestDto",
+    "idempotencyAndNotes": "Sent by WakeRelayWorker after evaluating/sending magic packet for a permit; route param is uppercase/lowercase hyphenated UUID \u0027D\u0027.",
+    "successStatuses": [
+      200
+    ],
+    "errorStatusesAgentHandles": [
+      400,
+      401,
+      403,
+      404,
+      409
+    ]
+  }
+]

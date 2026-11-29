@@ -1,0 +1,14 @@
+[
+  {
+    "tokenHash": "ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789",
+    "hostname": "SYNTH-LAB-01",
+    "thumbprint": "0123456789abcdef0123456789abcdef01234567",
+    "expectedCanonicalChallenge": "cordon-hive-enroll-v1|abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789|SYNTH-LAB-01|0123456789ABCDEF0123456789ABCDEF01234567"
+  },
+  {
+    "tokenHash": "  AAbbCCdd00112233  ",
+    "hostname": "  SYNTH-LAB-02  ",
+    "thumbprint": "  ffeeddccbbaa99887766554433221100  ",
+    "expectedCanonicalChallenge": "cordon-hive-enroll-v1|aabbccdd00112233|SYNTH-LAB-02|FFEEDDCCBBAA99887766554433221100"
+  }
+]

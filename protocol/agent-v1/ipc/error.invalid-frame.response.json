@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "messageType": "error",
+  "correlationId": "",
+  "payloadJson": "{\u0022code\u0022:\u0022INVALID_FRAME\u0022,\u0022message\u0022:\u0022Invalid IPC frame length 65537; allowed range is 1..65536 bytes.\u0022}"
+}

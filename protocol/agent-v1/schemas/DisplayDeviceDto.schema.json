@@ -1,0 +1,36 @@
+{
+  "type": [
+    "object",
+    "null"
+  ],
+  "properties": {
+    "displayKey": {
+      "type": "string"
+    },
+    "name": {
+      "type": "string"
+    },
+    "widthPx": {
+      "type": [
+        "string",
+        "integer",
+        "null"
+      ],
+      "pattern": "^-?(?:0|[1-9]\\d*)$"
+    },
+    "heightPx": {
+      "type": [
+        "string",
+        "integer",
+        "null"
+      ],
+      "pattern": "^-?(?:0|[1-9]\\d*)$"
+    }
+  },
+  "required": [
+    "displayKey",
+    "name",
+    "widthPx",
+    "heightPx"
+  ]
+}

@@ -1,0 +1,284 @@
+[
+  {
+    "enumName": "EnrollmentState",
+    "fullTypeName": "Hive.Domain.Devices.EnrollmentState",
+    "values": [
+      {
+        "memberName": "Pending",
+        "numericValue": 0,
+        "serializedJsonToken": "0",
+        "dtoStringRepresentation": "Pending"
+      },
+      {
+        "memberName": "Active",
+        "numericValue": 1,
+        "serializedJsonToken": "1",
+        "dtoStringRepresentation": "Active"
+      },
+      {
+        "memberName": "Revoked",
+        "numericValue": 2,
+        "serializedJsonToken": "2",
+        "dtoStringRepresentation": "Revoked"
+      },
+      {
+        "memberName": "Decommissioned",
+        "numericValue": 3,
+        "serializedJsonToken": "3",
+        "dtoStringRepresentation": "Decommissioned"
+      }
+    ]
+  },
+  {
+    "enumName": "ConnectivityState",
+    "fullTypeName": "Hive.Domain.Devices.ConnectivityState",
+    "values": [
+      {
+        "memberName": "Online",
+        "numericValue": 0,
+        "serializedJsonToken": "0",
+        "dtoStringRepresentation": "Online"
+      },
+      {
+        "memberName": "Stale",
+        "numericValue": 1,
+        "serializedJsonToken": "1",
+        "dtoStringRepresentation": "Stale"
+      },
+      {
+        "memberName": "Offline",
+        "numericValue": 2,
+        "serializedJsonToken": "2",
+        "dtoStringRepresentation": "Offline"
+      }
+    ]
+  },
+  {
+    "enumName": "WakeRequestState",
+    "fullTypeName": "Hive.Domain.Power.WakeRequestState",
+    "values": [
+      {
+        "memberName": "Requested",
+        "numericValue": 0,
+        "serializedJsonToken": "0",
+        "dtoStringRepresentation": "Requested"
+      },
+      {
+        "memberName": "Queued",
+        "numericValue": 1,
+        "serializedJsonToken": "1",
+        "dtoStringRepresentation": "Queued"
+      },
+      {
+        "memberName": "Sent",
+        "numericValue": 2,
+        "serializedJsonToken": "2",
+        "dtoStringRepresentation": "Sent"
+      },
+      {
+        "memberName": "AwaitingHeartbeat",
+        "numericValue": 3,
+        "serializedJsonToken": "3",
+        "dtoStringRepresentation": "AwaitingHeartbeat"
+      },
+      {
+        "memberName": "Confirmed",
+        "numericValue": 4,
+        "serializedJsonToken": "4",
+        "dtoStringRepresentation": "Confirmed"
+      },
+      {
+        "memberName": "Timeout",
+        "numericValue": 5,
+        "serializedJsonToken": "5",
+        "dtoStringRepresentation": "Timeout"
+      },
+      {
+        "memberName": "Failed",
+        "numericValue": 6,
+        "serializedJsonToken": "6",
+        "dtoStringRepresentation": "Failed"
+      },
+      {
+        "memberName": "Cancelled",
+        "numericValue": 7,
+        "serializedJsonToken": "7",
+        "dtoStringRepresentation": "Cancelled"
+      }
+    ]
+  },
+  {
+    "enumName": "DetectionConfidence",
+    "fullTypeName": "Hive.Domain.Software.DetectionConfidence",
+    "values": [
+      {
+        "memberName": "Verified",
+        "numericValue": 0,
+        "serializedJsonToken": "0",
+        "dtoStringRepresentation": "Verified"
+      },
+      {
+        "memberName": "Partial",
+        "numericValue": 1,
+        "serializedJsonToken": "1",
+        "dtoStringRepresentation": "Partial"
+      },
+      {
+        "memberName": "Unknown",
+        "numericValue": 2,
+        "serializedJsonToken": "2",
+        "dtoStringRepresentation": "Unknown"
+      }
+    ]
+  },
+  {
+    "enumName": "DeploymentState",
+    "fullTypeName": "Hive.Domain.Deployments.DeploymentState",
+    "values": [
+      {
+        "memberName": "Pending",
+        "numericValue": 0,
+        "serializedJsonToken": "0",
+        "dtoStringRepresentation": "Pending"
+      },
+      {
+        "memberName": "Downloading",
+        "numericValue": 1,
+        "serializedJsonToken": "1",
+        "dtoStringRepresentation": "Downloading"
+      },
+      {
+        "memberName": "Staged",
+        "numericValue": 2,
+        "serializedJsonToken": "2",
+        "dtoStringRepresentation": "Staged"
+      },
+      {
+        "memberName": "Deferred",
+        "numericValue": 3,
+        "serializedJsonToken": "3",
+        "dtoStringRepresentation": "Deferred"
+      },
+      {
+        "memberName": "Installing",
+        "numericValue": 4,
+        "serializedJsonToken": "4",
+        "dtoStringRepresentation": "Installing"
+      },
+      {
+        "memberName": "Verifying",
+        "numericValue": 5,
+        "serializedJsonToken": "5",
+        "dtoStringRepresentation": "Verifying"
+      },
+      {
+        "memberName": "Verified",
+        "numericValue": 6,
+        "serializedJsonToken": "6",
+        "dtoStringRepresentation": "Verified"
+      },
+      {
+        "memberName": "PendingReboot",
+        "numericValue": 7,
+        "serializedJsonToken": "7",
+        "dtoStringRepresentation": "PendingReboot"
+      },
+      {
+        "memberName": "Failed",
+        "numericValue": 8,
+        "serializedJsonToken": "8",
+        "dtoStringRepresentation": "Failed"
+      },
+      {
+        "memberName": "Unknown",
+        "numericValue": 9,
+        "serializedJsonToken": "9",
+        "dtoStringRepresentation": "Unknown"
+      },
+      {
+        "memberName": "Cancelled",
+        "numericValue": 10,
+        "serializedJsonToken": "10",
+        "dtoStringRepresentation": "Cancelled"
+      }
+    ]
+  },
+  {
+    "enumName": "DeploymentPolicy",
+    "fullTypeName": "Hive.Domain.Deployments.DeploymentPolicy",
+    "values": [
+      {
+        "memberName": "Mandatory",
+        "numericValue": 0,
+        "serializedJsonToken": "0",
+        "dtoStringRepresentation": "Mandatory"
+      },
+      {
+        "memberName": "Optional",
+        "numericValue": 1,
+        "serializedJsonToken": "1",
+        "dtoStringRepresentation": "Optional"
+      },
+      {
+        "memberName": "NotifyOnly",
+        "numericValue": 2,
+        "serializedJsonToken": "2",
+        "dtoStringRepresentation": "NotifyOnly"
+      },
+      {
+        "memberName": "RingPilot",
+        "numericValue": 3,
+        "serializedJsonToken": "3",
+        "dtoStringRepresentation": "RingPilot"
+      }
+    ]
+  },
+  {
+    "enumName": "DriveType",
+    "fullTypeName": "System.IO.DriveType",
+    "values": [
+      {
+        "memberName": "Unknown",
+        "numericValue": 0,
+        "serializedJsonToken": "0",
+        "dtoStringRepresentation": "Unknown"
+      },
+      {
+        "memberName": "NoRootDirectory",
+        "numericValue": 1,
+        "serializedJsonToken": "1",
+        "dtoStringRepresentation": "NoRootDirectory"
+      },
+      {
+        "memberName": "Removable",
+        "numericValue": 2,
+        "serializedJsonToken": "2",
+        "dtoStringRepresentation": "Removable"
+      },
+      {
+        "memberName": "Fixed",
+        "numericValue": 3,
+        "serializedJsonToken": "3",
+        "dtoStringRepresentation": "Fixed"
+      },
+      {
+        "memberName": "Network",
+        "numericValue": 4,
+        "serializedJsonToken": "4",
+        "dtoStringRepresentation": "Network"
+      },
+      {
+        "memberName": "CDRom",
+        "numericValue": 5,
+        "serializedJsonToken": "5",
+        "dtoStringRepresentation": "CDRom"
+      },
+      {
+        "memberName": "Ram",
+        "numericValue": 6,
+        "serializedJsonToken": "6",
+        "dtoStringRepresentation": "Ram"
+      }
+    ]
+  }
+]

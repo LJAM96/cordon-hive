@@ -1,0 +1,14 @@
+{
+  "bootId": "22222222-2222-2222-2222-222222222222",
+  "sequence": 1,
+  "observedAtUtc": "2026-01-01T00:00:00+00:00",
+  "cpu": null,
+  "gpus": [],
+  "memory": null,
+  "managedDisks": [],
+  "networkAdapters": [],
+  "systemBoard": null,
+  "displays": [],
+  "source": "WindowsNativeReadOnly",
+  "confidence": "Unknown"
+}

@@ -1,0 +1,104 @@
+{
+  "type": [
+    "object",
+    "null"
+  ],
+  "properties": {
+    "bootId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "sequence": {
+      "type": [
+        "string",
+        "integer"
+      ],
+      "pattern": "^-?(?:0|[1-9]\\d*)$"
+    },
+    "observedAtUtc": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "edition": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "architecture": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "displayVersion": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "buildNumber": {
+      "type": [
+        "string",
+        "integer",
+        "null"
+      ],
+      "pattern": "^-?(?:0|[1-9]\\d*)$"
+    },
+    "ubr": {
+      "type": [
+        "string",
+        "integer",
+        "null"
+      ],
+      "pattern": "^-?(?:0|[1-9]\\d*)$"
+    },
+    "installDateUtc": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time"
+    },
+    "observedKbs": {
+      "type": "array",
+      "items": {
+        "type": [
+          "string",
+          "null"
+        ]
+      }
+    },
+    "pendingRestart": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "bitLockerStatus": {
+      "type": "string"
+    },
+    "source": {
+      "type": "string"
+    },
+    "confidence": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "bootId",
+    "sequence",
+    "observedAtUtc",
+    "edition",
+    "architecture",
+    "displayVersion",
+    "buildNumber",
+    "ubr",
+    "installDateUtc",
+    "observedKbs",
+    "pendingRestart",
+    "bitLockerStatus",
+    "source",
+    "confidence"
+  ]
+}

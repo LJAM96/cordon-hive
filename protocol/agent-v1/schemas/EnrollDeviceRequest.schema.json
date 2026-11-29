@@ -1,0 +1,47 @@
+{
+  "type": [
+    "object",
+    "null"
+  ],
+  "properties": {
+    "token": {
+      "type": "string"
+    },
+    "hostname": {
+      "type": "string"
+    },
+    "certificateThumbprint": {
+      "type": "string"
+    },
+    "assetNumber": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "agentVersion": {
+      "type": "string"
+    },
+    "certificatePem": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "default": null
+    },
+    "proofOfPossessionSignatureBase64": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "default": null
+    }
+  },
+  "required": [
+    "token",
+    "hostname",
+    "certificateThumbprint",
+    "assetNumber",
+    "agentVersion"
+  ]
+}

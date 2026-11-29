@@ -1,0 +1,18 @@
+{
+  "bootId": "22222222-2222-2222-2222-222222222222",
+  "sequence": 2,
+  "observedAtUtc": "2026-01-01T00:00:00+00:00",
+  "edition": "Enterprise",
+  "architecture": "X64",
+  "displayVersion": "24H2",
+  "buildNumber": 26100,
+  "ubr": 2033,
+  "installDateUtc": "2025-12-02T00:00:00+00:00",
+  "observedKbs": [
+    "KB5044284"
+  ],
+  "pendingRestart": false,
+  "bitLockerStatus": "Protected",
+  "source": "WindowsRegistry",
+  "confidence": "Partial"
+}

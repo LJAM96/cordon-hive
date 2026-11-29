@@ -1,0 +1,31 @@
+{
+  "type": [
+    "object",
+    "null"
+  ],
+  "properties": {
+    "policyRevision": {
+      "type": [
+        "string",
+        "integer"
+      ],
+      "pattern": "^-?(?:0|[1-9]\\d*)$"
+    },
+    "serverTimeUtc": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "nextHeartbeatSeconds": {
+      "type": [
+        "string",
+        "integer"
+      ],
+      "pattern": "^-?(?:0|[1-9]\\d*)$"
+    }
+  },
+  "required": [
+    "policyRevision",
+    "serverTimeUtc",
+    "nextHeartbeatSeconds"
+  ]
+}

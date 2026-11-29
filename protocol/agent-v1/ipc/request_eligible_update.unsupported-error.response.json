@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "messageType": "error",
+  "correlationId": "000102030405060708090a0b0c0d0e0f",
+  "payloadJson": "{\u0022code\u0022:\u0022UNSUPPORTED_MESSAGE_TYPE\u0022,\u0022message\u0022:\u0022Message type \\u0027request_eligible_update\\u0027 is not supported.\u0022}"
+}

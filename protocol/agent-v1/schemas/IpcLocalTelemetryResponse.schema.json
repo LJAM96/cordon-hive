@@ -1,0 +1,220 @@
+{
+  "type": [
+    "object",
+    "null"
+  ],
+  "properties": {
+    "latestSample": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "bootId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "sampleSequence": {
+          "type": [
+            "string",
+            "integer"
+          ],
+          "pattern": "^-?(?:0|[1-9]\\d*)$"
+        },
+        "sampledAtUtc": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "cpuPercent": {
+          "type": [
+            "string",
+            "number",
+            "null"
+          ],
+          "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$"
+        },
+        "memoryUsedPercent": {
+          "type": [
+            "string",
+            "number",
+            "null"
+          ],
+          "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$"
+        },
+        "memoryUsedBytes": {
+          "type": [
+            "string",
+            "integer",
+            "null"
+          ],
+          "pattern": "^-?(?:0|[1-9]\\d*)$"
+        },
+        "memoryTotalBytes": {
+          "type": [
+            "string",
+            "integer",
+            "null"
+          ],
+          "pattern": "^-?(?:0|[1-9]\\d*)$"
+        },
+        "gpuPercent": {
+          "type": [
+            "string",
+            "number",
+            "null"
+          ],
+          "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$"
+        },
+        "diskActivePercent": {
+          "type": [
+            "string",
+            "number",
+            "null"
+          ],
+          "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$"
+        }
+      },
+      "required": [
+        "bootId",
+        "sampleSequence",
+        "sampledAtUtc",
+        "cpuPercent",
+        "memoryUsedPercent",
+        "memoryUsedBytes",
+        "memoryTotalBytes",
+        "gpuPercent",
+        "diskActivePercent"
+      ]
+    },
+    "volumes": {
+      "type": "array",
+      "items": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "properties": {
+          "volumeId": {
+            "type": "string"
+          },
+          "driveType": {
+            "type": "string"
+          },
+          "totalBytes": {
+            "type": [
+              "string",
+              "integer"
+            ],
+            "pattern": "^-?(?:0|[1-9]\\d*)$"
+          },
+          "freeBytes": {
+            "type": [
+              "string",
+              "integer"
+            ],
+            "pattern": "^-?(?:0|[1-9]\\d*)$"
+          },
+          "observedAtUtc": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "volumeId",
+          "driveType",
+          "totalBytes",
+          "freeBytes",
+          "observedAtUtc"
+        ]
+      }
+    },
+    "latestProcessSnapshot": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "snapshotId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "sampledAtUtc": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "processes": {
+          "type": "array",
+          "items": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "imageName": {
+                "type": "string"
+              },
+              "pid": {
+                "type": [
+                  "string",
+                  "integer"
+                ],
+                "pattern": "^-?(?:0|[1-9]\\d*)$"
+              },
+              "startTimeUtc": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time"
+              },
+              "cpuPercent": {
+                "type": [
+                  "string",
+                  "number",
+                  "null"
+                ],
+                "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$"
+              },
+              "workingSetBytes": {
+                "type": [
+                  "string",
+                  "integer"
+                ],
+                "pattern": "^-?(?:0|[1-9]\\d*)$"
+              }
+            },
+            "required": [
+              "imageName",
+              "pid",
+              "startTimeUtc",
+              "cpuPercent",
+              "workingSetBytes"
+            ]
+          }
+        }
+      },
+      "required": [
+        "snapshotId",
+        "sampledAtUtc",
+        "processes"
+      ]
+    },
+    "connectivityState": {
+      "type": "string"
+    },
+    "lastHeartbeatUtc": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time"
+    }
+  },
+  "required": [
+    "latestSample",
+    "volumes",
+    "latestProcessSnapshot",
+    "connectivityState",
+    "lastHeartbeatUtc"
+  ]
+}

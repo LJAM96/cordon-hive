@@ -1,0 +1,20 @@
+{
+  "bootId": "22222222-2222-2222-2222-222222222222",
+  "sequence": 2,
+  "logGapDetected": false,
+  "gapReason": null,
+  "events": [
+    {
+      "channel": "System",
+      "provider": "Microsoft-Windows-Ntfs",
+      "eventId": 55,
+      "level": "Warning",
+      "category": "Storage",
+      "sanitisedReason": "Volume file system corruption warning reported.",
+      "recordId": 1001,
+      "channelGeneration": 1,
+      "occurredAtUtc": "2025-12-31T23:58:00+00:00",
+      "occurrenceCount": 1
+    }
+  ]
+}

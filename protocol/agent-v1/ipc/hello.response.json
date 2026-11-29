@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "messageType": "hello",
+  "correlationId": "000102030405060708090a0b0c0d0e0f",
+  "payloadJson": "{\u0022serverVersion\u0022:1,\u0022agentVersion\u0022:\u00221.0.0.0\u0022,\u0022authenticatedCallerSid\u0022:\u0022S-1-5-21-1000-2000-3000-1001\u0022}"
+}

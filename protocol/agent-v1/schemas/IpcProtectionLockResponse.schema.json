@@ -1,0 +1,33 @@
+{
+  "type": [
+    "object",
+    "null"
+  ],
+  "properties": {
+    "protectedModeActive": {
+      "type": "boolean"
+    },
+    "reasonCode": {
+      "type": "string"
+    },
+    "lockedBySid": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "updatedUtc": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time"
+    }
+  },
+  "required": [
+    "protectedModeActive",
+    "reasonCode",
+    "lockedBySid",
+    "updatedUtc"
+  ]
+}

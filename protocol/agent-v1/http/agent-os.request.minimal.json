@@ -1,0 +1,16 @@
+{
+  "bootId": "22222222-2222-2222-2222-222222222222",
+  "sequence": 1,
+  "observedAtUtc": "2026-01-01T00:00:00+00:00",
+  "edition": null,
+  "architecture": null,
+  "displayVersion": null,
+  "buildNumber": null,
+  "ubr": null,
+  "installDateUtc": null,
+  "observedKbs": [],
+  "pendingRestart": null,
+  "bitLockerStatus": "Unknown",
+  "source": "WindowsRegistry",
+  "confidence": "Unknown"
+}

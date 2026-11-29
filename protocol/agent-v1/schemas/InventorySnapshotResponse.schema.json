@@ -1,0 +1,23 @@
+{
+  "type": [
+    "object",
+    "null"
+  ],
+  "properties": {
+    "storedCount": {
+      "type": [
+        "string",
+        "integer"
+      ],
+      "pattern": "^-?(?:0|[1-9]\\d*)$"
+    },
+    "serverTimeUtc": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "required": [
+    "storedCount",
+    "serverTimeUtc"
+  ]
+}

@@ -1,0 +1,71 @@
+{
+  "type": [
+    "object",
+    "null"
+  ],
+  "properties": {
+    "snapshotId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "sampledAtUtc": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "processes": {
+      "type": "array",
+      "items": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "properties": {
+          "imageName": {
+            "type": "string"
+          },
+          "pid": {
+            "type": [
+              "string",
+              "integer"
+            ],
+            "pattern": "^-?(?:0|[1-9]\\d*)$"
+          },
+          "startTimeUtc": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "cpuPercent": {
+            "type": [
+              "string",
+              "number",
+              "null"
+            ],
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$"
+          },
+          "workingSetBytes": {
+            "type": [
+              "string",
+              "integer"
+            ],
+            "pattern": "^-?(?:0|[1-9]\\d*)$"
+          }
+        },
+        "required": [
+          "imageName",
+          "pid",
+          "startTimeUtc",
+          "cpuPercent",
+          "workingSetBytes"
+        ]
+      }
+    }
+  },
+  "required": [
+    "snapshotId",
+    "sampledAtUtc",
+    "processes"
+  ]
+}

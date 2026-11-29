@@ -1,0 +1,39 @@
+{
+  "type": [
+    "object",
+    "null"
+  ],
+  "properties": {
+    "volumeId": {
+      "type": "string"
+    },
+    "driveType": {
+      "type": "string"
+    },
+    "totalBytes": {
+      "type": [
+        "string",
+        "integer"
+      ],
+      "pattern": "^-?(?:0|[1-9]\\d*)$"
+    },
+    "freeBytes": {
+      "type": [
+        "string",
+        "integer"
+      ],
+      "pattern": "^-?(?:0|[1-9]\\d*)$"
+    },
+    "observedAtUtc": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "required": [
+    "volumeId",
+    "driveType",
+    "totalBytes",
+    "freeBytes",
+    "observedAtUtc"
+  ]
+}

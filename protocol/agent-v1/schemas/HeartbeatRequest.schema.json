@@ -1,0 +1,85 @@
+{
+  "type": [
+    "object",
+    "null"
+  ],
+  "properties": {
+    "bootId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "agentVersion": {
+      "type": "string"
+    },
+    "capabilities": {
+      "type": "array",
+      "items": {
+        "type": [
+          "string",
+          "null"
+        ]
+      }
+    },
+    "sessions": {
+      "type": "array",
+      "items": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "properties": {
+          "sessionId": {
+            "type": [
+              "string",
+              "integer"
+            ],
+            "pattern": "^-?(?:0|[1-9]\\d*)$"
+          },
+          "userSid": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sessionState": {
+            "type": "string"
+          },
+          "observedAtUtc": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "sessionId",
+          "userSid",
+          "sessionState",
+          "observedAtUtc"
+        ]
+      }
+    },
+    "hostname": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "protectedModeActive": {
+      "type": "boolean",
+      "default": false
+    },
+    "protectedModeReason": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "default": null
+    }
+  },
+  "required": [
+    "bootId",
+    "agentVersion",
+    "capabilities",
+    "sessions",
+    "hostname"
+  ]
+}

@@ -1,0 +1,25 @@
+{
+  "type": [
+    "object",
+    "null"
+  ],
+  "properties": {
+    "accepted": {
+      "type": "boolean"
+    },
+    "reasonCode": {
+      "type": "string"
+    },
+    "message": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "accepted",
+    "reasonCode",
+    "message"
+  ]
+}

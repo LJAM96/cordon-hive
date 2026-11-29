@@ -1,0 +1,1 @@
+{"bootId":"22222222-2222-2222-2222-222222222222","agentVersion":"1.0.0.0","capabilities":["p1-heartbeat","p1-ipc","p2-telemetry"],"sessions":[{"sessionId":1,"userSid":"S-1-5-21-1000-2000-3000-1001","sessionState":"Active","observedAtUtc":"2026-01-01T00:00:00+00:00"}],"hostname":"SYNTH-LAB-01","protectedModeActive":true,"protectedModeReason":"manual_protection_lock"}

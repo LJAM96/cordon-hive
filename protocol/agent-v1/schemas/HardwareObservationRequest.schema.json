@@ -1,0 +1,418 @@
+{
+  "type": [
+    "object",
+    "null"
+  ],
+  "properties": {
+    "bootId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "sequence": {
+      "type": [
+        "string",
+        "integer"
+      ],
+      "pattern": "^-?(?:0|[1-9]\\d*)$"
+    },
+    "observedAtUtc": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "cpu": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "logicalCores": {
+          "type": [
+            "string",
+            "integer"
+          ],
+          "pattern": "^-?(?:0|[1-9]\\d*)$"
+        },
+        "physicalCores": {
+          "type": [
+            "string",
+            "integer"
+          ],
+          "pattern": "^-?(?:0|[1-9]\\d*)$"
+        },
+        "maxClockMhz": {
+          "type": [
+            "string",
+            "number",
+            "null"
+          ],
+          "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$"
+        },
+        "temperatureCelsius": {
+          "type": [
+            "string",
+            "number",
+            "null"
+          ],
+          "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$"
+        },
+        "isThrottling": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "reasonIfUnavailable": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "name",
+        "logicalCores",
+        "physicalCores",
+        "maxClockMhz",
+        "temperatureCelsius",
+        "isThrottling"
+      ]
+    },
+    "gpus": {
+      "type": "array",
+      "items": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "driverVersion": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "dedicatedVramBytes": {
+            "type": [
+              "string",
+              "integer",
+              "null"
+            ],
+            "pattern": "^-?(?:0|[1-9]\\d*)$"
+          },
+          "temperatureCelsius": {
+            "type": [
+              "string",
+              "number",
+              "null"
+            ],
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$"
+          },
+          "reasonIfUnavailable": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          }
+        },
+        "required": [
+          "name",
+          "driverVersion",
+          "dedicatedVramBytes",
+          "temperatureCelsius"
+        ]
+      }
+    },
+    "memory": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "totalBytes": {
+          "type": [
+            "string",
+            "integer"
+          ],
+          "pattern": "^-?(?:0|[1-9]\\d*)$"
+        },
+        "availableBytes": {
+          "type": [
+            "string",
+            "integer",
+            "null"
+          ],
+          "pattern": "^-?(?:0|[1-9]\\d*)$"
+        },
+        "configuredSpeedMhz": {
+          "type": [
+            "string",
+            "integer",
+            "null"
+          ],
+          "pattern": "^-?(?:0|[1-9]\\d*)$"
+        },
+        "slotCount": {
+          "type": [
+            "string",
+            "integer",
+            "null"
+          ],
+          "pattern": "^-?(?:0|[1-9]\\d*)$"
+        },
+        "reasonIfUnavailable": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "totalBytes",
+        "availableBytes",
+        "configuredSpeedMhz",
+        "slotCount"
+      ]
+    },
+    "managedDisks": {
+      "type": "array",
+      "items": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "properties": {
+          "diskKey": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "firmwareVersion": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "serialNumber": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "capacityBytes": {
+            "type": [
+              "string",
+              "integer",
+              "null"
+            ],
+            "pattern": "^-?(?:0|[1-9]\\d*)$"
+          },
+          "temperatureCelsius": {
+            "type": [
+              "string",
+              "number",
+              "null"
+            ],
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$"
+          },
+          "wearPercentRemaining": {
+            "type": [
+              "string",
+              "integer",
+              "null"
+            ],
+            "pattern": "^-?(?:0|[1-9]\\d*)$"
+          },
+          "healthStatus": {
+            "type": "string"
+          },
+          "reasonIfUnavailable": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "default": null
+          }
+        },
+        "required": [
+          "diskKey",
+          "model",
+          "firmwareVersion",
+          "serialNumber",
+          "capacityBytes",
+          "temperatureCelsius",
+          "wearPercentRemaining",
+          "healthStatus"
+        ]
+      }
+    },
+    "networkAdapters": {
+      "type": "array",
+      "items": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "properties": {
+          "adapterKey": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "macAddress": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "linkSpeedBitsPerSec": {
+            "type": [
+              "string",
+              "integer",
+              "null"
+            ],
+            "pattern": "^-?(?:0|[1-9]\\d*)$"
+          },
+          "isUp": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "adapterKey",
+          "description",
+          "macAddress",
+          "linkSpeedBitsPerSec",
+          "isUp"
+        ]
+      }
+    },
+    "systemBoard": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "properties": {
+        "manufacturer": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "model": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "serialNumber": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "biosVersion": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "tpmPresent": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "tpmReady": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "secureBootEnabled": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "manufacturer",
+        "model",
+        "serialNumber",
+        "biosVersion",
+        "tpmPresent",
+        "tpmReady",
+        "secureBootEnabled"
+      ]
+    },
+    "displays": {
+      "type": "array",
+      "items": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "properties": {
+          "displayKey": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "widthPx": {
+            "type": [
+              "string",
+              "integer",
+              "null"
+            ],
+            "pattern": "^-?(?:0|[1-9]\\d*)$"
+          },
+          "heightPx": {
+            "type": [
+              "string",
+              "integer",
+              "null"
+            ],
+            "pattern": "^-?(?:0|[1-9]\\d*)$"
+          }
+        },
+        "required": [
+          "displayKey",
+          "name",
+          "widthPx",
+          "heightPx"
+        ]
+      }
+    },
+    "source": {
+      "type": "string"
+    },
+    "confidence": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "bootId",
+    "sequence",
+    "observedAtUtc",
+    "cpu",
+    "gpus",
+    "memory",
+    "managedDisks",
+    "networkAdapters",
+    "systemBoard",
+    "displays",
+    "source",
+    "confidence"
+  ]
+}

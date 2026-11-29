@@ -1,0 +1,71 @@
+{
+  "bootId": "22222222-2222-2222-2222-222222222222",
+  "sequence": 2,
+  "observedAtUtc": "2026-01-01T00:00:00+00:00",
+  "cpu": {
+    "name": "Synthetic x64 Processor",
+    "logicalCores": 16,
+    "physicalCores": 8,
+    "maxClockMhz": 3800,
+    "temperatureCelsius": null,
+    "isThrottling": null,
+    "reasonIfUnavailable": "NotQueriedSafely"
+  },
+  "gpus": [
+    {
+      "name": "Synthetic Display Adapter",
+      "driverVersion": "31.0.0.1",
+      "dedicatedVramBytes": 8589934592,
+      "temperatureCelsius": null,
+      "reasonIfUnavailable": "NotQueriedSafely"
+    }
+  ],
+  "memory": {
+    "totalBytes": 34359738368,
+    "availableBytes": 25769803776,
+    "configuredSpeedMhz": null,
+    "slotCount": null,
+    "reasonIfUnavailable": null
+  },
+  "managedDisks": [
+    {
+      "diskKey": "C:",
+      "model": "FixedDrive",
+      "firmwareVersion": null,
+      "serialNumber": null,
+      "capacityBytes": 1073741824000,
+      "temperatureCelsius": null,
+      "wearPercentRemaining": null,
+      "healthStatus": "Unknown",
+      "reasonIfUnavailable": "NotQueriedSafely"
+    }
+  ],
+  "networkAdapters": [
+    {
+      "adapterKey": "eth0",
+      "description": "Synthetic Gigabit Ethernet",
+      "macAddress": "02:00:00:00:00:01",
+      "linkSpeedBitsPerSec": 1000000000,
+      "isUp": true
+    }
+  ],
+  "systemBoard": {
+    "manufacturer": "Synthetic Corp",
+    "model": "Workstation-X1",
+    "serialNumber": "SN-SYNTH-0001",
+    "biosVersion": "1.4.0",
+    "tpmPresent": true,
+    "tpmReady": true,
+    "secureBootEnabled": true
+  },
+  "displays": [
+    {
+      "displayKey": "DISPLAY1",
+      "name": "Synthetic Monitor 27",
+      "widthPx": 2560,
+      "heightPx": 1440
+    }
+  ],
+  "source": "WindowsNativeReadOnly",
+  "confidence": "Partial"
+}

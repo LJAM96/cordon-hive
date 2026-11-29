@@ -1,0 +1,93 @@
+{
+  "type": [
+    "object",
+    "null"
+  ],
+  "properties": {
+    "wakeRequestId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "targetDeviceId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "targetHostname": {
+      "type": "string"
+    },
+    "siteId": {
+      "type": "string"
+    },
+    "state": {
+      "type": "string"
+    },
+    "reason": {
+      "type": "string"
+    },
+    "requestedBySid": {
+      "type": "string"
+    },
+    "assignedRelayDeviceId": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "uuid"
+    },
+    "createdAtUtc": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "scheduledForUtc": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time"
+    },
+    "expiresAtUtc": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "sentAtUtc": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time"
+    },
+    "confirmedAtUtc": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time"
+    },
+    "followUpRdpRequested": {
+      "type": "boolean"
+    },
+    "lastMessage": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "wakeRequestId",
+    "targetDeviceId",
+    "targetHostname",
+    "siteId",
+    "state",
+    "reason",
+    "requestedBySid",
+    "assignedRelayDeviceId",
+    "createdAtUtc",
+    "scheduledForUtc",
+    "expiresAtUtc",
+    "sentAtUtc",
+    "confirmedAtUtc",
+    "followUpRdpRequested",
+    "lastMessage"
+  ]
+}

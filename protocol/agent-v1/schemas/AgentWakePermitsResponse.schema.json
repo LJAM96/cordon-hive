@@ -1,0 +1,91 @@
+{
+  "type": [
+    "object",
+    "null"
+  ],
+  "properties": {
+    "serverUtc": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "permitSigningPublicKeyPem": {
+      "type": "string"
+    },
+    "permits": {
+      "type": "array",
+      "items": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "properties": {
+          "permitId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "wakeRequestId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "relayDeviceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "targetDeviceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "targetMacAddress": {
+            "type": "string"
+          },
+          "approvedSubnetCidr": {
+            "type": "string"
+          },
+          "approvedBroadcastAddress": {
+            "type": "string"
+          },
+          "udpPort": {
+            "type": [
+              "string",
+              "integer"
+            ],
+            "pattern": "^-?(?:0|[1-9]\\d*)$"
+          },
+          "issuedAtUtc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expiresAtUtc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "signatureBase64": {
+            "type": "string"
+          },
+          "keyId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "permitId",
+          "wakeRequestId",
+          "relayDeviceId",
+          "targetDeviceId",
+          "targetMacAddress",
+          "approvedSubnetCidr",
+          "approvedBroadcastAddress",
+          "udpPort",
+          "issuedAtUtc",
+          "expiresAtUtc",
+          "signatureBase64",
+          "keyId"
+        ]
+      }
+    }
+  },
+  "required": [
+    "serverUtc",
+    "permitSigningPublicKeyPem",
+    "permits"
+  ]
+}

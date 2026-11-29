@@ -1,0 +1,17 @@
+{
+  "samples": [
+    {
+      "bootId": "22222222-2222-2222-2222-222222222222",
+      "sampleSequence": 1,
+      "sampledAtUtc": "2026-01-01T00:00:00+00:00",
+      "cpuPercent": null,
+      "memoryUsedPercent": null,
+      "memoryUsedBytes": null,
+      "memoryTotalBytes": null,
+      "gpuPercent": null,
+      "diskActivePercent": null
+    }
+  ],
+  "volumes": null,
+  "processSnapshot": null
+}

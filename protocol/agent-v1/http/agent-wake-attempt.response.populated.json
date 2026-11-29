@@ -1,0 +1,17 @@
+{
+  "wakeRequestId": "44444444-4444-4444-4444-444444444444",
+  "targetDeviceId": "77777777-7777-7777-7777-777777777777",
+  "targetHostname": "SYNTH-TARGET-01",
+  "siteId": "lab-a",
+  "state": "AwaitingHeartbeat",
+  "reason": "Remote examination session",
+  "requestedBySid": "S-1-5-21-1000-2000-3000-500",
+  "assignedRelayDeviceId": "66666666-6666-6666-6666-666666666666",
+  "createdAtUtc": "2026-01-01T00:00:00+00:00",
+  "scheduledForUtc": "2026-01-01T00:01:00+00:00",
+  "expiresAtUtc": "2026-01-01T00:15:00+00:00",
+  "sentAtUtc": "2026-01-01T00:00:10+00:00",
+  "confirmedAtUtc": null,
+  "followUpRdpRequested": true,
+  "lastMessage": "Magic packet sent (102 bytes)."
+}

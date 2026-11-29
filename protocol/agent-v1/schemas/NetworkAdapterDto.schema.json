@@ -1,0 +1,38 @@
+{
+  "type": [
+    "object",
+    "null"
+  ],
+  "properties": {
+    "adapterKey": {
+      "type": "string"
+    },
+    "description": {
+      "type": "string"
+    },
+    "macAddress": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "linkSpeedBitsPerSec": {
+      "type": [
+        "string",
+        "integer",
+        "null"
+      ],
+      "pattern": "^-?(?:0|[1-9]\\d*)$"
+    },
+    "isUp": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "adapterKey",
+    "description",
+    "macAddress",
+    "linkSpeedBitsPerSec",
+    "isUp"
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "token": "synthetic-token-0001",
+  "hostname": "SYNTH-LAB-01",
+  "certificateThumbprint": "0123456789ABCDEF0123456789ABCDEF01234567",
+  "assetNumber": null,
+  "agentVersion": "1.0.0.0",
+  "certificatePem": null,
+  "proofOfPossessionSignatureBase64": null
+}

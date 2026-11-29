@@ -1,0 +1,13 @@
+{
+  "bootId": "22222222-2222-2222-2222-222222222222",
+  "agentVersion": "1.0.0.0",
+  "capabilities": [
+    "p1-heartbeat",
+    "p1-ipc",
+    "p2-telemetry"
+  ],
+  "sessions": [],
+  "hostname": null,
+  "protectedModeActive": false,
+  "protectedModeReason": null
+}

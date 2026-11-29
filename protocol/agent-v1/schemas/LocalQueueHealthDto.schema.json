@@ -1,0 +1,106 @@
+{
+  "type": [
+    "object",
+    "null"
+  ],
+  "properties": {
+    "totalPendingCount": {
+      "type": [
+        "string",
+        "integer"
+      ],
+      "pattern": "^-?(?:0|[1-9]\\d*)$"
+    },
+    "criticalPendingCount": {
+      "type": [
+        "string",
+        "integer"
+      ],
+      "pattern": "^-?(?:0|[1-9]\\d*)$"
+    },
+    "routinePendingCount": {
+      "type": [
+        "string",
+        "integer"
+      ],
+      "pattern": "^-?(?:0|[1-9]\\d*)$"
+    },
+    "totalPendingBytes": {
+      "type": [
+        "string",
+        "integer"
+      ],
+      "pattern": "^-?(?:0|[1-9]\\d*)$"
+    },
+    "maxQueueBytes": {
+      "type": [
+        "string",
+        "integer"
+      ],
+      "pattern": "^-?(?:0|[1-9]\\d*)$"
+    },
+    "droppedRoutineCount": {
+      "type": [
+        "string",
+        "integer"
+      ],
+      "pattern": "^-?(?:0|[1-9]\\d*)$"
+    },
+    "droppedExpiredCount": {
+      "type": [
+        "string",
+        "integer"
+      ],
+      "pattern": "^-?(?:0|[1-9]\\d*)$"
+    },
+    "coalescedCount": {
+      "type": [
+        "string",
+        "integer"
+      ],
+      "pattern": "^-?(?:0|[1-9]\\d*)$"
+    },
+    "criticalPersistenceDegraded": {
+      "type": "boolean"
+    },
+    "degradedReason": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "lastSuccessfulSyncUtc": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time"
+    },
+    "oldestPendingOccurredUtc": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time"
+    },
+    "capturedAtUtc": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "required": [
+    "totalPendingCount",
+    "criticalPendingCount",
+    "routinePendingCount",
+    "totalPendingBytes",
+    "maxQueueBytes",
+    "droppedRoutineCount",
+    "droppedExpiredCount",
+    "coalescedCount",
+    "criticalPersistenceDegraded",
+    "degradedReason",
+    "lastSuccessfulSyncUtc",
+    "oldestPendingOccurredUtc",
+    "capturedAtUtc"
+  ]
+}

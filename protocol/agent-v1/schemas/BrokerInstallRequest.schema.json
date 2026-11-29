@@ -1,0 +1,29 @@
+{
+  "type": [
+    "object",
+    "null"
+  ],
+  "properties": {
+    "targetId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "releaseId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "manifestDigest": {
+      "type": "string"
+    },
+    "leaseId": {
+      "type": "string",
+      "format": "uuid"
+    }
+  },
+  "required": [
+    "targetId",
+    "releaseId",
+    "manifestDigest",
+    "leaseId"
+  ]
+}

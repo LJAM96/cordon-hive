@@ -1,0 +1,22 @@
+{
+  "type": [
+    "object",
+    "null"
+  ],
+  "properties": {
+    "clientVersion": {
+      "type": [
+        "string",
+        "integer"
+      ],
+      "pattern": "^-?(?:0|[1-9]\\d*)$"
+    },
+    "clientName": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "clientVersion",
+    "clientName"
+  ]
+}
