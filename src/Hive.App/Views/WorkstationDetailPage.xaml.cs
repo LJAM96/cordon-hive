@@ -1,6 +1,7 @@
 using Hive.App.Services;
 using Hive.App.ViewModels;
 using Hive.Contracts;
+using Hive.Domain.Devices;
 using Hive.Domain.RemoteAccess;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -48,14 +49,142 @@ public sealed partial class WorkstationDetailPage : Page
         App.MainWindowInstance?.NavigateTo(MainViewModel.PageKeys.Workstations);
     }
 
-    private async void LaunchLanRdpButton_Click(object sender, RoutedEventArgs e)
+    private async void ContextualRemoteButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (ViewModel.Connectivity == ConnectivityState.Online)
+        {
+            await LaunchLanRdpCoreAsync();
+            return;
+        }
+
+        if (ViewModel.Connectivity == ConnectivityState.Offline)
+        {
+            var reason = await WorkstationDialogHelper.PromptReasonDialogAsync(
+                XamlRoot,
+                title: $"Wake on LAN — {ViewModel.Hostname}",
+                description: $"Offline does not mean powered off. Confirm the reason for waking {ViewModel.Hostname}.",
+                primaryButtonText: "Send Wake on LAN",
+                reasonPlaceholder: "e.g. Patch window or diagnostic readiness");
+            if (reason is not null)
+            {
+                ViewModel.WakeReason = reason;
+                await ViewModel.RequestWakeCommand.ExecuteAsync(null);
+            }
+            return;
+        }
+
+        await ViewModel.RefreshCommand.ExecuteAsync(null);
+    }
+
+    private async void EditAssignmentButton_Click(object sender, RoutedEventArgs e)
     {
         if (XamlRoot is null)
         {
             return;
         }
 
-        var reason = await PromptReasonDialogAsync(
+        var assetBox = new TextBox
+        {
+            Header = "Asset Number",
+            PlaceholderText = "e.g. DFU-WS-014",
+            Text = ViewModel.CurrentAssetNumberRaw
+        };
+        AutomationProperties.SetName(assetBox, "Edit Asset Number Input");
+
+        var userBox = new TextBox
+        {
+            Header = "Assigned User SID / Account",
+            PlaceholderText = "e.g. S-1-5-21-... (blank to clear)",
+            Text = ViewModel.CurrentAssignedUserSidRaw
+        };
+        AutomationProperties.SetName(userBox, "Edit Assigned User SID Input");
+
+        var errorText = WorkstationDialogHelper.CreateErrorTextBlock();
+
+        var panel = new StackPanel { Spacing = 10, MinWidth = 360 };
+        panel.Children.Add(new TextBlock
+        {
+            Text = $"Update asset tag and examiner assignment for {ViewModel.Hostname}. Current interactive sessions remain tracked separately.",
+            TextWrapping = TextWrapping.Wrap
+        });
+        panel.Children.Add(assetBox);
+        panel.Children.Add(userBox);
+        panel.Children.Add(errorText);
+
+        var dialog = new ContentDialog
+        {
+            Title = $"Edit Assignment — {ViewModel.Hostname}",
+            Content = panel,
+            PrimaryButtonText = "Save Assignment",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Primary,
+            XamlRoot = XamlRoot
+        };
+
+        dialog.PrimaryButtonClick += async (s, args) =>
+        {
+            var deferral = args.GetDeferral();
+            s.IsPrimaryButtonEnabled = false;
+            try
+            {
+                errorText.Visibility = Visibility.Collapsed;
+                var err = await ViewModel.UpdateAssignmentAsync(assetBox.Text, userBox.Text);
+                if (err is not null)
+                {
+                    errorText.Text = err;
+                    errorText.Visibility = Visibility.Visible;
+                    args.Cancel = true;
+                }
+            }
+            finally
+            {
+                s.IsPrimaryButtonEnabled = true;
+                deferral.Complete();
+            }
+        };
+
+        await dialog.ShowAsync();
+    }
+
+    private async void ForceUpdateButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (XamlRoot is null ||
+            (sender as FrameworkElement)?.DataContext is not DeviceSoftwareItemViewModel item)
+        {
+            return;
+        }
+
+        var reason = await WorkstationDialogHelper.PromptReasonDialogAsync(
+            XamlRoot,
+            title: $"Confirm Mandatory Force Update — {item.Name}",
+            description:
+                $"Target: {ViewModel.Hostname}\n" +
+                $"Installed: {item.ObservedVersionText} → Approved: {item.ApprovedVersionText}\n" +
+                $"Validation Reference: {item.ValidationRefText}\n\n" +
+                "This submits a standard mandatory deployment of the approved signed release. " +
+                "It will NEVER terminate running forensic processes or bypass maintenance/protection locks (protected workloads defer automatically and offline endpoints queue until reconnect).",
+            primaryButtonText: "Queue Mandatory Update",
+            reasonPlaceholder: "e.g. Remediate outdated forensic suite version",
+            automationName: "Force Update Operational Reason");
+
+        if (reason is not null)
+        {
+            await ViewModel.ForceUpdateSoftwareAsync(item, reason);
+        }
+    }
+
+    private async void LaunchLanRdpButton_Click(object sender, RoutedEventArgs e) =>
+        await LaunchLanRdpCoreAsync();
+
+    private async Task LaunchLanRdpCoreAsync()
+    {
+        if (XamlRoot is null)
+        {
+            return;
+        }
+
+        var reason = await WorkstationDialogHelper.PromptReasonDialogAsync(
+            XamlRoot,
             title: "Launch LAN RDP",
             description: $"Enter the operational reason for initiating a LAN RDP session to {ViewModel.Hostname}.",
             primaryButtonText: "Check Policy");
@@ -84,7 +213,7 @@ public sealed partial class WorkstationDetailPage : Page
             return;
         }
 
-        var confirmed = await ConfirmRdpLaunchDialogAsync(auth, isAssisted: false);
+        var confirmed = await WorkstationDialogHelper.ConfirmRdpLaunchDialogAsync(XamlRoot, auth, isAssisted: false);
         if (!confirmed)
         {
             return;
@@ -118,7 +247,8 @@ public sealed partial class WorkstationDetailPage : Page
             return;
         }
 
-        var reason = await PromptReasonDialogAsync(
+        var reason = await WorkstationDialogHelper.PromptReasonDialogAsync(
+            XamlRoot,
             title: "Assisted RDP as Escrowed User",
             description: $"Enter the mandatory forensic/operational reason for break-glass assisted RDP to {ViewModel.Hostname}. This checkout is audited.",
             primaryButtonText: "Authorize & Continue");
@@ -147,7 +277,7 @@ public sealed partial class WorkstationDetailPage : Page
             return;
         }
 
-        var confirmed = await ConfirmRdpLaunchDialogAsync(auth, isAssisted: true);
+        var confirmed = await WorkstationDialogHelper.ConfirmRdpLaunchDialogAsync(XamlRoot, auth, isAssisted: true);
         if (!confirmed)
         {
             return;
@@ -210,7 +340,8 @@ public sealed partial class WorkstationDetailPage : Page
             return;
         }
 
-        var reason = await PromptReasonDialogAsync(
+        var reason = await WorkstationDialogHelper.PromptReasonDialogAsync(
+            XamlRoot,
             title: "Reveal Credential for Physical Sign-In",
             description: $"Enter the mandatory operational reason for revealing {ViewModel.Hostname}'s break-glass credential. This action writes an immutable audit event.",
             primaryButtonText: "Reveal Credential");
@@ -273,7 +404,7 @@ public sealed partial class WorkstationDetailPage : Page
         };
         AutomationProperties.SetName(notesBox, "Escrow Rotation Notes");
 
-        var errorText = CreateErrorTextBlock();
+        var errorText = WorkstationDialogHelper.CreateErrorTextBlock();
 
         var panel = new StackPanel { Spacing = 10, MinWidth = 380 };
         panel.Children.Add(new TextBlock
@@ -364,119 +495,6 @@ public sealed partial class WorkstationDetailPage : Page
         }
     }
 
-    private async Task<string?> PromptReasonDialogAsync(
-        string title,
-        string description,
-        string primaryButtonText)
-    {
-        if (XamlRoot is null)
-        {
-            return null;
-        }
-
-        var reasonBox = new TextBox
-        {
-            Header = "Operational Reason (required)",
-            PlaceholderText = "e.g. Case DFU-2026-041 urgent extraction check",
-            AcceptsReturn = false
-        };
-        AutomationProperties.SetName(reasonBox, "Remote Access Reason");
-
-        var errorText = CreateErrorTextBlock();
-
-        var panel = new StackPanel { Spacing = 10, MinWidth = 380 };
-        panel.Children.Add(new TextBlock
-        {
-            Text = description,
-            TextWrapping = TextWrapping.Wrap
-        });
-        panel.Children.Add(reasonBox);
-        panel.Children.Add(errorText);
-
-        var dialog = new ContentDialog
-        {
-            Title = title,
-            Content = panel,
-            PrimaryButtonText = primaryButtonText,
-            CloseButtonText = "Cancel",
-            DefaultButton = ContentDialogButton.Primary,
-            XamlRoot = XamlRoot
-        };
-
-        string? capturedReason = null;
-        dialog.PrimaryButtonClick += (_, args) =>
-        {
-            var trimmed = reasonBox.Text?.Trim() ?? string.Empty;
-            if (string.IsNullOrWhiteSpace(trimmed))
-            {
-                errorText.Text = "A non-empty operational reason is required for audit attribution.";
-                errorText.Visibility = Visibility.Visible;
-                args.Cancel = true;
-                return;
-            }
-
-            capturedReason = trimmed;
-        };
-
-        var result = await dialog.ShowAsync();
-        return result == ContentDialogResult.Primary ? capturedReason : null;
-    }
-
-    private async Task<bool> ConfirmRdpLaunchDialogAsync(RdpAuthorizationResponse auth, bool isAssisted)
-    {
-        if (XamlRoot is null)
-        {
-            return false;
-        }
-
-        var panel = new StackPanel { Spacing = 10, MinWidth = 400 };
-        panel.Children.Add(new TextBlock
-        {
-            Text = isAssisted
-                ? $"Target: {auth.ApprovedHostname}:{auth.RdpPort} (Assisted RDP as escrowed user)"
-                : $"Target: {auth.ApprovedHostname}:{auth.RdpPort}",
-            Style = Application.Current.Resources["BodyStrongTextBlockStyle"] as Style,
-            TextWrapping = TextWrapping.Wrap
-        });
-
-        if (auth.ActiveSessions.Count > 0)
-        {
-            var sessionBar = new InfoBar
-            {
-                IsOpen = true,
-                IsClosable = false,
-                Severity = InfoBarSeverity.Warning,
-                Title = $"Active Interactive Session Detected ({auth.ActiveSessions.Count})",
-                Message = isAssisted
-                    ? "Signing in as the active workstation user attaches directly to their desktop and locks the physical screen."
-                    : "Connecting via RDP may disconnect or lock the currently active interactive user session."
-            };
-            panel.Children.Add(sessionBar);
-        }
-
-        foreach (var warning in auth.Warnings)
-        {
-            panel.Children.Add(new TextBlock
-            {
-                Text = $"• {warning}",
-                TextWrapping = TextWrapping.Wrap
-            });
-        }
-
-        var dialog = new ContentDialog
-        {
-            Title = isAssisted ? "Confirm Assisted RDP Launch" : "Confirm LAN RDP Launch",
-            Content = panel,
-            PrimaryButtonText = "Launch mstsc.exe",
-            CloseButtonText = "Cancel",
-            DefaultButton = ContentDialogButton.Primary,
-            XamlRoot = XamlRoot
-        };
-
-        var result = await dialog.ShowAsync();
-        return result == ContentDialogResult.Primary;
-    }
-
     private async Task ShowMaskedRevealDialogAsync(
         RevealEscrowCredentialResponse reveal,
         string? fallbackBannerMessage = null)
@@ -539,16 +557,10 @@ public sealed partial class WorkstationDetailPage : Page
         AutomationProperties.SetName(passwordDisplayBox, "Revealed Escrowed Password");
         panel.Children.Add(passwordDisplayBox);
 
-        var toggleButton = new Button
-        {
-            Content = "Show Password"
-        };
+        var toggleButton = new Button { Content = "Show Password" };
         AutomationProperties.SetName(toggleButton, "Show or Hide Password");
 
-        var copyButton = new Button
-        {
-            Content = "Copy Password"
-        };
+        var copyButton = new Button { Content = "Copy Password" };
         AutomationProperties.SetName(copyButton, "Copy Escrowed Password");
 
         var actionFeedbackText = new TextBlock
@@ -557,11 +569,7 @@ public sealed partial class WorkstationDetailPage : Page
             Foreground = Application.Current.Resources["TextFillColorSecondaryBrush"] as Brush
         };
 
-        var actionsRow = new StackPanel
-        {
-            Orientation = Orientation.Horizontal,
-            Spacing = 8
-        };
+        var actionsRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         actionsRow.Children.Add(toggleButton);
         actionsRow.Children.Add(copyButton);
         actionsRow.Children.Add(actionFeedbackText);
@@ -575,10 +583,7 @@ public sealed partial class WorkstationDetailPage : Page
         AutomationProperties.SetName(countdownText, "Auto-clear Countdown");
         panel.Children.Add(countdownText);
 
-        var timer = new DispatcherTimer
-        {
-            Interval = TimeSpan.FromSeconds(1)
-        };
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
 
         void ClearSecretFromDialog(string statusMessage)
         {
@@ -644,22 +649,5 @@ public sealed partial class WorkstationDetailPage : Page
 
         timer.Start();
         await dialog.ShowAsync();
-    }
-
-    private static TextBlock CreateErrorTextBlock()
-    {
-        var errorText = new TextBlock
-        {
-            TextWrapping = TextWrapping.Wrap,
-            Visibility = Visibility.Collapsed
-        };
-
-        if (Application.Current.Resources.TryGetValue("SystemFillColorCriticalBrush", out var brushObj) &&
-            brushObj is Brush brush)
-        {
-            errorText.Foreground = brush;
-        }
-
-        return errorText;
     }
 }

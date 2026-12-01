@@ -151,6 +151,7 @@ public static class SupportEndpoints
         string? siteId,
         string? status,
         string? ticketType,
+        Guid? deviceId,
         HttpContext context,
         ISupportRepository supportRepository,
         CancellationToken cancellationToken)
@@ -176,6 +177,7 @@ public static class SupportEndpoints
             cancellationToken);
 
         var visible = tickets
+            .Where(t => !deviceId.HasValue || t.DeviceId == deviceId.Value)
             .Where(t => ScopeAuthorizationService.CanViewTicket(actor, t.SiteId, t.ReporterUserSid))
             .Select(t => RedactInternalCommentsIfUnauthorized(actor, t))
             .ToArray();

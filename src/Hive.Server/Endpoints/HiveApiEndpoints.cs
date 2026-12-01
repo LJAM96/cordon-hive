@@ -471,6 +471,9 @@ public static class HiveApiEndpoints
     private static async Task<IResult> GetMyWorkstations(
         HttpContext context,
         IDeviceRepository deviceRepository,
+        ITelemetryRepository telemetryRepository,
+        IUserAccountRepository userRepository,
+        IForensicOperationsRepository opsRepository,
         TimeProvider timeProvider,
         CancellationToken cancellationToken)
     {
@@ -480,14 +483,23 @@ public static class HiveApiEndpoints
             allSites: true,
             cancellationToken: cancellationToken);
 
-        var nowUtc = timeProvider.GetUtcNow();
-        return Results.Ok(devices.Select(d => ToSummaryDto(d, nowUtc)).ToArray());
+        var summaries = await BuildDeviceSummariesAsync(
+            devices,
+            telemetryRepository,
+            userRepository,
+            opsRepository,
+            timeProvider.GetUtcNow(),
+            cancellationToken);
+        return Results.Ok(summaries);
     }
 
     private static async Task<IResult> GetWorkstations(
         string? siteId,
         HttpContext context,
         IDeviceRepository deviceRepository,
+        ITelemetryRepository telemetryRepository,
+        IUserAccountRepository userRepository,
+        IForensicOperationsRepository opsRepository,
         TimeProvider timeProvider,
         CancellationToken cancellationToken)
     {
@@ -508,14 +520,21 @@ public static class HiveApiEndpoints
             allSites: actor.AllSitesAccess,
             cancellationToken: cancellationToken);
 
-        var nowUtc = timeProvider.GetUtcNow();
-        return Results.Ok(devices.Select(d => ToSummaryDto(d, nowUtc)).ToArray());
+        var summaries = await BuildDeviceSummariesAsync(
+            devices,
+            telemetryRepository,
+            userRepository,
+            opsRepository,
+            timeProvider.GetUtcNow(),
+            cancellationToken);
+        return Results.Ok(summaries);
     }
 
     private static async Task<IResult> GetWorkstationById(
         Guid id,
         HttpContext context,
         IDeviceRepository deviceRepository,
+        IUserAccountRepository userRepository,
         TimeProvider timeProvider,
         CancellationToken cancellationToken)
     {
@@ -533,7 +552,9 @@ public static class HiveApiEndpoints
 
         var sessions = await deviceRepository.GetSessionsAsync(id, cancellationToken);
         var history = await deviceRepository.GetAssignmentHistoryAsync(id, cancellationToken);
-        return Results.Ok(ToDetailDto(device, sessions, history, timeProvider.GetUtcNow()));
+        var userMap = await BuildUserDisplayNameMapAsync(userRepository, cancellationToken);
+        var assignedDisplay = ResolveUserDisplayName(device.AssignedUserSid, userMap);
+        return Results.Ok(ToDetailDto(device, sessions, history, timeProvider.GetUtcNow(), assignedDisplay));
     }
 
     private static async Task<IResult> GetWorkstationTelemetry(
@@ -833,6 +854,136 @@ public static class HiveApiEndpoints
             sample.GpuPercent,
             sample.DiskActivePercent);
 
+    private static async Task<DeviceSummaryDto[]> BuildDeviceSummariesAsync(
+        IReadOnlyList<Device> devices,
+        ITelemetryRepository telemetryRepository,
+        IUserAccountRepository userRepository,
+        IForensicOperationsRepository opsRepository,
+        DateTimeOffset nowUtc,
+        CancellationToken cancellationToken)
+    {
+        if (devices.Count == 0)
+        {
+            return Array.Empty<DeviceSummaryDto>();
+        }
+
+        var userDisplayMap = await BuildUserDisplayNameMapAsync(userRepository, cancellationToken);
+        var activeOps = await opsRepository.ListOperationsAsync(
+            activeLockOnly: true,
+            allSites: true,
+            cancellationToken: cancellationToken);
+        var activeProtectedOpsByDevice = activeOps
+            .Where(op => op.ProtectionLockActive)
+            .GroupBy(op => op.DeviceId)
+            .ToDictionary(g => g.Key, g => g.First().ProductName);
+
+        var summaries = new DeviceSummaryDto[devices.Count];
+        for (var i = 0; i < devices.Count; i++)
+        {
+            var device = devices[i];
+            var connectivity = DeviceConnectivityEvaluator.Evaluate(device.LastSeenUtc, nowUtc);
+            var snapshot = await telemetryRepository.GetLatestTelemetryAsync(device.DeviceId, sampleLimit: 1, cancellationToken);
+            var latestSample = snapshot.Samples.FirstOrDefault();
+
+            // Offline workstations never show stale metrics as live or zero-filled.
+            var isOffline = connectivity == ConnectivityState.Offline;
+            double? cpuPercent = isOffline ? null : latestSample?.CpuPercent;
+            double? ramPercent = isOffline ? null : latestSample?.MemoryUsedPercent;
+            long? ramUsed = isOffline ? null : latestSample?.MemoryUsedBytes;
+            long? ramTotal = isOffline ? null : latestSample?.MemoryTotalBytes;
+            double? gpuPercent = isOffline ? null : latestSample?.GpuPercent;
+
+            DeviceVolume? fullestVolume = null;
+            double? fullestPercent = null;
+            if (!isOffline)
+            {
+                foreach (var vol in snapshot.Volumes)
+                {
+                    if (vol.TotalBytes <= 0)
+                    {
+                        continue;
+                    }
+
+                    var usedBytes = Math.Max(0, vol.TotalBytes - Math.Clamp(vol.FreeBytes, 0, vol.TotalBytes));
+                    var pct = Math.Round(usedBytes * 100.0 / vol.TotalBytes, 1);
+                    if (fullestPercent is null || pct > fullestPercent.Value)
+                    {
+                        fullestPercent = pct;
+                        fullestVolume = vol;
+                    }
+                }
+            }
+
+            var hasOpLock = activeProtectedOpsByDevice.TryGetValue(device.DeviceId, out var activeProduct);
+            var isProtected = device.ProtectedModeActive || hasOpLock;
+            var protectedReason = device.ProtectedModeReason ?? (hasOpLock ? $"Active forensic operation ({activeProduct})" : null);
+            var assignedDisplay = ResolveUserDisplayName(device.AssignedUserSid, userDisplayMap);
+
+            summaries[i] = new DeviceSummaryDto(
+                device.DeviceId,
+                device.SiteId,
+                device.Hostname,
+                device.AssetNumber,
+                device.AssignedUserSid,
+                device.EnrollmentState.ToString(),
+                connectivity.ToString(),
+                device.LastSeenUtc,
+                device.PolicyRevision,
+                device.RowVersion,
+                device.AgentVersion,
+                assignedDisplay,
+                isProtected,
+                protectedReason,
+                cpuPercent,
+                ramPercent,
+                ramUsed,
+                ramTotal,
+                gpuPercent,
+                fullestPercent,
+                fullestVolume?.VolumeId,
+                fullestVolume?.FreeBytes,
+                fullestVolume?.TotalBytes,
+                latestSample?.SampledAtUtc,
+                fullestVolume?.ObservedAtUtc);
+        }
+
+        return summaries;
+    }
+
+    private static async Task<Dictionary<string, string>> BuildUserDisplayNameMapAsync(
+        IUserAccountRepository userRepository,
+        CancellationToken cancellationToken)
+    {
+        var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var users = await userRepository.ListAsync(cancellationToken);
+        foreach (var user in users)
+        {
+            if (!string.IsNullOrWhiteSpace(user.DisplayName))
+            {
+                map[user.SubjectId] = user.DisplayName;
+                map[user.Username] = user.DisplayName;
+                map[user.UserId.ToString("D")] = user.DisplayName;
+            }
+        }
+
+        return map;
+    }
+
+    private static string? ResolveUserDisplayName(
+        string? assignedUserSid,
+        IReadOnlyDictionary<string, string> userDisplayMap)
+    {
+        if (string.IsNullOrWhiteSpace(assignedUserSid))
+        {
+            return null;
+        }
+
+        var trimmed = assignedUserSid.Trim();
+        return userDisplayMap.TryGetValue(trimmed, out var display)
+            ? display
+            : trimmed;
+    }
+
     private static DeviceSummaryDto ToSummaryDto(Device device, DateTimeOffset nowUtc) =>
         new(
             device.DeviceId,
@@ -851,7 +1002,8 @@ public static class HiveApiEndpoints
         Device device,
         IReadOnlyList<DeviceSession> sessions,
         IReadOnlyList<DeviceAssignment> history,
-        DateTimeOffset nowUtc) =>
+        DateTimeOffset nowUtc,
+        string? assignedUserDisplayName = null) =>
         new(
             device.DeviceId,
             device.SiteId,
@@ -867,7 +1019,8 @@ public static class HiveApiEndpoints
             device.PolicyRevision,
             device.RowVersion,
             sessions.Select(s => new ObservedSessionDto(s.SessionId, s.UserSid, s.SessionState, s.ObservedAtUtc)).ToArray(),
-            history.Select(h => new DeviceAssignmentHistoryDto(h.AssignmentId, h.DeviceId, h.UserSid, h.AssignedBySid, h.ValidFromUtc, h.ValidToUtc)).ToArray());
+            history.Select(h => new DeviceAssignmentHistoryDto(h.AssignmentId, h.DeviceId, h.UserSid, h.AssignedBySid, h.ValidFromUtc, h.ValidToUtc)).ToArray(),
+            assignedUserDisplayName);
 
     internal static IResult ValidationProblem(string detail) =>
         Results.Problem(

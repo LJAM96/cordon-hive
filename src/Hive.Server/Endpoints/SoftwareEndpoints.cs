@@ -812,7 +812,9 @@ public static partial class SoftwareEndpoints
                 eval.Reason,
                 eval.ActiveExemption?.ExemptionId,
                 eval.ActiveExemption?.ExpiresAtUtc,
-                lastInventoryAtUtc));
+                lastInventoryAtUtc,
+                approvedRelease?.ReleaseId,
+                approvedRelease?.ValidationReference));
         }
 
         var unmanaged = items

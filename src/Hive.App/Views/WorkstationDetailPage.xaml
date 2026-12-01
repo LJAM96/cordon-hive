@@ -4,792 +4,798 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:vm="using:Hive.App.ViewModels">
 
-    <ScrollViewer>
-        <StackPanel Spacing="16" Padding="4">
-            <Grid ColumnSpacing="12">
+    <Grid RowSpacing="12">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- Persistent Top Bar -->
+        <Grid Grid.Row="0" ColumnSpacing="10">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <Button
+                Grid.Column="0"
+                Content="Back to Workstations"
+                Click="BackButton_Click"
+                VerticalAlignment="Center"
+                AutomationProperties.Name="Back to Workstations" />
+
+            <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                <TextBlock
+                    Text="{x:Bind ViewModel.Hostname, Mode=OneWay}"
+                    Style="{ThemeResource TitleTextBlockStyle}"
+                    AutomationProperties.Name="Workstation Detail Hostname" />
+                <TextBlock
+                    Text="{x:Bind ViewModel.StatusMessage, Mode=OneWay}"
+                    Style="{ThemeResource CaptionTextBlockStyle}"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    TextTrimming="CharacterEllipsis" />
+            </StackPanel>
+
+            <Button
+                Grid.Column="2"
+                Click="ContextualRemoteButton_Click"
+                IsEnabled="{x:Bind ViewModel.IsContextualRemoteActionEnabled, Mode=OneWay}"
+                Style="{ThemeResource AccentButtonStyle}"
+                VerticalAlignment="Center"
+                AutomationProperties.Name="Contextual Remote Access Action">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                    <FontIcon Glyph="{x:Bind ViewModel.ContextualRemoteActionGlyph, Mode=OneWay}" FontSize="13" />
+                    <TextBlock Text="{x:Bind ViewModel.ContextualRemoteActionLabel, Mode=OneWay}" />
+                </StackPanel>
+            </Button>
+
+            <Button
+                Grid.Column="3"
+                Content="Edit Assignment"
+                Click="EditAssignmentButton_Click"
+                IsEnabled="{x:Bind ViewModel.CanEditAssignment, Mode=OneWay}"
+                VerticalAlignment="Center"
+                AutomationProperties.Name="Edit Workstation Assignment" />
+
+            <Button
+                Grid.Column="4"
+                Content="Refresh"
+                Command="{x:Bind ViewModel.RefreshCommand}"
+                VerticalAlignment="Center"
+                AutomationProperties.Name="Refresh Workstation Detail" />
+        </Grid>
+
+        <!-- Persistent Identity, Protection & Connectivity Header Card -->
+        <Border
+            Grid.Row="1"
+            Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+            BorderThickness="1"
+            CornerRadius="8"
+            Padding="14">
+            <Grid ColumnSpacing="16" RowSpacing="8">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
 
-                <Button
-                    Grid.Column="0"
-                    Content="Back to Workstations"
-                    Click="BackButton_Click"
-                    VerticalAlignment="Center"
-                    AutomationProperties.Name="Back to Workstations" />
-
-                <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
-                    <TextBlock
-                        Text="{x:Bind ViewModel.Hostname, Mode=OneWay}"
-                        Style="{ThemeResource TitleTextBlockStyle}"
-                        AutomationProperties.Name="Workstation Detail Hostname" />
-                    <TextBlock
-                        Text="{x:Bind ViewModel.StatusMessage, Mode=OneWay}"
-                        Style="{ThemeResource CaptionTextBlockStyle}"
-                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                        TextWrapping="Wrap" />
+                <StackPanel Grid.Row="0" Grid.Column="0" Spacing="2">
+                    <TextBlock Text="Connectivity" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    <StackPanel Orientation="Horizontal" Spacing="6" AutomationProperties.Name="{x:Bind ViewModel.ConnectivityAccessibilityName, Mode=OneWay}">
+                        <FontIcon Glyph="{x:Bind ViewModel.ConnectivityGlyph, Mode=OneWay}" FontSize="14" />
+                        <TextBlock Text="{x:Bind ViewModel.ConnectivityText, Mode=OneWay}" Style="{ThemeResource BodyStrongTextBlockStyle}" />
+                    </StackPanel>
+                    <TextBlock Text="{x:Bind ViewModel.LastSeenLocalText, Mode=OneWay}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                 </StackPanel>
 
-                <Button
-                    Grid.Column="2"
-                    Content="Refresh"
-                    Command="{x:Bind ViewModel.RefreshCommand}"
-                    VerticalAlignment="Center"
-                    AutomationProperties.Name="Refresh Workstation Detail" />
-            </Grid>
+                <StackPanel Grid.Row="0" Grid.Column="1" Spacing="2">
+                    <TextBlock Text="Asset &amp; Site" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    <TextBlock Text="{x:Bind ViewModel.AssetNumberDisplay, Mode=OneWay}" Style="{ThemeResource BodyStrongTextBlockStyle}" />
+                    <TextBlock Text="{x:Bind ViewModel.SiteIdDisplay, Mode=OneWay}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                </StackPanel>
 
-            <Border
-                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                BorderThickness="1"
-                CornerRadius="8"
-                Padding="16">
-                <Grid ColumnSpacing="16" RowSpacing="10">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                    </Grid.RowDefinitions>
+                <StackPanel Grid.Row="0" Grid.Column="2" Spacing="2">
+                    <TextBlock Text="Assigned Examiner / Session" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    <TextBlock Text="{x:Bind ViewModel.AssignedUserDisplay, Mode=OneWay}" Style="{ThemeResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Text="{x:Bind ViewModel.ActiveSessionSummaryText, Mode=OneWay}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
 
-                    <StackPanel Grid.Row="0" Grid.Column="0" Spacing="2">
-                        <TextBlock Text="Connectivity" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                        <StackPanel
-                            Orientation="Horizontal"
-                            Spacing="6"
-                            AutomationProperties.Name="{x:Bind ViewModel.ConnectivityAccessibilityName, Mode=OneWay}">
-                            <FontIcon Glyph="{x:Bind ViewModel.ConnectivityGlyph, Mode=OneWay}" FontSize="16" />
-                            <TextBlock Text="{x:Bind ViewModel.ConnectivityText, Mode=OneWay}" Style="{ThemeResource BodyStrongTextBlockStyle}" />
-                        </StackPanel>
-                        <TextBlock
-                            Text="{x:Bind ViewModel.LastSeenLocalText, Mode=OneWay}"
-                            Style="{ThemeResource CaptionTextBlockStyle}"
-                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                <StackPanel Grid.Row="0" Grid.Column="3" Spacing="2">
+                    <TextBlock Text="Workload Protection &amp; Agent" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <FontIcon Glyph="{x:Bind ViewModel.ProtectionBadgeGlyph, Mode=OneWay}" FontSize="14" />
+                        <TextBlock Text="{x:Bind ViewModel.ProtectionBadgeText, Mode=OneWay}" Style="{ThemeResource BodyStrongTextBlockStyle}" />
                     </StackPanel>
-
-                    <StackPanel Grid.Row="0" Grid.Column="1" Spacing="2">
-                        <TextBlock Text="Site &amp; Asset" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                        <TextBlock Text="{x:Bind ViewModel.SiteIdDisplay, Mode=OneWay}" Style="{ThemeResource BodyStrongTextBlockStyle}" />
-                        <TextBlock
-                            Text="{x:Bind ViewModel.AssetNumberDisplay, Mode=OneWay}"
-                            Style="{ThemeResource CaptionTextBlockStyle}"
-                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                    </StackPanel>
-
-                    <StackPanel Grid.Row="0" Grid.Column="2" Spacing="2">
-                        <TextBlock Text="Assigned User SID" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                        <TextBlock Text="{x:Bind ViewModel.AssignedUserDisplay, Mode=OneWay}" Style="{ThemeResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" />
-                        <TextBlock
-                            Text="{x:Bind ViewModel.EnrollmentStateDisplay, Mode=OneWay}"
-                            Style="{ThemeResource CaptionTextBlockStyle}"
-                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                    </StackPanel>
-
-                    <StackPanel Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="3" Orientation="Horizontal" Spacing="20">
-                        <TextBlock
-                            Text="{x:Bind ViewModel.AgentVersionDisplay, Mode=OneWay}"
-                            Style="{ThemeResource CaptionTextBlockStyle}"
-                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                        <TextBlock
-                            Text="{x:Bind ViewModel.TelemetryStatusMessage, Mode=OneWay}"
-                            Style="{ThemeResource CaptionTextBlockStyle}"
-                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                            TextWrapping="Wrap" />
-                    </StackPanel>
-                </Grid>
-            </Border>
-
-            <Border
-                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                BorderThickness="1"
-                CornerRadius="8"
-                Padding="16">
-                <StackPanel Spacing="12">
-                    <Grid ColumnSpacing="12">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <StackPanel Grid.Column="0" Spacing="2">
-                            <TextBlock Text="Remote Access &amp; Break-Glass Custody" Style="{ThemeResource SubtitleTextBlockStyle}" />
-                            <TextBlock
-                                Text="{x:Bind ViewModel.RemoteAccessScopeNote, Mode=OneWay}"
-                                Style="{ThemeResource CaptionTextBlockStyle}"
-                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                TextWrapping="Wrap" />
-                        </StackPanel>
-                        <StackPanel Grid.Column="1" Spacing="2" HorizontalAlignment="Right">
-                            <TextBlock
-                                Text="Break-Glass Escrow Status"
-                                Style="{ThemeResource CaptionTextBlockStyle}"
-                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                HorizontalAlignment="Right" />
-                            <TextBlock
-                                Text="{x:Bind ViewModel.EscrowStatusText, Mode=OneWay}"
-                                Style="{ThemeResource BodyStrongTextBlockStyle}"
-                                HorizontalAlignment="Right"
-                                AutomationProperties.Name="Break-Glass Escrow Status" />
-                        </StackPanel>
-                    </Grid>
-
-                    <InfoBar
-                        IsOpen="{x:Bind ViewModel.IsRemoteAccessFeedbackOpen, Mode=TwoWay}"
-                        Severity="{x:Bind ViewModel.RemoteAccessFeedbackSeverity, Mode=OneWay}"
-                        Title="{x:Bind ViewModel.RemoteAccessFeedbackTitle, Mode=OneWay}"
-                        Message="{x:Bind ViewModel.RemoteAccessFeedbackMessage, Mode=OneWay}"
-                        AutomationProperties.Name="Remote Access Status Banner" />
-
                     <StackPanel Orientation="Horizontal" Spacing="8">
-                        <Button
-                            Content="Launch LAN RDP"
-                            Style="{ThemeResource AccentButtonStyle}"
-                            Visibility="{x:Bind ViewModel.RequestRdpVisibility, Mode=OneWay}"
-                            IsEnabled="{x:Bind ViewModel.CanExecuteRemoteAccessAction, Mode=OneWay}"
-                            Click="LaunchLanRdpButton_Click"
-                            AutomationProperties.Name="Launch LAN RDP" />
-                        <Button
-                            Content="Assisted RDP as User"
-                            Visibility="{x:Bind ViewModel.BreakGlassCustodyVisibility, Mode=OneWay}"
-                            IsEnabled="{x:Bind ViewModel.CanExecuteBreakGlassReveal, Mode=OneWay}"
-                            Click="AssistedRdpButton_Click"
-                            AutomationProperties.Name="Assisted RDP as User" />
-                        <Button
-                            Content="Reveal for Physical Sign-In"
-                            Visibility="{x:Bind ViewModel.BreakGlassCustodyVisibility, Mode=OneWay}"
-                            IsEnabled="{x:Bind ViewModel.CanExecuteBreakGlassReveal, Mode=OneWay}"
-                            Click="RevealPhysicalSignInButton_Click"
-                            AutomationProperties.Name="Reveal for Physical Sign-In" />
-                        <Button
-                            Content="Update / Rotate Escrow"
-                            Visibility="{x:Bind ViewModel.ManageEscrowVisibility, Mode=OneWay}"
-                            IsEnabled="{x:Bind ViewModel.CanExecuteManageEscrow, Mode=OneWay}"
-                            Click="RotateEscrowButton_Click"
-                            AutomationProperties.Name="Update or Rotate Escrow" />
+                        <TextBlock Text="{x:Bind ViewModel.AgentVersionDisplay, Mode=OneWay}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <TextBlock Text="{x:Bind ViewModel.EnrollmentStateDisplay, Mode=OneWay}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                     </StackPanel>
+                </StackPanel>
 
-                    <Border
-                        Visibility="{x:Bind ViewModel.RequestRdpVisibility, Mode=OneWay}"
-                        Background="{ThemeResource LayerFillColorAltBrush}"
-                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                        BorderThickness="1"
-                        CornerRadius="6"
-                        Padding="12">
-                        <StackPanel Spacing="8">
-                            <TextBlock
-                                Text="Collaborative Remote Assistance (User-Consented)"
-                                Style="{ThemeResource BodyStrongTextBlockStyle}" />
-                            <TextBlock
-                                Text="Generates a user-consented Windows Remote Assistance (msra.exe) offer. Fails closed when offline, in Protected Forensic Work Mode, or without an active interactive session."
-                                Style="{ThemeResource CaptionTextBlockStyle}"
-                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                TextWrapping="Wrap" />
+                <TextBlock
+                    Grid.Row="1"
+                    Grid.Column="0"
+                    Grid.ColumnSpan="4"
+                    Text="{x:Bind ViewModel.TelemetryStatusMessage, Mode=OneWay}"
+                    Style="{ThemeResource CaptionTextBlockStyle}"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    TextWrapping="Wrap" />
+            </Grid>
+        </Border>
 
-                            <Grid ColumnSpacing="8">
+        <!-- 6-Tab Dedicated Machine Detail Workspace -->
+        <TabView
+            Grid.Row="2"
+            IsAddTabButtonVisible="False"
+            CanDragTabs="False"
+            CanReorderTabs="False"
+            TabWidthMode="SizeToContent"
+            SelectedIndex="{x:Bind ViewModel.ActiveTabIndex, Mode=TwoWay}"
+            AutomationProperties.Name="Workstation Detail Tabs">
+
+            <!-- Tab 1: Performance (includes existing E1/E3/24h subsections) -->
+            <TabViewItem Header="Performance" IsClosable="False">
+                <ScrollViewer Padding="4,12,4,12">
+                    <StackPanel Spacing="14">
+                        <Grid ColumnSpacing="12" RowSpacing="12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+
+                            <Border Grid.Column="0" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" Padding="14">
+                                <StackPanel Spacing="6">
+                                    <TextBlock Text="CPU" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    <TextBlock Text="{x:Bind ViewModel.CpuMetricText, Mode=OneWay}" Style="{ThemeResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" />
+                                    <ProgressBar Minimum="0" Maximum="100" Value="{x:Bind ViewModel.CpuBarValue, Mode=OneWay}" Visibility="{x:Bind ViewModel.CpuBarVisibility, Mode=OneWay}" />
+                                </StackPanel>
+                            </Border>
+
+                            <Border Grid.Column="1" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" Padding="14">
+                                <StackPanel Spacing="6">
+                                    <TextBlock Text="Memory (RAM)" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    <TextBlock Text="{x:Bind ViewModel.MemoryMetricText, Mode=OneWay}" Style="{ThemeResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" />
+                                    <ProgressBar Minimum="0" Maximum="100" Value="{x:Bind ViewModel.MemoryBarValue, Mode=OneWay}" Visibility="{x:Bind ViewModel.MemoryBarVisibility, Mode=OneWay}" />
+                                </StackPanel>
+                            </Border>
+
+                            <Border Grid.Column="2" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" Padding="14">
+                                <StackPanel Spacing="6">
+                                    <TextBlock Text="GPU" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    <TextBlock Text="{x:Bind ViewModel.GpuMetricText, Mode=OneWay}" Style="{ThemeResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" />
+                                    <ProgressBar Minimum="0" Maximum="100" Value="{x:Bind ViewModel.GpuBarValue, Mode=OneWay}" Visibility="{x:Bind ViewModel.GpuBarVisibility, Mode=OneWay}" />
+                                </StackPanel>
+                            </Border>
+
+                            <Border Grid.Column="3" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" Padding="14">
+                                <StackPanel Spacing="6">
+                                    <TextBlock Text="Disk Activity" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    <TextBlock Text="{x:Bind ViewModel.DiskMetricText, Mode=OneWay}" Style="{ThemeResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" />
+                                    <ProgressBar Minimum="0" Maximum="100" Value="{x:Bind ViewModel.DiskBarValue, Mode=OneWay}" Visibility="{x:Bind ViewModel.DiskBarVisibility, Mode=OneWay}" />
+                                </StackPanel>
+                            </Border>
+                        </Grid>
+
+                        <!-- Live CPU / RAM Trend Chart -->
+                        <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" Padding="16">
+                            <StackPanel Spacing="8">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="Recent Telemetry Series (CPU &amp; RAM %)" Style="{ThemeResource SubtitleTextBlockStyle}" />
+                                    <TextBlock Grid.Column="1" Text="{x:Bind ViewModel.TelemetrySampledLocalText, Mode=OneWay}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" />
+                                </Grid>
+
+                                <Canvas Height="115" Width="560" HorizontalAlignment="Left" Visibility="{x:Bind ViewModel.HasChartDataVisibility, Mode=OneWay}">
+                                    <Line X1="0" Y1="5" X2="560" Y2="5" Stroke="{ThemeResource CardStrokeColorDefaultBrush}" StrokeThickness="1" />
+                                    <Line X1="0" Y1="58" X2="560" Y2="58" Stroke="{ThemeResource CardStrokeColorDefaultBrush}" StrokeThickness="1" />
+                                    <Line X1="0" Y1="110" X2="560" Y2="110" Stroke="{ThemeResource CardStrokeColorDefaultBrush}" StrokeThickness="1" />
+                                    <Polyline Points="{x:Bind ViewModel.CpuChartPoints, Mode=OneWay}" Stroke="{ThemeResource AccentFillColorDefaultBrush}" StrokeThickness="2" />
+                                    <Polyline Points="{x:Bind ViewModel.RamChartPoints, Mode=OneWay}" Stroke="#70CBA1" StrokeThickness="2" />
+                                </Canvas>
+
+                                <TextBlock Text="{x:Bind ViewModel.ChartRangeSummaryText, Mode=OneWay}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Storage Volumes -->
+                        <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" Padding="16">
+                            <StackPanel Spacing="10">
+                                <TextBlock Text="Storage Volumes (Capacity)" Style="{ThemeResource SubtitleTextBlockStyle}" />
+                                <TextBlock Text="No volume snapshots recorded yet." Visibility="{x:Bind ViewModel.EmptyVolumesVisibility, Mode=OneWay}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                <ItemsControl ItemsSource="{x:Bind ViewModel.Volumes, Mode=OneWay}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:VolumeItemViewModel">
+                                            <StackPanel Spacing="4" Margin="0,0,0,10" AutomationProperties.Name="{x:Bind AccessibilityName}">
+                                                <Grid ColumnSpacing="12">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Grid.Column="0" Text="{x:Bind HeaderText}" Style="{ThemeResource BodyStrongTextBlockStyle}" />
+                                                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+                                                        <FontIcon Glyph="{x:Bind HealthGlyph}" FontSize="14" />
+                                                        <TextBlock Text="{x:Bind HealthText}" Style="{ThemeResource BodyStrongTextBlockStyle}" />
+                                                    </StackPanel>
+                                                </Grid>
+                                                <ProgressBar Minimum="0" Maximum="100" Value="{x:Bind UsedPercent}" />
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Grid.Column="0" Text="{x:Bind CapacitySummaryText}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                                    <TextBlock Grid.Column="1" Text="{x:Bind ObservedLocalText}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                                </Grid>
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Active Interactive Sessions -->
+                        <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" Padding="16">
+                            <StackPanel Spacing="10">
+                                <TextBlock Text="Observed Interactive Sessions" Style="{ThemeResource SubtitleTextBlockStyle}" />
+                                <TextBlock Text="No active sessions reported." Visibility="{x:Bind ViewModel.EmptySessionsVisibility, Mode=OneWay}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                <ItemsControl ItemsSource="{x:Bind ViewModel.ActiveSessions, Mode=OneWay}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:SessionItemViewModel">
+                                            <Grid Padding="0,4" ColumnSpacing="12">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Grid.Column="0" Text="{x:Bind HeaderText}" Style="{ThemeResource BodyStrongTextBlockStyle}" />
+                                                <TextBlock Grid.Column="1" Text="{x:Bind UserSidDisplay}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                                <TextBlock Grid.Column="2" Text="{x:Bind ObservedLocalText}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Preserved Subsections: Power/WoL, Hardware, OS, Health, History -->
+                        <Expander Header="Power &amp; Wake on LAN (E3)" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                            <StackPanel Spacing="12">
+                                <Grid ColumnSpacing="12">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="{x:Bind ViewModel.WakeScopeNote, Mode=OneWay}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+                                    <TextBlock Grid.Column="1" Text="{x:Bind ViewModel.WakeApprovalStatusText, Mode=OneWay}" Style="{ThemeResource BodyStrongTextBlockStyle}" AutomationProperties.Name="Wake Capability Approval Status" />
+                                </Grid>
+                                <TextBlock Text="Note: Offline ≠ Powered Off" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                <InfoBar IsOpen="{x:Bind ViewModel.IsWakeFeedbackOpen, Mode=TwoWay}" Severity="{x:Bind ViewModel.WakeFeedbackSeverity, Mode=OneWay}" Title="{x:Bind ViewModel.WakeFeedbackTitle, Mode=OneWay}" Message="{x:Bind ViewModel.WakeFeedbackMessage, Mode=OneWay}" AutomationProperties.Name="Wake on LAN Status Banner" />
+                                <Grid ColumnSpacing="16">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0" Spacing="2">
+                                        <TextBlock Text="MAC Address" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                        <TextBlock Text="{x:Bind ViewModel.WakeMacAddressText, Mode=OneWay}" Style="{ThemeResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Spacing="2">
+                                        <TextBlock Text="LAN Subnet &amp; Broadcast" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                        <TextBlock Text="{x:Bind ViewModel.WakeSubnetText, Mode=OneWay}" Style="{ThemeResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2" Spacing="2">
+                                        <TextBlock Text="Sleep / Hibernate / Shutdown" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                        <TextBlock Text="{x:Bind ViewModel.WakePowerStatesText, Mode=OneWay}" Style="{ThemeResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                </Grid>
+                                <Grid ColumnSpacing="8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBox Grid.Column="0" Header="Wake Reason" PlaceholderText="e.g. Scheduled extraction or patching readiness" Text="{x:Bind ViewModel.WakeReason, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Wake Reason" />
+                                    <Button Grid.Column="1" Content="Send Wake on LAN" Style="{ThemeResource AccentButtonStyle}" VerticalAlignment="Bottom" Command="{x:Bind ViewModel.RequestWakeCommand}" AutomationProperties.Name="Send Wake on LAN" />
+                                </Grid>
+                                <TextBlock Text="No wake requests recorded for this workstation." Visibility="{x:Bind ViewModel.EmptyWakeRequestsVisibility, Mode=OneWay}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                <ItemsControl ItemsSource="{x:Bind ViewModel.WakeRequests, Mode=OneWay}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:WakeRequestItemViewModel">
+                                            <Grid Padding="0,4" ColumnSpacing="12" AutomationProperties.Name="{x:Bind AccessibilityName}">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <StackPanel Grid.Column="0" Spacing="2">
+                                                    <TextBlock Text="{x:Bind HeaderText}" Style="{ThemeResource BodyStrongTextBlockStyle}" />
+                                                    <TextBlock Text="{x:Bind Reason}" Style="{ThemeResource CaptionTextBlockStyle}" TextWrapping="Wrap" />
+                                                    <TextBlock Text="{x:Bind MetaText}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+                                                </StackPanel>
+                                                <Button Grid.Column="1" Content="Cancel" VerticalAlignment="Center" Visibility="{x:Bind CancelVisibility}" Command="{x:Bind CancelCommand}" AutomationProperties.Name="Cancel Wake Request" />
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </Expander>
+
+                        <Expander Header="Hardware Inventory &amp; Changes (E1)" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                            <StackPanel Spacing="10">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="{x:Bind ViewModel.HardwareStatusMessage, Mode=OneWay}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+                                    <TextBlock Grid.Column="1" Text="{x:Bind ViewModel.HardwareObservedLocalText, Mode=OneWay}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                </Grid>
+                                <Grid ColumnSpacing="16" RowSpacing="8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                    </Grid.RowDefinitions>
+                                    <StackPanel Grid.Row="0" Grid.Column="0" Spacing="2">
+                                        <TextBlock Text="Processor" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                        <TextBlock Text="{x:Bind ViewModel.HardwareCpuSummaryText, Mode=OneWay}" Style="{ThemeResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Row="0" Grid.Column="1" Spacing="2">
+                                        <TextBlock Text="Memory" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                        <TextBlock Text="{x:Bind ViewModel.HardwareMemorySummaryText, Mode=OneWay}" Style="{ThemeResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Row="1" Grid.Column="0" Spacing="2">
+                                        <TextBlock Text="Graphics" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                        <TextBlock Text="{x:Bind ViewModel.HardwareGpuSummaryText, Mode=OneWay}" Style="{ThemeResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Row="1" Grid.Column="1" Spacing="2">
+                                        <TextBlock Text="Disks &amp; System Board" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                        <TextBlock Text="{x:Bind ViewModel.HardwareDiskBoardSummaryText, Mode=OneWay}" Style="{ThemeResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                </Grid>
+                                <TextBlock Text="No durable hardware changes detected." Visibility="{x:Bind ViewModel.EmptyHardwareChangesVisibility, Mode=OneWay}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                <ItemsControl ItemsSource="{x:Bind ViewModel.HardwareChanges, Mode=OneWay}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:HardwareChangeItemViewModel">
+                                            <Grid Padding="0,4" ColumnSpacing="12" AutomationProperties.Name="{x:Bind AccessibilityName}">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="150" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="120" />
+                                                    <ColumnDefinition Width="150" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Grid.Column="0" Text="{x:Bind DetectedLocalText}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                                <TextBlock Grid.Column="1" Text="{x:Bind ComponentSummaryText}" Style="{ThemeResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Grid.Column="2" Text="{x:Bind ChangeType}" Style="{ThemeResource CaptionTextBlockStyle}" />
+                                                <TextBlock Grid.Column="3" Text="{x:Bind ConfidenceText}" HorizontalAlignment="Right" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </Expander>
+
+                        <Expander Header="Windows OS Compliance &amp; Event Log Health (E1)" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                            <StackPanel Spacing="12">
+                                <Grid ColumnSpacing="16">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0" Spacing="2">
+                                        <TextBlock Text="Edition &amp; Build / UBR" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                        <TextBlock Text="{x:Bind ViewModel.OsBuildEditionText, Mode=OneWay}" Style="{ThemeResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" />
+                                        <TextBlock Text="{x:Bind ViewModel.OsComplianceReasonText, Mode=OneWay}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Spacing="2">
+                                        <TextBlock Text="BitLocker &amp; Restart State" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                        <TextBlock Text="{x:Bind ViewModel.OsBitLockerSummaryText, Mode=OneWay}" Style="{ThemeResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" />
+                                        <TextBlock Text="{x:Bind ViewModel.OsEvaluatedLocalText, Mode=OneWay}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Top">
+                                        <FontIcon Glyph="{x:Bind ViewModel.OsComplianceGlyph, Mode=OneWay}" FontSize="15" />
+                                        <TextBlock Text="{x:Bind ViewModel.OsComplianceStatusText, Mode=OneWay}" Style="{ThemeResource BodyStrongTextBlockStyle}" />
+                                    </StackPanel>
+                                </Grid>
+
+                                <Grid ColumnSpacing="12">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="{x:Bind ViewModel.HealthStatusSummaryText, Mode=OneWay}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+                                        <FontIcon Glyph="{x:Bind ViewModel.HealthOverallGlyph, Mode=OneWay}" FontSize="15" />
+                                        <TextBlock Text="{x:Bind ViewModel.HealthOverallStatusText, Mode=OneWay}" Style="{ThemeResource BodyStrongTextBlockStyle}" />
+                                    </StackPanel>
+                                </Grid>
+
+                                <TextBlock Text="{x:Bind ViewModel.HealthWarningsText, Mode=OneWay}" Visibility="{x:Bind ViewModel.HealthWarningsVisibility, Mode=OneWay}" TextWrapping="Wrap" />
+                                <TextBlock Text="No sanitized health events recorded." Visibility="{x:Bind ViewModel.EmptyHealthEventsVisibility, Mode=OneWay}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                <ItemsControl ItemsSource="{x:Bind ViewModel.HealthEvents, Mode=OneWay}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:HealthEventItemViewModel">
+                                            <StackPanel Spacing="2" Padding="0,4" AutomationProperties.Name="{x:Bind AccessibilityName}">
+                                                <TextBlock Text="{x:Bind HeaderText}" Style="{ThemeResource BodyStrongTextBlockStyle}" />
+                                                <TextBlock Text="{x:Bind ChannelCategoryText}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                                <TextBlock Text="{x:Bind SanitisedReason}" Style="{ThemeResource CaptionTextBlockStyle}" TextWrapping="Wrap" />
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </Expander>
+
+                        <Expander Header="24h Telemetry Trend &amp; Recent Device Audit Trail" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                            <StackPanel Spacing="10">
+                                <TextBlock Text="{x:Bind ViewModel.HistoryStatusMessage, Mode=OneWay}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+                                <TextBlock Text="No 24h telemetry trend buckets recorded yet." Visibility="{x:Bind ViewModel.EmptyTrendBucketsVisibility, Mode=OneWay}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                <ItemsControl ItemsSource="{x:Bind ViewModel.TelemetryTrendBuckets, Mode=OneWay}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:TelemetryTrendBucketItemViewModel">
+                                            <Grid Padding="0,4" ColumnSpacing="12" AutomationProperties.Name="{x:Bind AccessibilityName}">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="140" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="120" />
+                                                    <ColumnDefinition Width="95" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Grid.Column="0" Text="{x:Bind BucketWindowText}" Style="{ThemeResource BodyStrongTextBlockStyle}" />
+                                                <TextBlock Grid.Column="1" Text="{x:Bind CpuSummaryText}" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Grid.Column="2" Text="{x:Bind MemorySummaryText}" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Grid.Column="3" Text="{x:Bind DiskSummaryText}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                                <TextBlock Grid.Column="4" Text="{x:Bind SampleCountText}" HorizontalAlignment="Right" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <TextBlock Text="No recent audit events recorded for this workstation." Visibility="{x:Bind ViewModel.EmptyRecentAuditVisibility, Mode=OneWay}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                <ItemsControl ItemsSource="{x:Bind ViewModel.RecentAuditEvents, Mode=OneWay}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:AuditEventItemViewModel">
+                                            <Grid Padding="0,4" ColumnSpacing="12" AutomationProperties.Name="{x:Bind AccessibilityName}">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="155" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="150" />
+                                                    <ColumnDefinition Width="90" />
+                                                    <ColumnDefinition Width="130" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Grid.Column="0" Text="{x:Bind OccurredAtUtcText}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                                <TextBlock Grid.Column="1" Text="{x:Bind Action}" Style="{ThemeResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Grid.Column="2" Text="{x:Bind ActorId}" Style="{ThemeResource CaptionTextBlockStyle}" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Grid.Column="3" Text="{x:Bind Result}" Style="{ThemeResource CaptionTextBlockStyle}" />
+                                                <TextBlock Grid.Column="4" Text="{x:Bind CorrelationId}" HorizontalAlignment="Right" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" />
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </Expander>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabViewItem>
+
+            <!-- Tab 2: Break glass credentials -->
+            <TabViewItem Header="Break glass credentials" IsClosable="False">
+                <ScrollViewer Padding="4,12,4,12">
+                    <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" Padding="16">
+                        <StackPanel Spacing="12">
+                            <Grid ColumnSpacing="12">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
-
-                                <TextBox
-                                    Grid.Column="0"
-                                    Header="Operational Reason"
-                                    PlaceholderText="e.g. Collaborative troubleshooting with active examiner"
-                                    Text="{x:Bind ViewModel.RemoteAssistanceReason, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                    AutomationProperties.Name="Collaborative Remote Assistance Reason" />
-
-                                <Button
-                                    Grid.Column="1"
-                                    Content="Collaborative Remote Assistance (User-Consented)"
-                                    VerticalAlignment="Bottom"
-                                    Command="{x:Bind ViewModel.RequestRemoteAssistanceCommand}"
-                                    AutomationProperties.Name="Collaborative Remote Assistance (User-Consented)" />
+                                <StackPanel Grid.Column="0" Spacing="2">
+                                    <TextBlock Text="Remote Access &amp; Break-Glass Custody" Style="{ThemeResource SubtitleTextBlockStyle}" />
+                                    <TextBlock Text="{x:Bind ViewModel.RemoteAccessScopeNote, Mode=OneWay}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" Spacing="2" HorizontalAlignment="Right">
+                                    <TextBlock Text="Break-Glass Escrow Status" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" HorizontalAlignment="Right" />
+                                    <TextBlock Text="{x:Bind ViewModel.EscrowStatusText, Mode=OneWay}" Style="{ThemeResource BodyStrongTextBlockStyle}" HorizontalAlignment="Right" AutomationProperties.Name="Break-Glass Escrow Status" />
+                                </StackPanel>
                             </Grid>
 
-                            <StackPanel
-                                Spacing="4"
-                                Visibility="{x:Bind ViewModel.RemoteAssistanceInvitationVisibility, Mode=OneWay}">
-                                <TextBox
-                                    Header="Invitation Command"
-                                    Text="{x:Bind ViewModel.RemoteAssistanceInvitationCommand, Mode=OneWay}"
-                                    IsReadOnly="True"
-                                    FontFamily="Consolas"
-                                    AutomationProperties.Name="Remote Assistance Invitation Command" />
-                                <TextBlock
-                                    Text="{x:Bind ViewModel.RemoteAssistanceExpiryText, Mode=OneWay}"
-                                    Style="{ThemeResource CaptionTextBlockStyle}"
-                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                <TextBlock
-                                    Text="{x:Bind ViewModel.RemoteAssistanceConsentWarningText, Mode=OneWay}"
-                                    Style="{ThemeResource CaptionTextBlockStyle}"
-                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                    TextWrapping="Wrap" />
+                            <InfoBar IsOpen="{x:Bind ViewModel.IsRemoteAccessFeedbackOpen, Mode=TwoWay}" Severity="{x:Bind ViewModel.RemoteAccessFeedbackSeverity, Mode=OneWay}" Title="{x:Bind ViewModel.RemoteAccessFeedbackTitle, Mode=OneWay}" Message="{x:Bind ViewModel.RemoteAccessFeedbackMessage, Mode=OneWay}" AutomationProperties.Name="Remote Access Status Banner" />
+
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Button Content="Launch LAN RDP" Style="{ThemeResource AccentButtonStyle}" Visibility="{x:Bind ViewModel.RequestRdpVisibility, Mode=OneWay}" IsEnabled="{x:Bind ViewModel.CanExecuteRemoteAccessAction, Mode=OneWay}" Click="LaunchLanRdpButton_Click" AutomationProperties.Name="Launch LAN RDP" />
+                                <Button Content="Assisted RDP as User" Visibility="{x:Bind ViewModel.BreakGlassCustodyVisibility, Mode=OneWay}" IsEnabled="{x:Bind ViewModel.CanExecuteBreakGlassReveal, Mode=OneWay}" Click="AssistedRdpButton_Click" AutomationProperties.Name="Assisted RDP as User" />
+                                <Button Content="Reveal for Physical Sign-In" Visibility="{x:Bind ViewModel.BreakGlassCustodyVisibility, Mode=OneWay}" IsEnabled="{x:Bind ViewModel.CanExecuteBreakGlassReveal, Mode=OneWay}" Click="RevealPhysicalSignInButton_Click" AutomationProperties.Name="Reveal for Physical Sign-In" />
+                                <Button Content="Update / Rotate Escrow" Visibility="{x:Bind ViewModel.ManageEscrowVisibility, Mode=OneWay}" IsEnabled="{x:Bind ViewModel.CanExecuteManageEscrow, Mode=OneWay}" Click="RotateEscrowButton_Click" AutomationProperties.Name="Update or Rotate Escrow" />
                             </StackPanel>
+
+                            <Border Visibility="{x:Bind ViewModel.RequestRdpVisibility, Mode=OneWay}" Background="{ThemeResource LayerFillColorAltBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="6" Padding="12">
+                                <StackPanel Spacing="8">
+                                    <TextBlock Text="Collaborative Remote Assistance (User-Consented)" Style="{ThemeResource BodyStrongTextBlockStyle}" />
+                                    <TextBlock Text="Generates a user-consented Windows Remote Assistance (msra.exe) offer. Fails closed when offline, in Protected Forensic Work Mode, or without an active interactive session." Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+                                    <Grid ColumnSpacing="8">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBox Grid.Column="0" Header="Operational Reason" PlaceholderText="e.g. Collaborative troubleshooting with active examiner" Text="{x:Bind ViewModel.RemoteAssistanceReason, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Collaborative Remote Assistance Reason" />
+                                        <Button Grid.Column="1" Content="Collaborative Remote Assistance (User-Consented)" VerticalAlignment="Bottom" Command="{x:Bind ViewModel.RequestRemoteAssistanceCommand}" AutomationProperties.Name="Collaborative Remote Assistance (User-Consented)" />
+                                    </Grid>
+                                    <StackPanel Spacing="4" Visibility="{x:Bind ViewModel.RemoteAssistanceInvitationVisibility, Mode=OneWay}">
+                                        <TextBox Header="Invitation Command" Text="{x:Bind ViewModel.RemoteAssistanceInvitationCommand, Mode=OneWay}" IsReadOnly="True" FontFamily="Consolas" AutomationProperties.Name="Remote Assistance Invitation Command" />
+                                        <TextBlock Text="{x:Bind ViewModel.RemoteAssistanceExpiryText, Mode=OneWay}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                        <TextBlock Text="{x:Bind ViewModel.RemoteAssistanceConsentWarningText, Mode=OneWay}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
                         </StackPanel>
                     </Border>
-                </StackPanel>
-            </Border>
+                </ScrollViewer>
+            </TabViewItem>
 
-            <Border
-                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                BorderThickness="1"
-                CornerRadius="8"
-                Padding="16">
-                <StackPanel Spacing="12">
-                    <Grid ColumnSpacing="12">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <StackPanel Grid.Column="0" Spacing="2">
-                            <TextBlock Text="Power &amp; Wake on LAN (E3)" Style="{ThemeResource SubtitleTextBlockStyle}" />
-                            <TextBlock
-                                Text="{x:Bind ViewModel.WakeScopeNote, Mode=OneWay}"
-                                Style="{ThemeResource CaptionTextBlockStyle}"
-                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                TextWrapping="Wrap" />
-                        </StackPanel>
-                        <StackPanel Grid.Column="1" Spacing="2" HorizontalAlignment="Right">
-                            <TextBlock
-                                Text="Capability Approval"
-                                Style="{ThemeResource CaptionTextBlockStyle}"
-                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                HorizontalAlignment="Right" />
-                            <TextBlock
-                                Text="{x:Bind ViewModel.WakeApprovalStatusText, Mode=OneWay}"
-                                Style="{ThemeResource BodyStrongTextBlockStyle}"
-                                HorizontalAlignment="Right"
-                                AutomationProperties.Name="Wake Capability Approval Status" />
-                        </StackPanel>
-                    </Grid>
+            <!-- Tab 3: Software & Controlled Force Update -->
+            <TabViewItem Header="Software" IsClosable="False">
+                <ScrollViewer Padding="4,12,4,12">
+                    <StackPanel Spacing="12">
+                        <Grid ColumnSpacing="8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBox Grid.Column="0" PlaceholderText="Search detected applications, publishers, or status..." Text="{x:Bind ViewModel.SoftwareSearchQuery, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Search Workstation Software" />
+                            <ComboBox Grid.Column="1" MinWidth="200" SelectedIndex="{x:Bind ViewModel.SelectedSoftwareFilterIndex, Mode=TwoWay}" AutomationProperties.Name="Filter Workstation Software">
+                                <ComboBoxItem Content="All detected software" />
+                                <ComboBoxItem Content="Controlled catalog only" />
+                                <ComboBoxItem Content="Outdated / noncompliant" />
+                            </ComboBox>
+                        </Grid>
 
-                    <TextBlock
-                        Text="Note: Offline ≠ Powered Off"
-                        Style="{ThemeResource CaptionTextBlockStyle}"
-                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <TextBlock Text="{x:Bind ViewModel.SoftwareStatusMessage, Mode=OneWay}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+                        <InfoBar IsOpen="{x:Bind ViewModel.IsSoftwareFeedbackOpen, Mode=TwoWay}" Severity="{x:Bind ViewModel.SoftwareFeedbackSeverity, Mode=OneWay}" Title="{x:Bind ViewModel.SoftwareFeedbackTitle, Mode=OneWay}" Message="{x:Bind ViewModel.SoftwareFeedbackMessage, Mode=OneWay}" AutomationProperties.Name="Software Force Update Feedback" />
 
-                    <InfoBar
-                        IsOpen="{x:Bind ViewModel.IsWakeFeedbackOpen, Mode=TwoWay}"
-                        Severity="{x:Bind ViewModel.WakeFeedbackSeverity, Mode=OneWay}"
-                        Title="{x:Bind ViewModel.WakeFeedbackTitle, Mode=OneWay}"
-                        Message="{x:Bind ViewModel.WakeFeedbackMessage, Mode=OneWay}"
-                        AutomationProperties.Name="Wake on LAN Status Banner" />
-
-                    <Grid ColumnSpacing="16" RowSpacing="8">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-
-                        <StackPanel Grid.Column="0" Spacing="2">
-                            <TextBlock Text="MAC Address" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                            <TextBlock Text="{x:Bind ViewModel.WakeMacAddressText, Mode=OneWay}" Style="{ThemeResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" />
-                        </StackPanel>
-
-                        <StackPanel Grid.Column="1" Spacing="2">
-                            <TextBlock Text="LAN Subnet &amp; Broadcast" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                            <TextBlock Text="{x:Bind ViewModel.WakeSubnetText, Mode=OneWay}" Style="{ThemeResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" />
-                        </StackPanel>
-
-                        <StackPanel Grid.Column="2" Spacing="2">
-                            <TextBlock Text="Sleep / Hibernate / Shutdown" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                            <TextBlock Text="{x:Bind ViewModel.WakePowerStatesText, Mode=OneWay}" Style="{ThemeResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" />
-                        </StackPanel>
-                    </Grid>
-
-                    <Grid ColumnSpacing="8">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-
-                        <TextBox
-                            Grid.Column="0"
-                            Header="Wake Reason"
-                            PlaceholderText="e.g. Scheduled extraction or patching readiness"
-                            Text="{x:Bind ViewModel.WakeReason, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                            AutomationProperties.Name="Wake Reason" />
-
-                        <Button
-                            Grid.Column="1"
-                            Content="Send Wake on LAN"
-                            Style="{ThemeResource AccentButtonStyle}"
-                            VerticalAlignment="Bottom"
-                            Command="{x:Bind ViewModel.RequestWakeCommand}"
-                            AutomationProperties.Name="Send Wake on LAN" />
-                    </Grid>
-
-                    <StackPanel Spacing="6">
-                        <TextBlock Text="Recent Wake Requests" Style="{ThemeResource BodyStrongTextBlockStyle}" />
-                        <TextBlock
-                            Text="No wake requests recorded for this workstation."
-                            Visibility="{x:Bind ViewModel.EmptyWakeRequestsVisibility, Mode=OneWay}"
-                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-
-                        <ItemsControl ItemsSource="{x:Bind ViewModel.WakeRequests, Mode=OneWay}">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate x:DataType="vm:WakeRequestItemViewModel">
-                                    <Grid Padding="0,4" ColumnSpacing="12" AutomationProperties.Name="{x:Bind AccessibilityName}">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="Auto" />
-                                        </Grid.ColumnDefinitions>
-                                        <StackPanel Grid.Column="0" Spacing="2">
-                                            <TextBlock Text="{x:Bind HeaderText}" Style="{ThemeResource BodyStrongTextBlockStyle}" />
-                                            <TextBlock Text="{x:Bind Reason}" Style="{ThemeResource CaptionTextBlockStyle}" TextWrapping="Wrap" />
-                                            <TextBlock Text="{x:Bind MetaText}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
-                                        </StackPanel>
-                                        <Button
-                                            Grid.Column="1"
-                                            Content="Cancel"
-                                            VerticalAlignment="Center"
-                                            Visibility="{x:Bind CancelVisibility}"
-                                            Command="{x:Bind CancelCommand}"
-                                            AutomationProperties.Name="Cancel Wake Request" />
-                                    </Grid>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </StackPanel>
-                </StackPanel>
-            </Border>
-
-            <Grid ColumnSpacing="12" RowSpacing="12">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="*" />
-                </Grid.ColumnDefinitions>
-
-                <Border Grid.Column="0" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" Padding="14">
-                    <StackPanel Spacing="4">
-                        <TextBlock Text="CPU" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                        <TextBlock Text="{x:Bind ViewModel.CpuMetricText, Mode=OneWay}" Style="{ThemeResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" />
-                    </StackPanel>
-                </Border>
-
-                <Border Grid.Column="1" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" Padding="14">
-                    <StackPanel Spacing="4">
-                        <TextBlock Text="Memory (RAM)" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                        <TextBlock Text="{x:Bind ViewModel.MemoryMetricText, Mode=OneWay}" Style="{ThemeResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" />
-                    </StackPanel>
-                </Border>
-
-                <Border Grid.Column="2" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" Padding="14">
-                    <StackPanel Spacing="4">
-                        <TextBlock Text="GPU" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                        <TextBlock Text="{x:Bind ViewModel.GpuMetricText, Mode=OneWay}" Style="{ThemeResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" />
-                    </StackPanel>
-                </Border>
-
-                <Border Grid.Column="3" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" Padding="14">
-                    <StackPanel Spacing="4">
-                        <TextBlock Text="Disk Activity" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                        <TextBlock Text="{x:Bind ViewModel.DiskMetricText, Mode=OneWay}" Style="{ThemeResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" />
-                    </StackPanel>
-                </Border>
-            </Grid>
-
-            <TextBlock
-                Text="{x:Bind ViewModel.TelemetrySampledLocalText, Mode=OneWay}"
-                Style="{ThemeResource CaptionTextBlockStyle}"
-                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-
-            <Border
-                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                BorderThickness="1"
-                CornerRadius="8"
-                Padding="16">
-                <StackPanel Spacing="10">
-                    <TextBlock Text="Storage Volumes" Style="{ThemeResource SubtitleTextBlockStyle}" />
-                    <TextBlock
-                        Text="No volume snapshots recorded yet."
-                        Visibility="{x:Bind ViewModel.EmptyVolumesVisibility, Mode=OneWay}"
-                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-
-                    <ItemsControl ItemsSource="{x:Bind ViewModel.Volumes, Mode=OneWay}">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate x:DataType="vm:VolumeItemViewModel">
-                                <StackPanel Spacing="4" Margin="0,0,0,10" AutomationProperties.Name="{x:Bind AccessibilityName}">
-                                    <Grid ColumnSpacing="12">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="Auto" />
-                                        </Grid.ColumnDefinitions>
-                                        <TextBlock Grid.Column="0" Text="{x:Bind HeaderText}" Style="{ThemeResource BodyStrongTextBlockStyle}" />
-                                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
-                                            <FontIcon Glyph="{x:Bind HealthGlyph}" FontSize="14" />
-                                            <TextBlock Text="{x:Bind HealthText}" Style="{ThemeResource BodyStrongTextBlockStyle}" />
-                                        </StackPanel>
-                                    </Grid>
-                                    <ProgressBar Minimum="0" Maximum="100" Value="{x:Bind UsedPercent}" />
-                                    <Grid>
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="Auto" />
-                                        </Grid.ColumnDefinitions>
-                                        <TextBlock Grid.Column="0" Text="{x:Bind CapacitySummaryText}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                        <TextBlock Grid.Column="1" Text="{x:Bind ObservedLocalText}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                    </Grid>
-                                </StackPanel>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                </StackPanel>
-            </Border>
-
-            <Border
-                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                BorderThickness="1"
-                CornerRadius="8"
-                Padding="16">
-                <StackPanel Spacing="10">
-                    <TextBlock Text="Active Sessions" Style="{ThemeResource SubtitleTextBlockStyle}" />
-                    <TextBlock
-                        Text="No active sessions reported."
-                        Visibility="{x:Bind ViewModel.EmptySessionsVisibility, Mode=OneWay}"
-                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-
-                    <ItemsControl ItemsSource="{x:Bind ViewModel.ActiveSessions, Mode=OneWay}">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate x:DataType="vm:SessionItemViewModel">
-                                <Grid Padding="0,4" ColumnSpacing="12">
+                        <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" Padding="12">
+                            <StackPanel Spacing="8">
+                                <Grid Padding="4,2" ColumnSpacing="10">
                                     <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="Auto" />
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="2*" />
+                                        <ColumnDefinition Width="105" />
+                                        <ColumnDefinition Width="105" />
+                                        <ColumnDefinition Width="130" />
+                                        <ColumnDefinition Width="115" />
+                                        <ColumnDefinition Width="120" />
                                     </Grid.ColumnDefinitions>
-                                    <TextBlock Grid.Column="0" Text="{x:Bind HeaderText}" Style="{ThemeResource BodyStrongTextBlockStyle}" />
-                                    <TextBlock Grid.Column="1" Text="{x:Bind UserSidDisplay}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                    <TextBlock Grid.Column="2" Text="{x:Bind ObservedLocalText}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    <TextBlock Grid.Column="0" Text="Application" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    <TextBlock Grid.Column="1" Text="Installed" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    <TextBlock Grid.Column="2" Text="Approved" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    <TextBlock Grid.Column="3" Text="Compliance" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    <TextBlock Grid.Column="4" Text="Validation" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    <TextBlock Grid.Column="5" Text="Action" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                 </Grid>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                </StackPanel>
-            </Border>
 
-            <Border
-                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                BorderThickness="1"
-                CornerRadius="8"
-                Padding="16">
-                <StackPanel Spacing="10">
-                    <TextBlock Text="{x:Bind ViewModel.ProcessSnapshotHeaderText, Mode=OneWay}" Style="{ThemeResource SubtitleTextBlockStyle}" />
-                    <TextBlock
-                        Text="No process snapshot recorded yet."
-                        Visibility="{x:Bind ViewModel.EmptyProcessesVisibility, Mode=OneWay}"
-                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                <TextBlock Text="No matching applications detected." Visibility="{x:Bind ViewModel.EmptySoftwareVisibility, Mode=OneWay}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
 
-                    <ItemsControl ItemsSource="{x:Bind ViewModel.Processes, Mode=OneWay}">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate x:DataType="vm:ProcessItemViewModel">
-                                <Grid Padding="0,4" ColumnSpacing="12">
+                                <ItemsControl ItemsSource="{x:Bind ViewModel.FilteredSoftwareItems, Mode=OneWay}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:DeviceSoftwareItemViewModel">
+                                            <Grid Padding="4,8" ColumnSpacing="10" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="0,1,0,0" AutomationProperties.Name="{x:Bind AccessibilityName}">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="2*" />
+                                                    <ColumnDefinition Width="105" />
+                                                    <ColumnDefinition Width="105" />
+                                                    <ColumnDefinition Width="130" />
+                                                    <ColumnDefinition Width="115" />
+                                                    <ColumnDefinition Width="120" />
+                                                </Grid.ColumnDefinitions>
+                                                <StackPanel Grid.Column="0" Spacing="1">
+                                                    <TextBlock Text="{x:Bind Name}" Style="{ThemeResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" />
+                                                    <TextBlock Text="{x:Bind Publisher}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" />
+                                                </StackPanel>
+                                                <TextBlock Grid.Column="1" VerticalAlignment="Center" Text="{x:Bind ObservedVersionText}" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Grid.Column="2" VerticalAlignment="Center" Text="{x:Bind ApprovedVersionText}" TextTrimming="CharacterEllipsis" />
+                                                <StackPanel Grid.Column="3" VerticalAlignment="Center" Spacing="1" ToolTipService.ToolTip="{x:Bind ReasonText}">
+                                                    <TextBlock Text="{x:Bind StatusText}" Style="{ThemeResource CaptionTextBlockStyle}" FontWeight="SemiBold" />
+                                                    <TextBlock Text="{x:Bind FreshnessText}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" />
+                                                </StackPanel>
+                                                <TextBlock Grid.Column="4" VerticalAlignment="Center" Text="{x:Bind ValidationRefText}" Style="{ThemeResource CaptionTextBlockStyle}" TextTrimming="CharacterEllipsis" />
+                                                <Button Grid.Column="5" VerticalAlignment="Center" Content="Force update" Visibility="{x:Bind ForceUpdateVisibility}" Click="ForceUpdateButton_Click" Style="{ThemeResource AccentButtonStyle}" AutomationProperties.Name="Force Update Controlled Release" />
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabViewItem>
+
+            <!-- Tab 4: Running programs (read-only) -->
+            <TabViewItem Header="Running programs" IsClosable="False">
+                <ScrollViewer Padding="4,12,4,12">
+                    <StackPanel Spacing="12">
+                        <Grid ColumnSpacing="8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBox Grid.Column="0" PlaceholderText="Filter sanitized process image name or PID..." Text="{x:Bind ViewModel.ProcessSearchQuery, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Filter Running Processes" />
+                            <ComboBox Grid.Column="1" MinWidth="200" SelectedIndex="{x:Bind ViewModel.SelectedProcessSortIndex, Mode=TwoWay}" AutomationProperties.Name="Sort Running Processes">
+                                <ComboBoxItem Content="Sort: Memory (High-Low)" />
+                                <ComboBoxItem Content="Sort: CPU (High-Low)" />
+                                <ComboBoxItem Content="Sort: Process Name (A-Z)" />
+                                <ComboBoxItem Content="Sort: PID" />
+                            </ComboBox>
+                        </Grid>
+
+                        <TextBlock Text="Read-only monitoring snapshot — no process termination controls, no raw case paths or command lines." Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+
+                        <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" Padding="14">
+                            <StackPanel Spacing="8">
+                                <TextBlock Text="{x:Bind ViewModel.ProcessSnapshotHeaderText, Mode=OneWay}" Style="{ThemeResource SubtitleTextBlockStyle}" />
+                                <TextBlock Text="No matching processes in latest snapshot." Visibility="{x:Bind ViewModel.EmptyFilteredProcessesVisibility, Mode=OneWay}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                <ItemsControl ItemsSource="{x:Bind ViewModel.FilteredProcesses, Mode=OneWay}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:ProcessItemViewModel">
+                                            <Grid Padding="0,6" ColumnSpacing="12" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="0,1,0,0">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="95" />
+                                                    <ColumnDefinition Width="110" />
+                                                    <ColumnDefinition Width="95" />
+                                                    <ColumnDefinition Width="140" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Grid.Column="0" Text="{x:Bind ImageName}" Style="{ThemeResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Grid.Column="1" Text="{x:Bind PidDisplay}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                                <TextBlock Grid.Column="2" Text="{x:Bind WorkingSetMibText}" HorizontalAlignment="Right" />
+                                                <TextBlock Grid.Column="3" Text="{x:Bind CpuPercentText}" HorizontalAlignment="Right" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                                <TextBlock Grid.Column="4" Text="{x:Bind StartTimeLocalText}" HorizontalAlignment="Right" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabViewItem>
+
+            <!-- Tab 5: Device-scoped Support tickets -->
+            <TabViewItem Header="{x:Bind ViewModel.SupportTabHeaderText, Mode=OneWay}" IsClosable="False">
+                <ScrollViewer Padding="4,12,4,12">
+                    <StackPanel Spacing="12">
+                        <TextBlock Text="{x:Bind ViewModel.DeviceTicketsStatusMessage, Mode=OneWay}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+
+                        <Grid ColumnSpacing="14">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="1.2*" />
+                            </Grid.ColumnDefinitions>
+
+                            <Border Grid.Column="0" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" Padding="12">
+                                <StackPanel Spacing="8">
+                                    <TextBlock Text="Linked Support Tickets" Style="{ThemeResource SubtitleTextBlockStyle}" />
+                                    <TextBlock Text="No tickets linked directly to this workstation." Visibility="{x:Bind ViewModel.EmptyDeviceTicketsVisibility, Mode=OneWay}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+                                    <ListView ItemsSource="{x:Bind ViewModel.DeviceTickets, Mode=OneWay}" SelectedItem="{x:Bind ViewModel.SelectedDeviceTicket, Mode=TwoWay}" MaxHeight="340" AutomationProperties.Name="Workstation Support Tickets List">
+                                        <ListView.ItemTemplate>
+                                            <DataTemplate x:DataType="vm:DeviceTicketItemViewModel">
+                                                <StackPanel Padding="4,6" Spacing="2" AutomationProperties.Name="{x:Bind AccessibilityName}">
+                                                    <TextBlock Text="{x:Bind HeaderText}" Style="{ThemeResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" />
+                                                    <TextBlock Text="{x:Bind MetaText}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+                                                </StackPanel>
+                                            </DataTemplate>
+                                        </ListView.ItemTemplate>
+                                    </ListView>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Grid.Column="1" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" Padding="16" Visibility="{x:Bind ViewModel.HasSelectedDeviceTicketVisibility, Mode=OneWay}">
+                                <StackPanel Spacing="8">
+                                    <TextBlock Text="{x:Bind ViewModel.SelectedDeviceTicket.HeaderText, Mode=OneWay, FallbackValue=''}" Style="{ThemeResource SubtitleTextBlockStyle}" TextWrapping="Wrap" />
+                                    <TextBlock Text="{x:Bind ViewModel.SelectedDeviceTicket.MetaText, Mode=OneWay, FallbackValue=''}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    <TextBlock Text="Description" Style="{ThemeResource BodyStrongTextBlockStyle}" />
+                                    <TextBlock Text="{x:Bind ViewModel.SelectedDeviceTicket.Description, Mode=OneWay, FallbackValue=''}" TextWrapping="Wrap" />
+                                    <TextBlock Text="Timeline &amp; Comments" Style="{ThemeResource BodyStrongTextBlockStyle}" />
+                                    <TextBlock Text="{x:Bind ViewModel.SelectedDeviceTicket.CommentsSummary, Mode=OneWay, FallbackValue=''}" Style="{ThemeResource CaptionTextBlockStyle}" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Border>
+                        </Grid>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabViewItem>
+
+            <!-- Tab 6: Scoped Notifications Composer & History -->
+            <TabViewItem Header="Notifications" IsClosable="False">
+                <ScrollViewer Padding="4,12,4,12">
+                    <StackPanel Spacing="14">
+                        <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" Padding="16">
+                            <StackPanel Spacing="10">
+                                <TextBlock Text="Send Scoped Workstation / User Notification" Style="{ThemeResource SubtitleTextBlockStyle}" />
+                                <InfoBar
+                                    IsOpen="True"
+                                    IsClosable="False"
+                                    Severity="Warning"
+                                    Visibility="{x:Bind ViewModel.UnassignedNotifyWarningVisibility, Mode=OneWay}"
+                                    Title="No Assigned User"
+                                    Message="This workstation has no assigned examiner SID. User-targeted send is disabled; switch target to Workstation Device or assign an examiner first." />
+                                <InfoBar IsOpen="{x:Bind ViewModel.IsNotifyFeedbackOpen, Mode=TwoWay}" Severity="{x:Bind ViewModel.NotifyFeedbackSeverity, Mode=OneWay}" Title="{x:Bind ViewModel.NotifyFeedbackTitle, Mode=OneWay}" Message="{x:Bind ViewModel.NotifyFeedbackMessage, Mode=OneWay}" AutomationProperties.Name="Workstation Notification Status Banner" />
+
+                                <Grid ColumnSpacing="10">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="100" />
-                                        <ColumnDefinition Width="110" />
-                                        <ColumnDefinition Width="100" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="*" />
                                     </Grid.ColumnDefinitions>
-                                    <TextBlock Grid.Column="0" Text="{x:Bind ImageName}" Style="{ThemeResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" />
-                                    <TextBlock Grid.Column="1" Text="{x:Bind PidDisplay}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                    <TextBlock Grid.Column="2" Text="{x:Bind WorkingSetMibText}" HorizontalAlignment="Right" />
-                                    <TextBlock Grid.Column="3" Text="{x:Bind CpuPercentText}" HorizontalAlignment="Right" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    <ComboBox Grid.Column="0" Header="Audience Target" HorizontalAlignment="Stretch" SelectedIndex="{x:Bind ViewModel.NotifyTargetModeIndex, Mode=TwoWay}" AutomationProperties.Name="Notification Target Audience">
+                                        <ComboBoxItem Content="Assigned Examiner SID" />
+                                        <ComboBoxItem Content="This Workstation Device" />
+                                    </ComboBox>
+                                    <ComboBox Grid.Column="1" Header="Type" HorizontalAlignment="Stretch" SelectedIndex="{x:Bind ViewModel.NotifyTypeIndex, Mode=TwoWay}" AutomationProperties.Name="Notification Type">
+                                        <ComboBoxItem Content="Announcement" />
+                                        <ComboBoxItem Content="RequiredAction" />
+                                        <ComboBoxItem Content="SoftwareUpdate" />
+                                        <ComboBoxItem Content="Maintenance" />
+                                        <ComboBoxItem Content="Informational" />
+                                    </ComboBox>
+                                    <ComboBox Grid.Column="2" Header="Priority" HorizontalAlignment="Stretch" SelectedIndex="{x:Bind ViewModel.NotifyPriorityIndex, Mode=TwoWay}" AutomationProperties.Name="Notification Priority">
+                                        <ComboBoxItem Content="Normal" />
+                                        <ComboBoxItem Content="High" />
+                                        <ComboBoxItem Content="Low" />
+                                        <ComboBoxItem Content="Critical" />
+                                    </ComboBox>
                                 </Grid>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                </StackPanel>
-            </Border>
 
-            <Border
-                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                BorderThickness="1"
-                CornerRadius="8"
-                Padding="16">
-                <StackPanel Spacing="12">
-                    <StackPanel Spacing="2">
-                        <TextBlock Text="24h Telemetry Trend &amp; Recent Audit History" Style="{ThemeResource SubtitleTextBlockStyle}" />
-                        <TextBlock
-                            Text="{x:Bind ViewModel.HistoryStatusMessage, Mode=OneWay}"
-                            Style="{ThemeResource CaptionTextBlockStyle}"
-                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                            TextWrapping="Wrap" />
+                                <TextBox Header="Title" PlaceholderText="Short, non-sensitive heading" Text="{x:Bind ViewModel.NotifyTitle, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Notification Title Input" />
+                                <TextBox Header="Message" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="72" PlaceholderText="Operational guidance (do not include case identifiers or secrets)" Text="{x:Bind ViewModel.NotifyMessage, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Notification Message Input" />
+
+                                <Border Background="{ThemeResource LayerFillColorAltBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="6" Padding="10">
+                                    <TextBlock Text="{x:Bind ViewModel.NotifyAudiencePreviewText, Mode=OneWay}" Style="{ThemeResource CaptionTextBlockStyle}" TextWrapping="Wrap" />
+                                </Border>
+
+                                <Button Content="Send Notification" Style="{ThemeResource AccentButtonStyle}" Command="{x:Bind ViewModel.SendWorkstationNotificationCommand}" AutomationProperties.Name="Send Workstation Notification" />
+                            </StackPanel>
+                        </Border>
+
+                        <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" Padding="16">
+                            <StackPanel Spacing="8">
+                                <TextBlock Text="Recent Notification Delivery &amp; Acknowledgement Status" Style="{ThemeResource SubtitleTextBlockStyle}" />
+                                <TextBlock Text="No published notifications recorded." Visibility="{x:Bind ViewModel.EmptyDeviceNotificationsVisibility, Mode=OneWay}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                <ItemsControl ItemsSource="{x:Bind ViewModel.DeviceNotifications, Mode=OneWay}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:DeviceNotificationHistoryItemViewModel">
+                                            <StackPanel Padding="0,6" Spacing="2" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="0,1,0,0" AutomationProperties.Name="{x:Bind AccessibilityName}">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Grid.Column="0" Text="{x:Bind HeaderText}" Style="{ThemeResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" />
+                                                    <TextBlock Grid.Column="1" Text="{x:Bind CreatedLocalText}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                                </Grid>
+                                                <TextBlock Text="{x:Bind SafeSummary}" Style="{ThemeResource CaptionTextBlockStyle}" TextWrapping="Wrap" />
+                                                <TextBlock Text="{x:Bind DeliveryBreakdownText}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </Border>
                     </StackPanel>
-
-                    <StackPanel Spacing="6">
-                        <TextBlock Text="24h Aggregated Telemetry Trend" Style="{ThemeResource BodyStrongTextBlockStyle}" />
-                        <TextBlock
-                            Text="No 24h telemetry trend buckets recorded yet."
-                            Visibility="{x:Bind ViewModel.EmptyTrendBucketsVisibility, Mode=OneWay}"
-                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-
-                        <ItemsControl ItemsSource="{x:Bind ViewModel.TelemetryTrendBuckets, Mode=OneWay}">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate x:DataType="vm:TelemetryTrendBucketItemViewModel">
-                                    <Grid Padding="0,4" ColumnSpacing="12" AutomationProperties.Name="{x:Bind AccessibilityName}">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="140" />
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="120" />
-                                            <ColumnDefinition Width="95" />
-                                        </Grid.ColumnDefinitions>
-                                        <TextBlock Grid.Column="0" Text="{x:Bind BucketWindowText}" Style="{ThemeResource BodyStrongTextBlockStyle}" />
-                                        <TextBlock Grid.Column="1" Text="{x:Bind CpuSummaryText}" TextTrimming="CharacterEllipsis" />
-                                        <TextBlock Grid.Column="2" Text="{x:Bind MemorySummaryText}" TextTrimming="CharacterEllipsis" />
-                                        <TextBlock Grid.Column="3" Text="{x:Bind DiskSummaryText}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" />
-                                        <TextBlock Grid.Column="4" Text="{x:Bind SampleCountText}" HorizontalAlignment="Right" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                    </Grid>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </StackPanel>
-
-                    <StackPanel Spacing="6">
-                        <TextBlock Text="Recent Device Audit Trail" Style="{ThemeResource BodyStrongTextBlockStyle}" />
-                        <TextBlock
-                            Text="No recent audit events recorded for this workstation."
-                            Visibility="{x:Bind ViewModel.EmptyRecentAuditVisibility, Mode=OneWay}"
-                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-
-                        <ItemsControl ItemsSource="{x:Bind ViewModel.RecentAuditEvents, Mode=OneWay}">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate x:DataType="vm:AuditEventItemViewModel">
-                                    <Grid Padding="0,4" ColumnSpacing="12" AutomationProperties.Name="{x:Bind AccessibilityName}">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="155" />
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="150" />
-                                            <ColumnDefinition Width="90" />
-                                            <ColumnDefinition Width="130" />
-                                        </Grid.ColumnDefinitions>
-                                        <TextBlock Grid.Column="0" Text="{x:Bind OccurredAtUtcText}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                        <TextBlock Grid.Column="1" Text="{x:Bind Action}" Style="{ThemeResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" />
-                                        <TextBlock Grid.Column="2" Text="{x:Bind ActorId}" Style="{ThemeResource CaptionTextBlockStyle}" TextTrimming="CharacterEllipsis" />
-                                        <TextBlock Grid.Column="3" Text="{x:Bind Result}" Style="{ThemeResource CaptionTextBlockStyle}" />
-                                        <TextBlock Grid.Column="4" Text="{x:Bind CorrelationId}" HorizontalAlignment="Right" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" />
-                                    </Grid>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </StackPanel>
-                </StackPanel>
-            </Border>
-
-            <Border
-                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                BorderThickness="1"
-                CornerRadius="8"
-                Padding="16">
-                <StackPanel Spacing="12">
-                    <Grid ColumnSpacing="12">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <StackPanel Grid.Column="0" Spacing="2">
-                            <TextBlock Text="Hardware Inventory &amp; Changes (E1)" Style="{ThemeResource SubtitleTextBlockStyle}" />
-                            <TextBlock
-                                Text="{x:Bind ViewModel.HardwareStatusMessage, Mode=OneWay}"
-                                Style="{ThemeResource CaptionTextBlockStyle}"
-                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                TextWrapping="Wrap" />
-                        </StackPanel>
-                        <TextBlock
-                            Grid.Column="1"
-                            Text="{x:Bind ViewModel.HardwareObservedLocalText, Mode=OneWay}"
-                            Style="{ThemeResource CaptionTextBlockStyle}"
-                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                            VerticalAlignment="Center" />
-                    </Grid>
-
-                    <Grid ColumnSpacing="16" RowSpacing="8">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                        </Grid.RowDefinitions>
-
-                        <StackPanel Grid.Row="0" Grid.Column="0" Spacing="2">
-                            <TextBlock Text="Processor" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                            <TextBlock Text="{x:Bind ViewModel.HardwareCpuSummaryText, Mode=OneWay}" Style="{ThemeResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" />
-                        </StackPanel>
-
-                        <StackPanel Grid.Row="0" Grid.Column="1" Spacing="2">
-                            <TextBlock Text="Memory" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                            <TextBlock Text="{x:Bind ViewModel.HardwareMemorySummaryText, Mode=OneWay}" Style="{ThemeResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" />
-                        </StackPanel>
-
-                        <StackPanel Grid.Row="1" Grid.Column="0" Spacing="2">
-                            <TextBlock Text="Graphics" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                            <TextBlock Text="{x:Bind ViewModel.HardwareGpuSummaryText, Mode=OneWay}" Style="{ThemeResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" />
-                        </StackPanel>
-
-                        <StackPanel Grid.Row="1" Grid.Column="1" Spacing="2">
-                            <TextBlock Text="Disks &amp; System Board" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                            <TextBlock Text="{x:Bind ViewModel.HardwareDiskBoardSummaryText, Mode=OneWay}" Style="{ThemeResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" />
-                        </StackPanel>
-                    </Grid>
-
-                    <StackPanel Spacing="6">
-                        <TextBlock Text="Recent Hardware Changes" Style="{ThemeResource BodyStrongTextBlockStyle}" />
-                        <TextBlock
-                            Text="No durable hardware changes detected."
-                            Visibility="{x:Bind ViewModel.EmptyHardwareChangesVisibility, Mode=OneWay}"
-                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-
-                        <ItemsControl ItemsSource="{x:Bind ViewModel.HardwareChanges, Mode=OneWay}">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate x:DataType="vm:HardwareChangeItemViewModel">
-                                    <Grid Padding="0,4" ColumnSpacing="12" AutomationProperties.Name="{x:Bind AccessibilityName}">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="150" />
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="120" />
-                                            <ColumnDefinition Width="150" />
-                                        </Grid.ColumnDefinitions>
-                                        <TextBlock Grid.Column="0" Text="{x:Bind DetectedLocalText}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                        <TextBlock Grid.Column="1" Text="{x:Bind ComponentSummaryText}" Style="{ThemeResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" />
-                                        <TextBlock Grid.Column="2" Text="{x:Bind ChangeType}" Style="{ThemeResource CaptionTextBlockStyle}" />
-                                        <TextBlock Grid.Column="3" Text="{x:Bind ConfidenceText}" HorizontalAlignment="Right" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                    </Grid>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </StackPanel>
-                </StackPanel>
-            </Border>
-
-            <Border
-                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                BorderThickness="1"
-                CornerRadius="8"
-                Padding="16">
-                <StackPanel Spacing="10">
-                    <Grid ColumnSpacing="12">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <TextBlock Grid.Column="0" Text="Windows OS Compliance (E1)" Style="{ThemeResource SubtitleTextBlockStyle}" />
-                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                            <FontIcon Glyph="{x:Bind ViewModel.OsComplianceGlyph, Mode=OneWay}" FontSize="15" />
-                            <TextBlock Text="{x:Bind ViewModel.OsComplianceStatusText, Mode=OneWay}" Style="{ThemeResource BodyStrongTextBlockStyle}" />
-                        </StackPanel>
-                    </Grid>
-
-                    <Grid ColumnSpacing="16" RowSpacing="8">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-
-                        <StackPanel Grid.Column="0" Spacing="2">
-                            <TextBlock Text="Edition &amp; Build / UBR" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                            <TextBlock Text="{x:Bind ViewModel.OsBuildEditionText, Mode=OneWay}" Style="{ThemeResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" />
-                        </StackPanel>
-
-                        <StackPanel Grid.Column="1" Spacing="2">
-                            <TextBlock Text="BitLocker &amp; Restart State" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                            <TextBlock Text="{x:Bind ViewModel.OsBitLockerSummaryText, Mode=OneWay}" Style="{ThemeResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" />
-                        </StackPanel>
-                    </Grid>
-
-                    <Grid ColumnSpacing="12">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <TextBlock
-                            Grid.Column="0"
-                            Text="{x:Bind ViewModel.OsComplianceReasonText, Mode=OneWay}"
-                            Style="{ThemeResource CaptionTextBlockStyle}"
-                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                            TextWrapping="Wrap" />
-                        <TextBlock
-                            Grid.Column="1"
-                            Text="{x:Bind ViewModel.OsEvaluatedLocalText, Mode=OneWay}"
-                            Style="{ThemeResource CaptionTextBlockStyle}"
-                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                    </Grid>
-                </StackPanel>
-            </Border>
-
-            <Border
-                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                BorderThickness="1"
-                CornerRadius="8"
-                Padding="16">
-                <StackPanel Spacing="10">
-                    <Grid ColumnSpacing="12">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <StackPanel Grid.Column="0" Spacing="2">
-                            <TextBlock Text="Event Log Health (E1)" Style="{ThemeResource SubtitleTextBlockStyle}" />
-                            <TextBlock
-                                Text="{x:Bind ViewModel.HealthStatusSummaryText, Mode=OneWay}"
-                                Style="{ThemeResource CaptionTextBlockStyle}"
-                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                TextWrapping="Wrap" />
-                        </StackPanel>
-                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                            <FontIcon Glyph="{x:Bind ViewModel.HealthOverallGlyph, Mode=OneWay}" FontSize="15" />
-                            <TextBlock Text="{x:Bind ViewModel.HealthOverallStatusText, Mode=OneWay}" Style="{ThemeResource BodyStrongTextBlockStyle}" />
-                        </StackPanel>
-                    </Grid>
-
-                    <TextBlock
-                        Text="{x:Bind ViewModel.HealthWarningsText, Mode=OneWay}"
-                        Visibility="{x:Bind ViewModel.HealthWarningsVisibility, Mode=OneWay}"
-                        Style="{ThemeResource BodyTextBlockStyle}"
-                        TextWrapping="Wrap" />
-
-                    <TextBlock
-                        Text="No sanitized health events recorded."
-                        Visibility="{x:Bind ViewModel.EmptyHealthEventsVisibility, Mode=OneWay}"
-                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-
-                    <ItemsControl ItemsSource="{x:Bind ViewModel.HealthEvents, Mode=OneWay}">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate x:DataType="vm:HealthEventItemViewModel">
-                                <StackPanel Spacing="2" Padding="0,4" AutomationProperties.Name="{x:Bind AccessibilityName}">
-                                    <Grid ColumnSpacing="12">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="Auto" />
-                                        </Grid.ColumnDefinitions>
-                                        <TextBlock Grid.Column="0" Text="{x:Bind HeaderText}" Style="{ThemeResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" />
-                                        <TextBlock Grid.Column="1" Text="{x:Bind OccurredLocalText}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                    </Grid>
-                                    <TextBlock Text="{x:Bind ChannelCategoryText}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                    <TextBlock Text="{x:Bind SanitisedReason}" Style="{ThemeResource CaptionTextBlockStyle}" TextWrapping="Wrap" />
-                                </StackPanel>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                </StackPanel>
-            </Border>
-        </StackPanel>
-    </ScrollViewer>
+                </ScrollViewer>
+            </TabViewItem>
+        </TabView>
+    </Grid>
 </Page>

@@ -878,11 +878,23 @@ public Task<ApiResult<OperationalStatusDto>> GetOperationalStatusAsync(
 
     public Task<ApiResult<IReadOnlyList<SupportTicketDto>>> GetSupportTicketsAsync(
         string? siteId = null,
+        Guid? deviceId = null,
         CancellationToken cancellationToken = default)
     {
-        var path = string.IsNullOrWhiteSpace(siteId)
+        var query = new List<string>();
+        if (!string.IsNullOrWhiteSpace(siteId))
+        {
+            query.Add($"siteId={Uri.EscapeDataString(siteId.Trim())}");
+        }
+
+        if (deviceId.HasValue && deviceId.Value != Guid.Empty)
+        {
+            query.Add($"deviceId={deviceId.Value:D}");
+        }
+
+        var path = query.Count == 0
             ? $"{ProtocolConstants.ApiPrefix}/support/tickets"
-            : $"{ProtocolConstants.ApiPrefix}/support/tickets?siteId={Uri.EscapeDataString(siteId.Trim())}";
+            : $"{ProtocolConstants.ApiPrefix}/support/tickets?{string.Join('&', query)}";
         return GetListAsync<SupportTicketDto>(path, "support tickets", cancellationToken);
     }
 

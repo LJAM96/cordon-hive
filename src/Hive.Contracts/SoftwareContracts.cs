@@ -102,7 +102,9 @@ public sealed record DeviceProductComplianceDto(
     string Reason,
     Guid? ActiveExemptionId,
     DateTimeOffset? ExemptionExpiresAtUtc,
-    DateTimeOffset? LastInventoryAtUtc);
+    DateTimeOffset? LastInventoryAtUtc,
+    Guid? ApprovedReleaseId = null,
+    string? ValidationReference = null);
 
 public sealed record DeviceComplianceSummaryDto(
     Guid DeviceId,
