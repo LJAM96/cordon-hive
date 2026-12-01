@@ -18,5 +18,10 @@ Proposed checklist supplementing [verification plan](VERIFICATION_PLAN.md). Test
 | UI12 | E7–E10/E14 flags off without backend approval; no case/evidence content; USB storage excluded, protected detach denied; RDP/WoL/deployment guards unchanged |
 | UI13 | Dependency license/notice/SBOM review, signed installer, update/rollback, existing local CI tests, real Windows visual review and lab pilot sign-off |
 
+| UI14 | All scoped enrolled agents remain visible including offline; nullable CPU/RAM/GPU/storage bars, fullest-volume semantics and freshness, distinct stale/unknown, sorting/resizing/filtering, stable Back/refresh/scroll, row action keyboard and no click bubbling |
+| UI15 | Online RDP versus offline Wake versus stale recheck; capability/protection checks, reason and confirmation, wake pending until heartbeat; no auto-RDP; custodian-only credential reveal/rotation with 60-second clear and no cache/log leakage |
+| UI16 | Dedicated detail tabs preserve header and prior features; per-device software inventory and controlled Force update only for eligible approved release; offline queue/protected defer, signed deployment and verification; no kill/reboot bypass |
+| UI17 | Device-scoped process/ticket visibility, sanitised fields and history; assigned user notification audience preview, unassigned handling, offline durable delivery, distinct acknowledgement/completion and scope denial |
+
 Capture screenshots using synthetic lab data only, automated test output and measured baselines in existing validation records. A mockup or screenshot alone does not satisfy an acceptance criterion. Do not mark P7/E/R gates passed on the basis of these documents.
 
