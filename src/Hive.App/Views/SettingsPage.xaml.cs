@@ -27,35 +27,27 @@ public sealed partial class SettingsPage : Page
 
     private bool _isLoadingWorkstations;
     private bool _isSubmittingEscrow;
-    private bool _isInitializingDockingToggle;
 
     public MainViewModel MainVm => App.MainViewModel;
+    public SettingsViewModel ViewModel => App.SettingsViewModel;
 
     public SettingsPage()
     {
         InitializeComponent();
+        DataContext = ViewModel;
     }
 
     protected override async void OnNavigatedTo(NavigationEventArgs e)
     {
         base.OnNavigatedTo(e);
-        ServerUrlTextBox.Text = App.Settings.BaseUrl;
+        ViewModel.SyncFromSettings();
         SettingsStatusText.Text = $"Current LAN endpoint: {App.Settings.BaseUrl}";
         AccountStatusText.Text = MainVm.IsSignedIn
             ? $"Active session: {MainVm.SignedInUserSummary}"
             : "No active authenticated session.";
 
-        _isInitializingDockingToggle = true;
-        try
-        {
-            ExperimentalTaskbarDockingToggle.IsOn = App.Settings.EnableExperimentalTaskbarDocking;
-        }
-        finally
-        {
-            _isInitializingDockingToggle = false;
-        }
         UpdateTaskbarDockingStatusText(App.Settings.EnableExperimentalTaskbarDocking);
-
+        await ViewModel.RefreshHealthAndPolicyAsync();
         await LoadAssignedWorkstationsAsync();
     }
 
@@ -76,6 +68,7 @@ public sealed partial class SettingsPage : Page
         if (signedIn)
         {
             AccountStatusText.Text = $"Signed in: {MainVm.SignedInUserSummary}";
+            await ViewModel.RefreshHealthAndPolicyAsync();
             await LoadAssignedWorkstationsAsync();
         }
     }
@@ -85,6 +78,7 @@ public sealed partial class SettingsPage : Page
         await MainVm.SignOutCommand.ExecuteAsync(null);
         AccountStatusText.Text = "Signed out. Local DPAPI session cleared.";
         ClearEscrowPasswordInputs();
+        await ViewModel.RefreshHealthAndPolicyAsync();
         await LoadAssignedWorkstationsAsync();
     }
 
@@ -118,21 +112,13 @@ public sealed partial class SettingsPage : Page
             ? $"Active session: {MainVm.SignedInUserSummary}"
             : MainVm.BannerMessage;
 
+        await ViewModel.RefreshHealthAndPolicyAsync();
         await LoadAssignedWorkstationsAsync();
     }
 
-    private void ExperimentalTaskbarDockingToggle_Toggled(object sender, RoutedEventArgs e)
+    private void OpenUsersButton_Click(object sender, RoutedEventArgs e)
     {
-        if (_isInitializingDockingToggle)
-        {
-            return;
-        }
-
-        var enabled = ExperimentalTaskbarDockingToggle.IsOn;
-        App.Settings.EnableExperimentalTaskbarDocking = enabled;
-        App.Settings.Save();
-        App.ApplyExperimentalTaskbarDocking(enabled);
-        UpdateTaskbarDockingStatusText(enabled);
+        App.MainWindowInstance?.NavigateTo(MainViewModel.PageKeys.Users);
     }
 
     private void UpdateTaskbarDockingStatusText(bool enabled)
@@ -149,14 +135,9 @@ public sealed partial class SettingsPage : Page
 
     private async void EscrowWorkstationComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (_isLoadingWorkstations)
+        if (_isLoadingWorkstations ||
+            EscrowWorkstationComboBox.SelectedItem is not AssignedWorkstationOption option)
         {
-            return;
-        }
-
-        if (EscrowWorkstationComboBox.SelectedItem is not AssignedWorkstationOption option)
-        {
-            EscrowMetadataText.Text = string.Empty;
             return;
         }
 
@@ -165,14 +146,8 @@ public sealed partial class SettingsPage : Page
 
     private async void SaveEscrowButton_Click(object sender, RoutedEventArgs e)
     {
-        if (_isSubmittingEscrow)
+        if (_isSubmittingEscrow || !MainVm.IsSignedIn)
         {
-            return;
-        }
-
-        if (!MainVm.IsSignedIn)
-        {
-            EscrowStatusText.Text = "Sign in before submitting break-glass credentials.";
             return;
         }
 
@@ -186,15 +161,9 @@ public sealed partial class SettingsPage : Page
         var password = EscrowPasswordBox.Password ?? string.Empty;
         var confirmPassword = EscrowConfirmPasswordBox.Password ?? string.Empty;
 
-        if (string.IsNullOrWhiteSpace(username))
+        if (string.IsNullOrWhiteSpace(username) || string.IsNullOrEmpty(password))
         {
-            EscrowStatusText.Text = "Workstation login username is required.";
-            return;
-        }
-
-        if (string.IsNullOrEmpty(password))
-        {
-            EscrowStatusText.Text = "Workstation password is required.";
+            EscrowStatusText.Text = "Workstation login username and password are required.";
             return;
         }
 
@@ -307,14 +276,11 @@ public sealed partial class SettingsPage : Page
         var status = statusResult.Value;
         if (status.HasEscrowedCredential)
         {
-            var updatedText = status.UpdatedAtUtc is { } utc
-                ? utc.ToLocalTime().ToString("g")
-                : "unknown time";
+            var updatedText = status.UpdatedAtUtc is { } utc ? utc.ToLocalTime().ToString("g") : "unknown time";
             var account = string.IsNullOrWhiteSpace(status.AccountUsername) ? "unknown user" : status.AccountUsername;
             EscrowMetadataText.Text = $"Status: Escrowed ({account}, updated {updatedText})";
 
-            if (string.IsNullOrWhiteSpace(EscrowUsernameTextBox.Text) &&
-                !string.IsNullOrWhiteSpace(status.AccountUsername))
+            if (string.IsNullOrWhiteSpace(EscrowUsernameTextBox.Text) && !string.IsNullOrWhiteSpace(status.AccountUsername))
             {
                 EscrowUsernameTextBox.Text = status.AccountUsername;
             }

@@ -15,6 +15,7 @@ public sealed partial class NotificationsPage : Page
     public NotificationsPage()
     {
         InitializeComponent();
+        DataContext = ViewModel;
     }
 
     protected override async void OnNavigatedTo(NavigationEventArgs e)
@@ -124,6 +125,133 @@ public sealed partial class NotificationsPage : Page
         };
         AutomationProperties.SetName(targetKeysBox, "Notification Target Keys");
 
+        var pickerCombo = new ComboBox
+        {
+            Header = "Authorized Target Picker",
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            Visibility = Visibility.Collapsed
+        };
+        AutomationProperties.SetName(pickerCombo, "Authorized Notification Target Picker");
+
+        var addTargetButton = new Button
+        {
+            Content = "Add Selected",
+            VerticalAlignment = VerticalAlignment.Bottom,
+            Visibility = Visibility.Collapsed
+        };
+
+        var pickerRow = new Grid { ColumnSpacing = 8 };
+        pickerRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        pickerRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        Grid.SetColumn(pickerCombo, 0);
+        Grid.SetColumn(addTargetButton, 1);
+        pickerRow.Children.Add(pickerCombo);
+        pickerRow.Children.Add(addTargetButton);
+
+        var audiencePreviewText = new TextBlock
+        {
+            Text = "Target Audience Preview: All active authenticated users.",
+            Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
+            TextWrapping = TextWrapping.Wrap
+        };
+        AutomationProperties.SetName(audiencePreviewText, "Target Audience Preview");
+
+        void UpdateAudiencePreview()
+        {
+            var selectedType = (targetTypeCombo.SelectedItem as ComboBoxItem)?.Tag as string ?? nameof(NotificationTargetType.AllUsers);
+            if (string.Equals(selectedType, nameof(NotificationTargetType.AllUsers), StringComparison.Ordinal))
+            {
+                audiencePreviewText.Text = "Target Audience Preview: All active authenticated users across your authorized sites.";
+                return;
+            }
+
+            var keys = targetKeysBox.Text
+                .Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToArray();
+
+            if (keys.Length == 0)
+            {
+                audiencePreviewText.Text = "Target Audience Preview: 0 keys entered (select from picker above or type IDs).";
+                return;
+            }
+
+            var resolvedLabels = keys.Select(k =>
+            {
+                if (selectedType == nameof(NotificationTargetType.User))
+                {
+                    var u = ViewModel.CachedComposeUsers.FirstOrDefault(x => string.Equals(x.Username, k, StringComparison.OrdinalIgnoreCase) || x.UserId.ToString("D").Equals(k, StringComparison.OrdinalIgnoreCase));
+                    return u is not null ? $"{u.DisplayName} ({k})" : k;
+                }
+                if (selectedType == nameof(NotificationTargetType.Device))
+                {
+                    var d = ViewModel.CachedComposeDevices.FirstOrDefault(x => x.DeviceId.ToString("D").Equals(k, StringComparison.OrdinalIgnoreCase));
+                    return d is not null ? $"{d.Hostname} ({d.SiteId})" : k;
+                }
+                return k;
+            });
+
+            audiencePreviewText.Text = $"Target Audience Preview: {keys.Length} {selectedType} target(s) — {string.Join(", ", resolvedLabels)}";
+        }
+
+        void RefreshTargetPicker(string? selectedType)
+        {
+            pickerCombo.Items.Clear();
+            var isAllUsers = string.Equals(selectedType, nameof(NotificationTargetType.AllUsers), StringComparison.Ordinal);
+            pickerCombo.Visibility = isAllUsers ? Visibility.Collapsed : Visibility.Visible;
+            addTargetButton.Visibility = isAllUsers ? Visibility.Collapsed : Visibility.Visible;
+
+            if (isAllUsers)
+            {
+                return;
+            }
+
+            if (selectedType == nameof(NotificationTargetType.User))
+            {
+                foreach (var u in ViewModel.CachedComposeUsers)
+                {
+                    pickerCombo.Items.Add(new ComboBoxItem { Content = $"{u.DisplayName} ({u.Username})", Tag = u.Username });
+                }
+            }
+            else if (selectedType == nameof(NotificationTargetType.Device))
+            {
+                foreach (var d in ViewModel.CachedComposeDevices)
+                {
+                    pickerCombo.Items.Add(new ComboBoxItem { Content = $"{d.Hostname} ({d.SiteId})", Tag = d.DeviceId.ToString("D") });
+                }
+            }
+            else if (selectedType == nameof(NotificationTargetType.Site))
+            {
+                foreach (var s in ViewModel.CachedComposeSites)
+                {
+                    pickerCombo.Items.Add(new ComboBoxItem { Content = s, Tag = s });
+                }
+            }
+
+            if (pickerCombo.Items.Count > 0)
+            {
+                pickerCombo.SelectedIndex = 0;
+            }
+        }
+
+        addTargetButton.Click += (_, _) =>
+        {
+            if ((pickerCombo.SelectedItem as ComboBoxItem)?.Tag is string token && !string.IsNullOrWhiteSpace(token))
+            {
+                var existing = targetKeysBox.Text
+                    .Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                    .ToList();
+                if (!existing.Any(e => string.Equals(e, token, StringComparison.OrdinalIgnoreCase)))
+                {
+                    existing.Add(token);
+                    targetKeysBox.Text = string.Join(", ", existing);
+                }
+                UpdateAudiencePreview();
+            }
+        };
+
+        targetKeysBox.TextChanged += (_, _) => UpdateAudiencePreview();
+
         targetTypeCombo.SelectionChanged += (_, _) =>
         {
             var selected = (targetTypeCombo.SelectedItem as ComboBoxItem)?.Tag as string;
@@ -138,12 +266,15 @@ public sealed partial class NotificationsPage : Page
             {
                 targetKeysBox.PlaceholderText = selected switch
                 {
-                    nameof(NotificationTargetType.User) => "e.g. S-1-5-21-..., S-1-5-21-...",
+                    nameof(NotificationTargetType.User) => "e.g. username or SID",
                     nameof(NotificationTargetType.Device) => "e.g. device UUID(s)",
                     nameof(NotificationTargetType.Site) => "e.g. site-a, site-b",
                     _ => "Comma-separated keys"
                 };
             }
+
+            RefreshTargetPicker(selected);
+            UpdateAudiencePreview();
         };
 
         var hasDueCheck = new CheckBox { Content = "Set due date (hours from now)" };
@@ -161,13 +292,15 @@ public sealed partial class NotificationsPage : Page
 
         var errorText = CreateErrorTextBlock();
 
-        var panel = new StackPanel { Spacing = 10, MinWidth = 420 };
+        var panel = new StackPanel { Spacing = 10, MinWidth = 440 };
         panel.Children.Add(titleBox);
         panel.Children.Add(summaryBox);
         panel.Children.Add(typeCombo);
         panel.Children.Add(priorityCombo);
         panel.Children.Add(targetTypeCombo);
+        panel.Children.Add(pickerRow);
         panel.Children.Add(targetKeysBox);
+        panel.Children.Add(audiencePreviewText);
         panel.Children.Add(hasDueCheck);
         panel.Children.Add(dueHoursBox);
         panel.Children.Add(errorText);

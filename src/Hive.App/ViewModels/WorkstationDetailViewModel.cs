@@ -21,7 +21,8 @@ public sealed class DeviceSoftwareItemViewModel
     {
         ProductId = dto.ProductId;
         Name = dto.ProductName;
-        Publisher = "Controlled Catalog";
+        Publisher = "Managed Forensic Suite";
+        ControlledLabel = "Controlled";
         ObservedVersionText = string.IsNullOrWhiteSpace(dto.ObservedVersionRaw) ? "Not installed" : dto.ObservedVersionRaw;
         ApprovedVersionText = string.IsNullOrWhiteSpace(dto.ApprovedVersionRaw) ? "—" : dto.ApprovedVersionRaw;
         StatusText = dto.ComplianceStatus;
@@ -46,6 +47,7 @@ public sealed class DeviceSoftwareItemViewModel
         Publisher = string.IsNullOrWhiteSpace(dto.Publisher) ? "Unknown publisher" : dto.Publisher;
         ObservedVersionText = string.IsNullOrWhiteSpace(dto.ObservedVersionRaw) ? "Unknown" : dto.ObservedVersionRaw;
         ApprovedVersionText = "—";
+        ControlledLabel = "Uncontrolled";
         StatusText = "Uncontrolled";
         ReasonText = $"Detected via {dto.DetectionSource} ({dto.ConfidenceState})";
         ValidationRefText = "—";
@@ -61,6 +63,7 @@ public sealed class DeviceSoftwareItemViewModel
     public Guid? ProductId { get; }
     public string Name { get; }
     public string Publisher { get; }
+    public string ControlledLabel { get; }
     public string ObservedVersionText { get; }
     public string ApprovedVersionText { get; }
     public string StatusText { get; }
@@ -91,6 +94,15 @@ public sealed class DeviceTicketItemViewModel
         CommentsSummary = dto.Comments.Count == 0
             ? "No comments recorded yet."
             : string.Join(Environment.NewLine, dto.Comments.Select(c => $"[{c.CreatedAtUtc.ToLocalTime():g}] {c.AuthorDisplayName}: {c.Body}"));
+        DiagnosticBundleSummary = dto.DiagnosticBundle is { } b
+            ? $"Bundle {b.BundleId} (captured {b.CapturedAtUtc.ToLocalTime():g}) · Health: {b.HealthSummary ?? "n/a"} · Included: {string.Join(", ", b.IncludedFields)} · Redacted: {string.Join(", ", b.RemovedFields)}"
+            : "No diagnostic bundle attached.";
+        AttachmentsSummary = dto.Attachments.Count == 0
+            ? "No attachments."
+            : string.Join(Environment.NewLine, dto.Attachments.Select(a => $"{a.FileName} ({a.ByteLength} B · {a.QuarantineStatus} · {a.UploadedAtUtc.ToLocalTime():g})"));
+        AuditEventsSummary = dto.Events.Count == 0
+            ? "No workflow events."
+            : string.Join(Environment.NewLine, dto.Events.Select(ev => $"[{ev.CreatedAtUtc.ToLocalTime():g}] {ev.EventType} {(ev.ToStatus is not null ? $"→ {ev.ToStatus}" : string.Empty)} {ev.Detail}".Trim()));
         HeaderText = $"{TicketNumber} · {Title}";
         MetaText = $"{Status} · {Severity} · {TicketType} · Updated {LastActivityLocalText}";
         IsOpen = !string.Equals(dto.Status, "Closed", StringComparison.OrdinalIgnoreCase) &&
@@ -109,6 +121,9 @@ public sealed class DeviceTicketItemViewModel
     public string LastActivityLocalText { get; }
     public string Description { get; }
     public string CommentsSummary { get; }
+    public string DiagnosticBundleSummary { get; }
+    public string AttachmentsSummary { get; }
+    public string AuditEventsSummary { get; }
     public string HeaderText { get; }
     public string MetaText { get; }
     public bool IsOpen { get; }
@@ -279,7 +294,28 @@ public sealed class WakeRequestItemViewModel
     public string AccessibilityName { get; }
 }
 
-public sealed partial class WorkstationDetailViewModel : ObservableObject
+public sealed record DeviceAssignmentRecordViewModel(
+    string HeaderText,
+    string DetailText,
+    string AccessibilityName);
+
+public sealed record DeviceOperationItemViewModel(
+    string HeaderText,
+    string StatusDetailText,
+    string LockBadgeText,
+    string AccessibilityName);
+
+public sealed record DeviceBenchmarkItemViewModel(
+    string HeaderText,
+    string SummaryText,
+    string AccessibilityName);
+
+public sealed record DeviceDeploymentTargetViewModel(
+    string HeaderText,
+    string DetailText,
+    string AccessibilityName);
+
+public sealed partial class WorkstationDetailViewModel : ObservableObject, IAuthStateResettable
 {
     private const string UnknownNotReportedText = "Unknown / Not reported";
     private static readonly string[] NotificationTypeOptions = ["Announcement", "RequiredAction", "SoftwareUpdate", "Maintenance", "Informational"];
@@ -287,12 +323,15 @@ public sealed partial class WorkstationDetailViewModel : ObservableObject
 
     private readonly HiveApiClient _apiClient;
     private readonly MainViewModel _mainViewModel;
+    private readonly AppSettings _settings;
     private string _currentSiteId = string.Empty;
     private string? _currentAssetNumber;
     private string? _currentAssignedUserSid;
     private long _currentRowVersion;
     private bool _currentIsProtected;
     private List<DeviceSoftwareItemViewModel> _allSoftwareItems = [];
+    private List<MetricSampleDto> _lastRecentSamples = [];
+    private bool _lastTelemetryOffline = true;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanExecuteRemoteAccessAction))]
@@ -309,7 +348,44 @@ public sealed partial class WorkstationDetailViewModel : ObservableObject
     public partial int ActiveTabIndex { get; set; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(LoadingVisibility))]
     public partial bool IsLoading { get; set; }
+
+    [ObservableProperty]
+    public partial string ProtectionReasonText { get; set; } = "Status unknown";
+
+    [ObservableProperty]
+    public partial string ContextualRemoteActionTooltip { get; set; } = "Check connectivity status";
+
+    [ObservableProperty]
+    public partial IReadOnlyList<double?> CpuSparkValues { get; set; } = Array.Empty<double?>();
+
+    [ObservableProperty]
+    public partial IReadOnlyList<double?> RamSparkValues { get; set; } = Array.Empty<double?>();
+
+    [ObservableProperty]
+    public partial IReadOnlyList<double?> GpuSparkValues { get; set; } = Array.Empty<double?>();
+
+    [ObservableProperty]
+    public partial IReadOnlyList<double?> DiskSparkValues { get; set; } = Array.Empty<double?>();
+
+    [ObservableProperty]
+    public partial int SelectedChartRangeIndex { get; set; } = 1;
+
+    [ObservableProperty]
+    public partial string BenchmarksStatusMessage { get; set; } = "No benchmark runs loaded.";
+
+    [ObservableProperty]
+    public partial Visibility EmptyDeviceOperationsVisibility { get; set; } = Visibility.Visible;
+
+    [ObservableProperty]
+    public partial Visibility EmptyAssignmentHistoryVisibility { get; set; } = Visibility.Visible;
+
+    [ObservableProperty]
+    public partial Visibility EmptyBenchmarksVisibility { get; set; } = Visibility.Visible;
+
+    [ObservableProperty]
+    public partial Visibility EmptyActiveDeploymentsVisibility { get; set; } = Visibility.Visible;
 
     [ObservableProperty]
     public partial string StatusMessage { get; set; } = "Select a workstation to inspect.";
@@ -472,6 +548,7 @@ public sealed partial class WorkstationDetailViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(NotifyAudiencePreviewText))]
+    [NotifyPropertyChangedFor(nameof(CanSendNotificationNow))]
     [NotifyCanExecuteChangedFor(nameof(SendWorkstationNotificationCommand))]
     public partial int NotifyTargetModeIndex { get; set; }
 
@@ -485,11 +562,13 @@ public sealed partial class WorkstationDetailViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(NotifyAudiencePreviewText))]
+    [NotifyPropertyChangedFor(nameof(CanSendNotificationNow))]
     [NotifyCanExecuteChangedFor(nameof(SendWorkstationNotificationCommand))]
     public partial string NotifyTitle { get; set; } = string.Empty;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(NotifyAudiencePreviewText))]
+    [NotifyPropertyChangedFor(nameof(CanSendNotificationNow))]
     [NotifyCanExecuteChangedFor(nameof(SendWorkstationNotificationCommand))]
     public partial string NotifyMessage { get; set; } = string.Empty;
 
@@ -693,6 +772,15 @@ public sealed partial class WorkstationDetailViewModel : ObservableObject
     public Visibility RequestRdpVisibility => CanRequestRdp ? Visibility.Visible : Visibility.Collapsed;
     public Visibility BreakGlassCustodyVisibility => CanAccessBreakGlass ? Visibility.Visible : Visibility.Collapsed;
     public Visibility ManageEscrowVisibility => CanManageEscrow ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility BreakGlassTabVisibility =>
+        CanRequestRdp || CanAccessBreakGlass || CanManageEscrow ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility CanDeleteEscrowVisibility =>
+        CanManageEscrow && HasEscrowedCredential && !IsRemoteAccessBusy ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility LoadingVisibility => IsLoading ? Visibility.Visible : Visibility.Collapsed;
+    public bool ReduceMotion => AppThemeService.IsReducedMotionEffective(_settings);
+    public Visibility NotificationsComposerVisibility => CanPublishNotifications ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility NotificationsReadOnlyNoteVisibility => !CanPublishNotifications ? Visibility.Visible : Visibility.Collapsed;
+    public bool CanSendNotificationNow => CanSendWorkstationNotification();
     public Visibility RemoteAssistanceInvitationVisibility =>
         string.IsNullOrWhiteSpace(RemoteAssistanceInvitationCommand) ? Visibility.Collapsed : Visibility.Visible;
 
@@ -747,12 +835,25 @@ public sealed partial class WorkstationDetailViewModel : ObservableObject
     public ObservableCollection<HardwareChangeItemViewModel> HardwareChanges { get; } = [];
     public ObservableCollection<HealthEventItemViewModel> HealthEvents { get; } = [];
     public ObservableCollection<WakeRequestItemViewModel> WakeRequests { get; } = [];
+    public ObservableCollection<DeviceOperationItemViewModel> DeviceActiveOperations { get; } = [];
+    public ObservableCollection<DeviceAssignmentRecordViewModel> AssignmentHistory { get; } = [];
+    public ObservableCollection<DeviceBenchmarkItemViewModel> DeviceBenchmarkRuns { get; } = [];
+    public ObservableCollection<DeviceDeploymentTargetViewModel> DeviceActiveDeployments { get; } = [];
 
-    public WorkstationDetailViewModel(HiveApiClient apiClient, MainViewModel mainViewModel)
+    public WorkstationDetailViewModel(HiveApiClient apiClient, MainViewModel mainViewModel, AppSettings settings)
     {
         _apiClient = apiClient;
         _mainViewModel = mainViewModel;
+        _settings = settings;
     }
+
+    public void ClearSensitiveState()
+    {
+        SelectedDeviceId = Guid.Empty;
+        ClearDetails();
+    }
+
+    partial void OnSelectedChartRangeIndexChanged(int value) => RebuildChartSeries();
 
     partial void OnProcessSearchQueryChanged(string value) => ApplyProcessFilterAndSort();
     partial void OnSelectedProcessSortIndexChanged(int value) => ApplyProcessFilterAndSort();
@@ -871,7 +972,10 @@ public sealed partial class WorkstationDetailViewModel : ObservableObject
 
             var ticketsTask = _apiClient.GetSupportTicketsAsync(siteId: detail.SiteId, deviceId: deviceId, cancellationToken: cancellationToken);
             var notificationsTask = _apiClient.GetAdminNotificationsAsync(cancellationToken);
-            await Task.WhenAll(ticketsTask, notificationsTask);
+            var productsTask = _apiClient.GetSoftwareProductsAsync(cancellationToken);
+            var deploymentsTask = _apiClient.GetDeploymentsAsync(siteId: detail.SiteId, cancellationToken: cancellationToken);
+            var benchmarksTask = _apiClient.GetBenchmarkRunsAsync(deviceId: deviceId, cancellationToken);
+            await Task.WhenAll(ticketsTask, notificationsTask, productsTask, deploymentsTask, benchmarksTask);
 
             Hostname = detail.Hostname;
             SiteIdDisplay = detail.SiteId;
@@ -906,7 +1010,10 @@ public sealed partial class WorkstationDetailViewModel : ObservableObject
                 ? $"Session {primarySession.SessionId}: {(string.IsNullOrWhiteSpace(primarySession.UserSid) ? "System" : primarySession.UserSid)} ({primarySession.SessionState})"
                 : "No interactive session";
 
-            var hasActiveOpLock = activeOpsResult.IsSuccess && activeOpsResult.Value is { Count: > 0 } ops && ops.Any(o => o.ProtectionLockActive);
+            var activeLockOp = activeOpsResult.IsSuccess && activeOpsResult.Value is { Count: > 0 } ops
+                ? ops.FirstOrDefault(o => o.ProtectionLockActive)
+                : null;
+            var hasActiveOpLock = activeLockOp is not null;
             var isOffline = connectivity == ConnectivityState.Offline;
             _currentIsProtected = hasActiveOpLock;
             ProtectionBadgeText = isOffline && !_currentIsProtected
@@ -919,8 +1026,28 @@ public sealed partial class WorkstationDetailViewModel : ObservableObject
                 : _currentIsProtected
                     ? "\uE72E"
                     : "\uE73E";
+            ProtectionReasonText = hasActiveOpLock
+                ? $"Active {activeLockOp!.OperationType}: {activeLockOp.ProductName} ({activeLockOp.Confidence})"
+                : isOffline
+                    ? "Protection state unknown while offline (fails closed)"
+                    : "No active forensic workload lock";
 
-            ApplyTelemetry(telemetry, telemetryResult, isOffline);
+            var protectedProcessSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (productsTask.Result.IsSuccess && productsTask.Result.Value is not null)
+            {
+                foreach (var p in productsTask.Result.Value)
+                {
+                    foreach (var procName in p.ProtectedProcessNames)
+                    {
+                        if (!string.IsNullOrWhiteSpace(procName))
+                        {
+                            protectedProcessSet.Add(procName.Trim());
+                        }
+                    }
+                }
+            }
+
+            ApplyTelemetry(telemetry, telemetryResult, isOffline, protectedProcessSet);
             UpdateRolePermissions();
             UpdateContextualRemoteButton();
             ApplyEscrowStatus(escrowResult);
@@ -932,7 +1059,11 @@ public sealed partial class WorkstationDetailViewModel : ObservableObject
             ApplyWakeRequests(wakeRequestsResult);
             ApplySoftwareCompliance(complianceResult);
             ApplyDeviceTickets(ticketsTask.Result);
-            ApplyDeviceNotifications(notificationsTask.Result);
+            ApplyDeviceNotifications(notificationsTask.Result, deviceId, detail.AssignedUserSid, detail.SiteId);
+            ApplyActiveOperations(activeOpsResult);
+            ApplyAssignmentHistory(detail.AssignmentHistory);
+            ApplyDeviceBenchmarks(benchmarksTask.Result);
+            ApplyDeviceDeployments(deploymentsTask.Result, deviceId);
 
             OnPropertyChanged(nameof(UnassignedNotifyWarningVisibility));
             OnPropertyChanged(nameof(NotifyAudiencePreviewText));
@@ -966,7 +1097,13 @@ public sealed partial class WorkstationDetailViewModel : ObservableObject
 
         if (!result.IsSuccess)
         {
-            return result.ErrorMessage ?? "Failed to update assignment. Reloading latest state.";
+            if (result.ErrorKind == ApiErrorKind.Conflict)
+            {
+                await LoadAsync(SelectedDeviceId, cancellationToken);
+                return $"{result.ErrorMessage ?? "Revision conflict (409)."} Latest revision has been reloaded — review before saving again.";
+            }
+
+            return result.ErrorMessage ?? "Failed to update assignment.";
         }
 
         await LoadAsync(SelectedDeviceId, cancellationToken);
@@ -1059,7 +1196,7 @@ public sealed partial class WorkstationDetailViewModel : ObservableObject
         NotifyMessage = string.Empty;
 
         var refreshNotifs = await _apiClient.GetAdminNotificationsAsync();
-        ApplyDeviceNotifications(refreshNotifs);
+        ApplyDeviceNotifications(refreshNotifs, SelectedDeviceId, _currentAssignedUserSid, _currentSiteId);
     }
 
     private bool CanSendWorkstationNotification()
@@ -1397,6 +1534,56 @@ public sealed partial class WorkstationDetailViewModel : ObservableObject
         {
             RemoteAccessScopeNote = "All RDP launches, escrow updates, and break-glass reveals are strictly reason-audited.";
         }
+
+        OnPropertyChanged(nameof(BreakGlassTabVisibility));
+        OnPropertyChanged(nameof(CanDeleteEscrowVisibility));
+        OnPropertyChanged(nameof(NotificationsComposerVisibility));
+        OnPropertyChanged(nameof(NotificationsReadOnlyNoteVisibility));
+        OnPropertyChanged(nameof(CanSendNotificationNow));
+    }
+
+    public async Task DeleteEscrowWithReasonAsync(string reason, CancellationToken cancellationToken = default)
+    {
+        if (SelectedDeviceId == Guid.Empty)
+        {
+            return;
+        }
+
+        IsRemoteAccessBusy = true;
+        try
+        {
+            var resp = await _apiClient.DeleteEscrowCredentialAsync(SelectedDeviceId, cancellationToken);
+            if (!resp.IsSuccess)
+            {
+                SetRemoteAccessFeedback(
+                    InfoBarSeverity.Error,
+                    "Remove Escrow Failed",
+                    resp.ErrorMessage ?? "Unable to remove escrowed credential.");
+                return;
+            }
+
+            HasEscrowedCredential = false;
+            EscrowedAccountUsername = string.Empty;
+            EscrowStatusText = "Not Escrowed";
+            OnPropertyChanged(nameof(CanDeleteEscrowVisibility));
+            SetRemoteAccessFeedback(
+                InfoBarSeverity.Informational,
+                "Break-Glass Escrow Removed",
+                $"Escrow record deleted (reason: {reason.Trim()}).");
+        }
+        finally
+        {
+            IsRemoteAccessBusy = false;
+        }
+    }
+
+    public Task<IReadOnlyList<UserAccountDto>> LoadUsersForAssignmentPickerAsync(CancellationToken cancellationToken = default) =>
+        LoadUsersSafeAsync(cancellationToken);
+
+    private async Task<IReadOnlyList<UserAccountDto>> LoadUsersSafeAsync(CancellationToken cancellationToken)
+    {
+        var resp = await _apiClient.GetUsersAsync(cancellationToken);
+        return resp.IsSuccess && resp.Value is not null ? resp.Value : Array.Empty<UserAccountDto>();
     }
 
     private void ApplyEscrowStatus(ApiResult<EscrowCredentialStatusDto> escrowResult)
@@ -1460,7 +1647,8 @@ public sealed partial class WorkstationDetailViewModel : ObservableObject
     private void ApplyTelemetry(
         DeviceTelemetryResponse? telemetry,
         ApiResult<DeviceTelemetryResponse> telemetryResult,
-        bool isOffline)
+        bool isOffline,
+        IReadOnlySet<string> protectedProcessSet)
     {
         Volumes.Clear();
         Processes.Clear();
@@ -1479,12 +1667,9 @@ public sealed partial class WorkstationDetailViewModel : ObservableObject
             MemoryBarVisibility = Visibility.Collapsed;
             GpuBarVisibility = Visibility.Collapsed;
             DiskBarVisibility = Visibility.Collapsed;
-            CpuChartPoints = [];
-            RamChartPoints = [];
-            HasChartDataVisibility = Visibility.Collapsed;
-            ChartRangeSummaryText = isOffline
-                ? "Workstation is offline; live telemetry chart unavailable (never zero-filled)."
-                : "No recent live telemetry samples recorded.";
+            _lastRecentSamples = [];
+            _lastTelemetryOffline = isOffline;
+            RebuildChartSeries();
             TelemetrySampledLocalText = "No telemetry available";
             ProcessSnapshotHeaderText = "Running Processes";
             TelemetryStatusMessage = telemetryResult.ErrorMessage ?? "Telemetry endpoint unavailable.";
@@ -1531,7 +1716,7 @@ public sealed partial class WorkstationDetailViewModel : ObservableObject
                          .OrderByDescending(p => p.WorkingSetBytes)
                          .ThenBy(p => p.Pid))
             {
-                Processes.Add(new ProcessItemViewModel(proc));
+                Processes.Add(new ProcessItemViewModel(proc, protectedProcessSet.Contains(proc.ImageName)));
             }
         }
         else
@@ -1552,49 +1737,48 @@ public sealed partial class WorkstationDetailViewModel : ObservableObject
 
     private void BuildTelemetryChartPoints(IReadOnlyList<MetricSampleDto> recentSamples, bool isOffline)
     {
-        if (isOffline || recentSamples is null || recentSamples.Count == 0)
+        _lastRecentSamples = recentSamples?.ToList() ?? [];
+        _lastTelemetryOffline = isOffline;
+        RebuildChartSeries();
+    }
+
+    private void RebuildChartSeries()
+    {
+        if (_lastTelemetryOffline || _lastRecentSamples.Count == 0)
         {
             CpuChartPoints = [];
             RamChartPoints = [];
+            CpuSparkValues = Array.Empty<double?>();
+            RamSparkValues = Array.Empty<double?>();
+            GpuSparkValues = Array.Empty<double?>();
+            DiskSparkValues = Array.Empty<double?>();
             HasChartDataVisibility = Visibility.Collapsed;
-            ChartRangeSummaryText = isOffline
+            ChartRangeSummaryText = _lastTelemetryOffline
                 ? "Workstation is offline; live chart unavailable (never zero-filled)."
                 : "No recent live telemetry samples recorded.";
             return;
         }
 
-        const double chartWidth = 560.0;
-        const double chartHeight = 110.0;
-        var ordered = recentSamples
+        var takeCount = SelectedChartRangeIndex switch
+        {
+            0 => 15,
+            2 => 120,
+            _ => 60
+        };
+        var ordered = _lastRecentSamples
             .OrderBy(s => s.SampledAtUtc)
-            .TakeLast(60)
+            .TakeLast(takeCount)
             .ToArray();
 
-        var cpuPts = new PointCollection();
-        var ramPts = new PointCollection();
-        var count = ordered.Length;
+        CpuSparkValues = ordered.Select(s => TelemetrySanitizer.ClampPercent(s.CpuPercent)).ToArray();
+        RamSparkValues = ordered.Select(s => TelemetrySanitizer.ClampPercent(s.MemoryUsedPercent)).ToArray();
+        GpuSparkValues = ordered.Select(s => TelemetrySanitizer.ClampPercent(s.GpuPercent)).ToArray();
+        DiskSparkValues = ordered.Select(s => TelemetrySanitizer.ClampPercent(s.DiskActivePercent)).ToArray();
 
-        for (var i = 0; i < count; i++)
-        {
-            var x = count == 1 ? chartWidth / 2.0 : i * (chartWidth / (count - 1));
-            var cpu = TelemetrySanitizer.ClampPercent(ordered[i].CpuPercent);
-            if (cpu is { } c)
-            {
-                cpuPts.Add(new Point(x, chartHeight - (c / 100.0 * (chartHeight - 10.0)) - 5.0));
-            }
-
-            var ram = TelemetrySanitizer.ClampPercent(ordered[i].MemoryUsedPercent);
-            if (ram is { } r)
-            {
-                ramPts.Add(new Point(x, chartHeight - (r / 100.0 * (chartHeight - 10.0)) - 5.0));
-            }
-        }
-
-        CpuChartPoints = cpuPts;
-        RamChartPoints = ramPts;
-        HasChartDataVisibility = cpuPts.Count > 0 || ramPts.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        HasChartDataVisibility = Visibility.Visible;
+        var spanMinutes = Math.Max(0, (int)Math.Round((ordered[^1].SampledAtUtc - ordered[0].SampledAtUtc).TotalMinutes));
         ChartRangeSummaryText =
-            $"{ordered[0].SampledAtUtc.ToLocalTime():t} to {ordered[^1].SampledAtUtc.ToLocalTime():t} ({count} sample(s); missing points omitted)";
+            $"{ordered[0].SampledAtUtc.ToLocalTime():t} to {ordered[^1].SampledAtUtc.ToLocalTime():t} ({ordered.Length} samples · ~{spanMinutes}m window · missing samples shown as gaps)";
     }
 
     private void UpdateContextualRemoteButton()
@@ -1604,18 +1788,27 @@ public sealed partial class WorkstationDetailViewModel : ObservableObject
             ContextualRemoteActionLabel = _currentIsProtected ? "RDP (Protected)" : "Launch LAN RDP";
             ContextualRemoteActionGlyph = _currentIsProtected ? "\uE72E" : "\uE8AF";
             IsContextualRemoteActionEnabled = CanRequestRdp && !_currentIsProtected && !IsRemoteAccessBusy;
+            ContextualRemoteActionTooltip = _currentIsProtected
+                ? $"RDP blocked: {ProtectionReasonText}"
+                : CanRequestRdp
+                    ? "Check server policy and launch LAN RDP"
+                    : "RDP requires Administrator, Supervisor, or RemoteAccess permission in this site.";
         }
         else if (Connectivity == ConnectivityState.Offline)
         {
             ContextualRemoteActionLabel = "Send Wake on LAN";
             ContextualRemoteActionGlyph = "\uE7E8";
             IsContextualRemoteActionEnabled = CanRequestWake && !IsWakeBusy;
+            ContextualRemoteActionTooltip = CanRequestWake
+                ? "Send approved relay Wake on LAN permit (offline ≠ powered off)"
+                : "Wake on LAN requires Administrator, Supervisor, or RemoteAccess permission in this site.";
         }
         else
         {
             ContextualRemoteActionLabel = "Recheck Status";
             ContextualRemoteActionGlyph = "\uE72C";
             IsContextualRemoteActionEnabled = !IsLoading;
+            ContextualRemoteActionTooltip = "Heartbeat is stale/unknown — recheck before remote actions.";
         }
     }
 
@@ -1741,7 +1934,11 @@ public sealed partial class WorkstationDetailViewModel : ObservableObject
         DeviceTicketsStatusMessage = $"{DeviceTickets.Count} device-linked ticket(s) ({openCount} open).";
     }
 
-    private void ApplyDeviceNotifications(ApiResult<IReadOnlyList<AdminNotificationSummaryDto>> notifResult)
+    private void ApplyDeviceNotifications(
+        ApiResult<IReadOnlyList<AdminNotificationSummaryDto>> notifResult,
+        Guid deviceId,
+        string? assignedUserSid,
+        string siteId)
     {
         DeviceNotifications.Clear();
 
@@ -1751,12 +1948,106 @@ public sealed partial class WorkstationDetailViewModel : ObservableObject
             return;
         }
 
-        foreach (var notif in notifResult.Value.OrderByDescending(n => n.CreatedAtUtc).Take(25))
+        // Filter summary list to relevant target types for this workstation (exclude unrelated user-only messages if unassigned).
+        foreach (var notif in notifResult.Value
+                     .Where(n => string.Equals(n.TargetType, "Device", StringComparison.OrdinalIgnoreCase) ||
+                                 (!string.IsNullOrWhiteSpace(assignedUserSid) &&
+                                  string.Equals(n.TargetType, "User", StringComparison.OrdinalIgnoreCase)) ||
+                                 string.Equals(n.TargetType, "Site", StringComparison.OrdinalIgnoreCase) ||
+                                 string.Equals(n.TargetType, "AllUsers", StringComparison.OrdinalIgnoreCase))
+                     .OrderByDescending(n => n.CreatedAtUtc)
+                     .Take(25))
         {
             DeviceNotifications.Add(new DeviceNotificationHistoryItemViewModel(notif));
         }
 
         EmptyDeviceNotificationsVisibility = DeviceNotifications.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void ApplyActiveOperations(ApiResult<IReadOnlyList<ForensicOperationDto>> opsResult)
+    {
+        DeviceActiveOperations.Clear();
+        if (opsResult.IsSuccess && opsResult.Value is not null)
+        {
+            foreach (var op in opsResult.Value)
+            {
+                var prog = op.ProgressPercent is { } p ? $" · {p:0.#}%" : string.Empty;
+                var eta = op.EtaSeconds is { } e ? $" · ETA {e}s" : string.Empty;
+                var lockText = op.ProtectionLockActive ? "LOCK ACTIVE" : "Unlocked";
+                var detail = $"{op.OperationType} · {op.Status} ({op.Confidence}){prog}{eta} · Updated {op.LastUpdatedAtUtc.ToLocalTime():g}";
+                DeviceActiveOperations.Add(new DeviceOperationItemViewModel(
+                    $"{op.ProductName} {op.ProductVersion}",
+                    detail,
+                    lockText,
+                    $"{op.ProductName}, {detail}, {lockText}"));
+            }
+        }
+
+        EmptyDeviceOperationsVisibility = DeviceActiveOperations.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void ApplyAssignmentHistory(IReadOnlyList<DeviceAssignmentHistoryDto> history)
+    {
+        AssignmentHistory.Clear();
+        foreach (var rec in history.OrderByDescending(h => h.ValidFromUtc).Take(20))
+        {
+            var user = string.IsNullOrWhiteSpace(rec.UserSid) ? "Unassigned" : rec.UserSid;
+            var toText = rec.ValidToUtc is { } end ? $" → {end.ToLocalTime():g}" : " (current)";
+            var detail = $"By {rec.AssignedBySid} · {rec.ValidFromUtc.ToLocalTime():g}{toText}";
+            AssignmentHistory.Add(new DeviceAssignmentRecordViewModel(user, detail, $"Assigned {user}, {detail}"));
+        }
+
+        EmptyAssignmentHistoryVisibility = AssignmentHistory.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void ApplyDeviceBenchmarks(ApiResult<IReadOnlyList<BenchmarkRunDto>> benchResult)
+    {
+        DeviceBenchmarkRuns.Clear();
+        if (!benchResult.IsSuccess || benchResult.Value is null)
+        {
+            BenchmarksStatusMessage = benchResult.StatusCode == HttpStatusCode.Forbidden
+                ? "Benchmarks (E10) disabled or restricted."
+                : benchResult.ErrorMessage ?? "Benchmark runs unavailable.";
+            EmptyBenchmarksVisibility = Visibility.Visible;
+            return;
+        }
+
+        foreach (var run in benchResult.Value.OrderByDescending(b => b.StartedAtUtc).Take(10))
+        {
+            var header = $"{run.WorkloadKind} v{run.ProfileVersion} · {run.Status}";
+            var summary = $"Started {run.StartedAtUtc.ToLocalTime():g} · Samples: {run.Samples.Count} · {run.ReasonCode ?? "Completed"}";
+            DeviceBenchmarkRuns.Add(new DeviceBenchmarkItemViewModel(header, summary, $"{header}, {summary}"));
+        }
+
+        EmptyBenchmarksVisibility = DeviceBenchmarkRuns.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        BenchmarksStatusMessage = DeviceBenchmarkRuns.Count == 0
+            ? "No synthetic benchmark runs recorded for this workstation."
+            : $"{DeviceBenchmarkRuns.Count} recent benchmark run(s).";
+    }
+
+    private void ApplyDeviceDeployments(ApiResult<IReadOnlyList<DeploymentJobDto>> depResult, Guid deviceId)
+    {
+        DeviceActiveDeployments.Clear();
+        if (depResult.IsSuccess && depResult.Value is not null)
+        {
+            foreach (var job in depResult.Value.OrderByDescending(j => j.CreatedUtc))
+            {
+                var target = job.Targets.FirstOrDefault(t => t.DeviceId == deviceId);
+                if (target is null)
+                {
+                    continue;
+                }
+
+                var deferText = target.DeferredUntilUtc is { } def ? $" (deferred until {def.ToLocalTime():g})" : string.Empty;
+                var detail = $"State: {target.State}{deferText} · Attempts: {target.AttemptCount} · {target.LastMessage ?? target.LastReasonCode ?? "Queued"} · {target.UpdatedUtc.ToLocalTime():g}";
+                DeviceActiveDeployments.Add(new DeviceDeploymentTargetViewModel(
+                    $"{job.ProductName} {job.Version} ({job.Policy})",
+                    detail,
+                    $"{job.ProductName} {job.Version}, {detail}"));
+            }
+        }
+
+        EmptyActiveDeploymentsVisibility = DeviceActiveDeployments.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void ApplyHistory(ApiResult<WorkstationHistoryResponse> historyResult)
@@ -2120,6 +2411,27 @@ public sealed partial class WorkstationDetailViewModel : ObservableObject
         HardwareChanges.Clear();
         HealthEvents.Clear();
         WakeRequests.Clear();
+        DeviceActiveOperations.Clear();
+        AssignmentHistory.Clear();
+        DeviceBenchmarkRuns.Clear();
+        DeviceActiveDeployments.Clear();
+        _lastRecentSamples = [];
+        _lastTelemetryOffline = true;
+        CpuSparkValues = Array.Empty<double?>();
+        RamSparkValues = Array.Empty<double?>();
+        GpuSparkValues = Array.Empty<double?>();
+        DiskSparkValues = Array.Empty<double?>();
+        ProtectionReasonText = "Status unknown";
+        ContextualRemoteActionTooltip = "Check connectivity status";
+        BenchmarksStatusMessage = "No benchmark runs loaded.";
+        EmptyDeviceOperationsVisibility = Visibility.Visible;
+        EmptyAssignmentHistoryVisibility = Visibility.Visible;
+        EmptyBenchmarksVisibility = Visibility.Visible;
+        EmptyActiveDeploymentsVisibility = Visibility.Visible;
+        OnPropertyChanged(nameof(BreakGlassTabVisibility));
+        OnPropertyChanged(nameof(CanDeleteEscrowVisibility));
+        OnPropertyChanged(nameof(NotificationsComposerVisibility));
+        OnPropertyChanged(nameof(NotificationsReadOnlyNoteVisibility));
         EmptySessionsVisibility = Visibility.Visible;
         EmptyVolumesVisibility = Visibility.Visible;
         EmptyProcessesVisibility = Visibility.Visible;

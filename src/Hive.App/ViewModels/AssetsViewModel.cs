@@ -10,6 +10,39 @@ using Microsoft.UI.Xaml.Controls;
 
 namespace Hive.App.ViewModels;
 
+public sealed class AssetAssignmentItemViewModel
+{
+    public AssetAssignmentItemViewModel(AssetAssignmentDto dto)
+    {
+        var toText = dto.ValidToUtc is { } ended ? ended.ToLocalTime().ToString("g") : "Present";
+        var target = !string.IsNullOrWhiteSpace(dto.AssignedUserSid)
+            ? dto.AssignedUserSid
+            : dto.AssignedDeviceId is { } did
+                ? $"Device {did.ToString("D")[..8]}"
+                : dto.LocationLabel ?? "Unassigned";
+        Header = $"{target} · {dto.ValidFromUtc.ToLocalTime():g} → {toText}";
+        Detail = $"{dto.Reason} (Assigned by {dto.AssignedBySid})";
+    }
+
+    public string Header { get; }
+    public string Detail { get; }
+}
+
+public sealed class AssetEventItemViewModel
+{
+    public AssetEventItemViewModel(AssetEventDto dto)
+    {
+        var transition = !string.IsNullOrWhiteSpace(dto.PreviousStatus) || !string.IsNullOrWhiteSpace(dto.NewStatus)
+            ? $" ({dto.PreviousStatus ?? "—"} → {dto.NewStatus ?? "—"})"
+            : string.Empty;
+        Header = $"{dto.EventType}{transition} · {dto.OccurredAtUtc.ToLocalTime():g}";
+        Detail = $"{dto.Reason} · Actor {dto.ActorSid}";
+    }
+
+    public string Header { get; }
+    public string Detail { get; }
+}
+
 public sealed class AssetItemViewModel
 {
     public AssetItemViewModel(AssetSummaryDto dto, bool canViewSerialNumbers)
@@ -57,10 +90,17 @@ public sealed class AssetItemViewModel
     }
 }
 
-public sealed partial class AssetsViewModel : ObservableObject
+public sealed partial class AssetsViewModel : ObservableObject, IAuthStateResettable
 {
     private readonly HiveApiClient _apiClient;
     private readonly MainViewModel _mainViewModel;
+    private readonly List<AssetItemViewModel> _allAssets = [];
+    private readonly List<UserAccountDto> _cachedUsers = [];
+    private readonly List<DeviceSummaryDto> _cachedDevices = [];
+    private CancellationTokenSource? _detailCts;
+
+    public IReadOnlyList<UserAccountDto> CachedUsers => _cachedUsers;
+    public IReadOnlyList<DeviceSummaryDto> CachedDevices => _cachedDevices;
 
     public string[] CategoryOptions { get; } =
     [
@@ -74,6 +114,49 @@ public sealed partial class AssetsViewModel : ObservableObject
         nameof(AssetCategory.SpareHardware)
     ];
 
+    public string[] CategoryFilterOptions { get; } =
+    [
+        "All",
+        nameof(AssetCategory.Workstation),
+        nameof(AssetCategory.Monitor),
+        nameof(AssetCategory.LabStorage),
+        nameof(AssetCategory.ForensicWriteBlocker),
+        nameof(AssetCategory.LicenceDongle),
+        nameof(AssetCategory.MobileExtractionEquipment),
+        nameof(AssetCategory.AdapterCable),
+        nameof(AssetCategory.SpareHardware)
+    ];
+
+    public string[] StatusFilterOptions { get; } =
+    [
+        "All",
+        nameof(AssetStatus.Available),
+        nameof(AssetStatus.Allocated),
+        nameof(AssetStatus.Damaged),
+        nameof(AssetStatus.Missing),
+        nameof(AssetStatus.Quarantined),
+        nameof(AssetStatus.Repair),
+        nameof(AssetStatus.Retired)
+    ];
+
+    public string[] ConditionFilterOptions { get; } =
+    [
+        "All",
+        nameof(AssetCondition.Good),
+        nameof(AssetCondition.Fair),
+        nameof(AssetCondition.Degraded),
+        nameof(AssetCondition.Damaged),
+        nameof(AssetCondition.Unknown)
+    ];
+
+    public string[] VerificationConditionOptions { get; } =
+    [
+        nameof(AssetCondition.Good),
+        nameof(AssetCondition.Fair),
+        nameof(AssetCondition.Degraded),
+        nameof(AssetCondition.Damaged)
+    ];
+
     public string[] TransitionStatusOptions { get; } =
     [
         nameof(AssetStatus.Available),
@@ -83,12 +166,32 @@ public sealed partial class AssetsViewModel : ObservableObject
         nameof(AssetStatus.Retired)
     ];
 
+    public ObservableCollection<string> SiteFilterOptions { get; } = ["All"];
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsNotBusy))]
+    [NotifyPropertyChangedFor(nameof(LoadingVisibility))]
+    [NotifyPropertyChangedFor(nameof(CanManageSelectedAsset))]
+    [NotifyPropertyChangedFor(nameof(CanRevokeQrSelectedAsset))]
     [NotifyCanExecuteChangedFor(nameof(CreateAssetCommand))]
     [NotifyCanExecuteChangedFor(nameof(TransitionSelectedAssetCommand))]
     [NotifyCanExecuteChangedFor(nameof(InspectQrUriCommand))]
     public partial bool IsBusy { get; set; }
+
+    [ObservableProperty]
+    public partial string SearchText { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string SelectedCategoryFilter { get; set; } = "All";
+
+    [ObservableProperty]
+    public partial string SelectedStatusFilter { get; set; } = "All";
+
+    [ObservableProperty]
+    public partial string SelectedConditionFilter { get; set; } = "All";
+
+    [ObservableProperty]
+    public partial string SelectedSiteFilter { get; set; } = "All";
 
     [ObservableProperty]
     public partial string RoleScopeSummaryText { get; set; } = "Checking permissions...";
@@ -109,6 +212,8 @@ public sealed partial class AssetsViewModel : ObservableObject
     public partial string FeedbackMessage { get; set; } = string.Empty;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanManageSelectedAsset))]
+    [NotifyPropertyChangedFor(nameof(CanRevokeQrSelectedAsset))]
     [NotifyCanExecuteChangedFor(nameof(CreateAssetCommand))]
     [NotifyCanExecuteChangedFor(nameof(TransitionSelectedAssetCommand))]
     public partial bool CanManageAssets { get; set; }
@@ -123,6 +228,9 @@ public sealed partial class AssetsViewModel : ObservableObject
     public partial Visibility EmptyAssetsVisibility { get; set; } = Visibility.Visible;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasSelectedAssetVisibility))]
+    [NotifyPropertyChangedFor(nameof(CanManageSelectedAsset))]
+    [NotifyPropertyChangedFor(nameof(CanRevokeQrSelectedAsset))]
     [NotifyCanExecuteChangedFor(nameof(TransitionSelectedAssetCommand))]
     [NotifyCanExecuteChangedFor(nameof(InspectQrUriCommand))]
     public partial AssetItemViewModel? SelectedAsset { get; set; }
@@ -132,6 +240,18 @@ public sealed partial class AssetsViewModel : ObservableObject
 
     [ObservableProperty]
     public partial string SelectedAssetDetailText { get; set; } = "Select an asset to inspect details, transition lifecycle status, or view its opaque QR URI.";
+
+    [ObservableProperty]
+    public partial string SelectedAssetWarrantyText { get; set; } = "-";
+
+    [ObservableProperty]
+    public partial string SelectedAssetFirmwareText { get; set; } = "-";
+
+    [ObservableProperty]
+    public partial string SelectedAssetVerificationText { get; set; } = "-";
+
+    [ObservableProperty]
+    public partial string SelectedAssetNotesText { get; set; } = "None";
 
     // Registration form fields
     [ObservableProperty]
@@ -170,7 +290,19 @@ public sealed partial class AssetsViewModel : ObservableObject
 
     public bool IsNotBusy => !IsBusy;
 
+    public Visibility LoadingVisibility => IsBusy ? Visibility.Visible : Visibility.Collapsed;
+
+    public bool ReduceMotion => AppThemeService.IsReducedMotionEffective(App.Settings);
+
+    public Visibility HasSelectedAssetVisibility => SelectedAsset is not null ? Visibility.Visible : Visibility.Collapsed;
+
+    public bool CanManageSelectedAsset => !IsBusy && CanManageAssets && SelectedAsset is not null;
+
+    public bool CanRevokeQrSelectedAsset => CanManageSelectedAsset && SelectedAsset is { Dto.QrLabelRevoked: false };
+
     public ObservableCollection<AssetItemViewModel> Assets { get; } = [];
+    public ObservableCollection<AssetAssignmentItemViewModel> AssetAssignmentHistory { get; } = [];
+    public ObservableCollection<AssetEventItemViewModel> AssetEventHistory { get; } = [];
 
     public AssetsViewModel(HiveApiClient apiClient, MainViewModel mainViewModel)
     {
@@ -178,9 +310,21 @@ public sealed partial class AssetsViewModel : ObservableObject
         _mainViewModel = mainViewModel;
     }
 
+    public void ClearSensitiveState() => ApplyUnauthenticatedState();
+
+    partial void OnSearchTextChanged(string value) => ApplyFilters();
+    partial void OnSelectedCategoryFilterChanged(string value) => ApplyFilters();
+    partial void OnSelectedStatusFilterChanged(string value) => ApplyFilters();
+    partial void OnSelectedConditionFilterChanged(string value) => ApplyFilters();
+    partial void OnSelectedSiteFilterChanged(string value) => ApplyFilters();
+
     partial void OnSelectedAssetChanged(AssetItemViewModel? value)
     {
         UpdateSelectedAssetSummary(value);
+        if (value is not null)
+        {
+            _ = LoadSelectedAssetDetailAsync(value.AssetId);
+        }
     }
 
     [RelayCommand]
@@ -207,9 +351,21 @@ public sealed partial class AssetsViewModel : ObservableObject
                 NewSiteId = me.AllowedSiteIds[0];
             }
 
-            var result = await _apiClient.GetAssetsAsync();
+            var assetsTask = _apiClient.GetAssetsAsync();
+            Task? auxTask = CanManageAssets ? LoadManagementLookupsAsync() : null;
+            if (auxTask is not null)
+            {
+                await Task.WhenAll(assetsTask, auxTask);
+            }
+            else
+            {
+                await assetsTask;
+            }
+
+            var result = assetsTask.Result;
             if (!result.IsSuccess || result.Value is null)
             {
+                _allAssets.Clear();
                 Assets.Clear();
                 EmptyAssetsVisibility = Visibility.Visible;
                 SelectedAsset = null;
@@ -221,28 +377,269 @@ public sealed partial class AssetsViewModel : ObservableObject
             }
 
             var previousId = SelectedAsset?.AssetId;
-            Assets.Clear();
-            AssetItemViewModel? restored = null;
+            _allAssets.Clear();
+            var sites = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "All" };
 
             foreach (var dto in result.Value.OrderBy(a => a.AssetNumber, StringComparer.OrdinalIgnoreCase))
             {
+                sites.Add(dto.SiteId);
                 var canViewSerials = ScopeAuthorizationService.CanViewAssetSerialNumbers(actor, dto.SiteId);
-                var item = new AssetItemViewModel(dto, canViewSerials);
-                Assets.Add(item);
-                if (previousId == dto.AssetId)
-                {
-                    restored = item;
-                }
+                _allAssets.Add(new AssetItemViewModel(dto, canViewSerials));
             }
 
-            EmptyAssetsVisibility = Assets.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-            SelectedAsset = restored ?? Assets.FirstOrDefault();
+            var prevSite = SelectedSiteFilter;
+            SiteFilterOptions.Clear();
+            foreach (var site in sites.OrderBy(s => s == "All" ? string.Empty : s, StringComparer.OrdinalIgnoreCase))
+            {
+                SiteFilterOptions.Add(site);
+            }
+            SelectedSiteFilter = SiteFilterOptions.Contains(prevSite) ? prevSite : "All";
+
+            ApplyFilters(previousId);
             LastRefreshedLocalText = $"Updated {DateTimeOffset.Now:g}";
 
             if (IsFeedbackOpen && FeedbackSeverity == InfoBarSeverity.Warning)
             {
                 IsFeedbackOpen = false;
             }
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    private async Task LoadManagementLookupsAsync()
+    {
+        var usersTask = _apiClient.GetUsersAsync();
+        var devicesTask = _apiClient.GetWorkstationsAsync();
+        await Task.WhenAll(usersTask, devicesTask);
+
+        _cachedUsers.Clear();
+        if (usersTask.Result.IsSuccess && usersTask.Result.Value is not null)
+        {
+            _cachedUsers.AddRange(usersTask.Result.Value);
+        }
+
+        _cachedDevices.Clear();
+        if (devicesTask.Result.IsSuccess && devicesTask.Result.Value is not null)
+        {
+            _cachedDevices.AddRange(devicesTask.Result.Value);
+        }
+    }
+
+    private void ApplyFilters(Guid? preferredAssetId = null)
+    {
+        var query = SearchText.Trim();
+        var cat = SelectedCategoryFilter;
+        var status = SelectedStatusFilter;
+        var cond = SelectedConditionFilter;
+        var site = SelectedSiteFilter;
+        var targetId = preferredAssetId ?? SelectedAsset?.AssetId;
+
+        Assets.Clear();
+        AssetItemViewModel? restored = null;
+        foreach (var item in _allAssets)
+        {
+            if (!string.Equals(cat, "All", StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(item.Category, cat, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            if (!string.Equals(status, "All", StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(item.Status, status, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            if (!string.Equals(cond, "All", StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(item.Condition, cond, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            if (!string.Equals(site, "All", StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(item.SiteId, site, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            if (!string.IsNullOrWhiteSpace(query) &&
+                !item.AssetNumber.Contains(query, StringComparison.OrdinalIgnoreCase) &&
+                !item.HardwareSummary.Contains(query, StringComparison.OrdinalIgnoreCase) &&
+                !item.SerialNumber.Contains(query, StringComparison.OrdinalIgnoreCase) &&
+                !item.LocationLabel.Contains(query, StringComparison.OrdinalIgnoreCase) &&
+                !item.AllocatedUserSid.Contains(query, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            Assets.Add(item);
+            if (targetId == item.AssetId)
+            {
+                restored = item;
+            }
+        }
+
+        EmptyAssetsVisibility = Assets.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        SelectedAsset = restored ?? Assets.FirstOrDefault();
+    }
+
+    private async Task LoadSelectedAssetDetailAsync(Guid assetId)
+    {
+        _detailCts?.Cancel();
+        _detailCts?.Dispose();
+        var cts = new CancellationTokenSource();
+        _detailCts = cts;
+
+        try
+        {
+            var detailRes = await _apiClient.GetAssetDetailAsync(assetId, cts.Token);
+            if (cts.IsCancellationRequested || SelectedAsset?.AssetId != assetId)
+            {
+                return;
+            }
+
+            if (!detailRes.IsSuccess || detailRes.Value is null)
+            {
+                return;
+            }
+
+            var d = detailRes.Value;
+            SelectedAssetFirmwareText = string.IsNullOrWhiteSpace(d.FirmwareVersion) ? "Not recorded" : d.FirmwareVersion;
+            SelectedAssetWarrantyText = d.WarrantyExpiresAtUtc is { } warranty
+                ? $"Expires {warranty.ToLocalTime():d}"
+                : "Not recorded";
+            SelectedAssetVerificationText =
+                $"Last: {(d.LastVerifiedAtUtc is { } lv ? lv.ToLocalTime().ToString("d") : "Never")} · Next Due: {(d.NextVerificationDueUtc is { } nv ? nv.ToLocalTime().ToString("d") : "Not scheduled")}";
+            SelectedAssetNotesText = string.IsNullOrWhiteSpace(d.Notes) ? "None" : d.Notes;
+
+            AssetAssignmentHistory.Clear();
+            foreach (var assignment in d.AssignmentHistory.OrderByDescending(a => a.ValidFromUtc))
+            {
+                AssetAssignmentHistory.Add(new AssetAssignmentItemViewModel(assignment));
+            }
+
+            AssetEventHistory.Clear();
+            foreach (var ev in d.Events.OrderByDescending(e => e.OccurredAtUtc))
+            {
+                AssetEventHistory.Add(new AssetEventItemViewModel(ev));
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    public async Task<string?> TransferSelectedAssetAsync(
+        string? assignedUserSid,
+        Guid? assignedDeviceId,
+        string? newLocationLabel,
+        string reason)
+    {
+        if (SelectedAsset is null || !CanManageAssets)
+        {
+            return "No asset selected or insufficient permissions.";
+        }
+
+        var res = await _apiClient.TransferAssetAsync(
+            SelectedAsset.AssetId,
+            new TransferAssetRequest(
+                assignedUserSid,
+                assignedDeviceId,
+                NullIfBlank(newLocationLabel),
+                reason,
+                SelectedAsset.RowVersion));
+
+        if (!res.IsSuccess || res.Value is null)
+        {
+            return res.ErrorMessage ?? "Transfer custody failed.";
+        }
+
+        await LoadAsync();
+        SetFeedback(InfoBarSeverity.Success, "Custody Transferred", $"Transferred {res.Value.AssetNumber} (RowVersion v{res.Value.RowVersion}).");
+        return null;
+    }
+
+    public async Task<string?> VerifySelectedAssetAsync(
+        string condition,
+        string reason,
+        int nextVerificationDays,
+        string? reportRef)
+    {
+        if (SelectedAsset is null || !CanManageAssets)
+        {
+            return "No asset selected or insufficient permissions.";
+        }
+
+        var nextDue = DateTimeOffset.UtcNow.AddDays(Math.Clamp(nextVerificationDays, 1, 1825));
+        var res = await _apiClient.VerifyAssetAsync(
+            SelectedAsset.AssetId,
+            new VerifyAssetRequest(
+                condition,
+                reason,
+                SelectedAsset.RowVersion,
+                nextDue,
+                NullIfBlank(reportRef)));
+
+        if (!res.IsSuccess || res.Value is null)
+        {
+            return res.ErrorMessage ?? "Asset verification failed.";
+        }
+
+        await LoadAsync();
+        SetFeedback(InfoBarSeverity.Success, "Asset Verified", $"Verified {res.Value.AssetNumber} ({res.Value.Condition}).");
+        return null;
+    }
+
+    public async Task<string?> RevokeSelectedAssetQrAsync(string reason)
+    {
+        if (SelectedAsset is null || !CanManageAssets)
+        {
+            return "No asset selected or insufficient permissions.";
+        }
+
+        var res = await _apiClient.RevokeAssetQrAsync(
+            SelectedAsset.AssetId,
+            new RevokeAssetQrRequest(reason, SelectedAsset.RowVersion));
+
+        if (!res.IsSuccess)
+        {
+            return res.ErrorMessage ?? "QR label revocation failed.";
+        }
+
+        await LoadAsync();
+        SetFeedback(InfoBarSeverity.Success, "QR Label Revoked", $"Revoked QR code label for {SelectedAsset?.AssetNumber}.");
+        return null;
+    }
+
+    public async Task ReconcileDeviceAsync(Guid deviceId)
+    {
+        if (!CanManageAssets || deviceId == Guid.Empty)
+        {
+            SetFeedback(InfoBarSeverity.Warning, "Workstation Required", "Select a workstation to reconcile with hardware inventory.");
+            return;
+        }
+
+        IsBusy = true;
+        try
+        {
+            var res = await _apiClient.ReconcileDeviceAssetsAsync(deviceId);
+            if (!res.IsSuccess || res.Value is null)
+            {
+                SetFeedback(InfoBarSeverity.Error, "Reconciliation Failed", res.ErrorMessage ?? "Unable to reconcile workstation hardware.");
+                return;
+            }
+
+            var reviewNeeded = res.Value.Count(c => c.RequiresManualReview);
+            var summary = string.Join(" | ", res.Value.Take(4).Select(c => $"{c.Outcome}: {c.ObservedModel ?? c.ReasonCode}"));
+            SetFeedback(
+                reviewNeeded > 0 ? InfoBarSeverity.Warning : InfoBarSeverity.Success,
+                $"Asset Reconciliation ({res.Value.Count} item(s))",
+                string.IsNullOrWhiteSpace(summary)
+                    ? "Hardware inventory reconciled with laboratory assets."
+                    : $"{reviewNeeded} manual review(s) · {summary}");
         }
         finally
         {
@@ -431,17 +828,27 @@ public sealed partial class AssetsViewModel : ObservableObject
     {
         InspectedQrUri = "Not inspected";
         InspectedQrDetailText = string.Empty;
+        AssetAssignmentHistory.Clear();
+        AssetEventHistory.Clear();
 
         if (asset is null)
         {
             SelectedAssetHeaderText = "No asset selected";
             SelectedAssetDetailText = "Select an asset to inspect details, transition lifecycle status, or view its opaque QR URI.";
+            SelectedAssetWarrantyText = "-";
+            SelectedAssetFirmwareText = "-";
+            SelectedAssetVerificationText = "-";
+            SelectedAssetNotesText = "None";
             return;
         }
 
         SelectedAssetHeaderText = $"{asset.AssetNumber} · {asset.Category} ({asset.Status})";
         SelectedAssetDetailText =
             $"Site: {asset.SiteId} · Location: {asset.LocationLabel} · Condition: {asset.Condition} · Serial: {asset.SerialNumber} · Allocated: {asset.AllocatedUserSid} · RowVersion: {asset.RowVersionDisplay}";
+        SelectedAssetWarrantyText = "Loading...";
+        SelectedAssetFirmwareText = "Loading...";
+        SelectedAssetVerificationText = "Loading...";
+        SelectedAssetNotesText = "Loading...";
     }
 
     private void ClearRegistrationForm()
@@ -474,11 +881,17 @@ public sealed partial class AssetsViewModel : ObservableObject
 
     private void ApplyUnauthenticatedState()
     {
+        _detailCts?.Cancel();
         CanManageAssets = false;
         ManageAssetsVisibility = Visibility.Collapsed;
         ReadOnlyAssetsNoticeVisibility = Visibility.Visible;
         RoleScopeSummaryText = "Not signed in";
+        _allAssets.Clear();
+        _cachedUsers.Clear();
+        _cachedDevices.Clear();
         Assets.Clear();
+        AssetAssignmentHistory.Clear();
+        AssetEventHistory.Clear();
         EmptyAssetsVisibility = Visibility.Visible;
         SelectedAsset = null;
     }

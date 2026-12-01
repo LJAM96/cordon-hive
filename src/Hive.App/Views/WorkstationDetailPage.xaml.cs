@@ -18,14 +18,20 @@ public sealed partial class WorkstationDetailPage : Page
 
     public WorkstationDetailViewModel ViewModel => App.WorkstationDetailViewModel;
 
+    private CancellationTokenSource? _navigationCts;
+
     public WorkstationDetailPage()
     {
         InitializeComponent();
+        DataContext = ViewModel;
     }
 
     protected override async void OnNavigatedTo(NavigationEventArgs e)
     {
         base.OnNavigatedTo(e);
+        _navigationCts?.Cancel();
+        _navigationCts?.Dispose();
+        _navigationCts = new CancellationTokenSource();
 
         if (!App.MainViewModel.CanNavigateTo(MainViewModel.PageKeys.WorkstationDetail))
         {
@@ -34,14 +40,29 @@ public sealed partial class WorkstationDetailPage : Page
             return;
         }
 
-        if (e.Parameter is Guid deviceId && deviceId != Guid.Empty)
+        try
         {
-            await ViewModel.LoadAsync(deviceId);
+            if (e.Parameter is Guid deviceId && deviceId != Guid.Empty)
+            {
+                await ViewModel.LoadAsync(deviceId, _navigationCts.Token);
+            }
+            else if (App.WorkstationsViewModel.SelectedWorkstation is { } selected)
+            {
+                await ViewModel.LoadAsync(selected.DeviceId, _navigationCts.Token);
+            }
         }
-        else if (App.WorkstationsViewModel.SelectedWorkstation is { } selected)
+        catch (OperationCanceledException)
         {
-            await ViewModel.LoadAsync(selected.DeviceId);
+            // Navigation left the page cleanly.
         }
+    }
+
+    protected override void OnNavigatedFrom(NavigationEventArgs e)
+    {
+        base.OnNavigatedFrom(e);
+        _navigationCts?.Cancel();
+        _navigationCts?.Dispose();
+        _navigationCts = null;
     }
 
     private void BackButton_Click(object sender, RoutedEventArgs e)
@@ -83,6 +104,7 @@ public sealed partial class WorkstationDetailPage : Page
             return;
         }
 
+        var users = await ViewModel.LoadUsersForAssignmentPickerAsync();
         var assetBox = new TextBox
         {
             Header = "Asset Number",
@@ -91,24 +113,41 @@ public sealed partial class WorkstationDetailPage : Page
         };
         AutomationProperties.SetName(assetBox, "Edit Asset Number Input");
 
-        var userBox = new TextBox
+        var userCombo = WorkstationDialogHelper.CreateUserPickerComboBox(
+            users,
+            ViewModel.CurrentAssignedUserSidRaw,
+            includeUnassignedOption: true,
+            header: "Assigned Examiner");
+
+        var oldSummary = $"Current: Asset = '{(string.IsNullOrWhiteSpace(ViewModel.CurrentAssetNumberRaw) ? "Unassigned" : ViewModel.CurrentAssetNumberRaw)}', Examiner = '{ViewModel.AssignedUserDisplay}'";
+        var previewText = new TextBlock
         {
-            Header = "Assigned User SID / Account",
-            PlaceholderText = "e.g. S-1-5-21-... (blank to clear)",
-            Text = ViewModel.CurrentAssignedUserSidRaw
+            Style = Application.Current.Resources["CaptionTextBlockStyle"] as Style,
+            TextWrapping = TextWrapping.Wrap
         };
-        AutomationProperties.SetName(userBox, "Edit Assigned User SID Input");
+
+        void RefreshPreview()
+        {
+            var nextAsset = string.IsNullOrWhiteSpace(assetBox.Text) ? "Unassigned" : assetBox.Text.Trim();
+            var nextUser = (userCombo.SelectedItem as WorkstationDialogHelper.UserPickerOption)?.DisplayLabel ?? "Unassigned";
+            previewText.Text = $"{oldSummary}\nProposed: Asset = '{nextAsset}', Examiner = '{nextUser}'";
+        }
+
+        assetBox.TextChanged += (_, _) => RefreshPreview();
+        userCombo.SelectionChanged += (_, _) => RefreshPreview();
+        RefreshPreview();
 
         var errorText = WorkstationDialogHelper.CreateErrorTextBlock();
 
-        var panel = new StackPanel { Spacing = 10, MinWidth = 360 };
+        var panel = new StackPanel { Spacing = 10, MinWidth = 380 };
         panel.Children.Add(new TextBlock
         {
             Text = $"Update asset tag and examiner assignment for {ViewModel.Hostname}. Current interactive sessions remain tracked separately.",
             TextWrapping = TextWrapping.Wrap
         });
         panel.Children.Add(assetBox);
-        panel.Children.Add(userBox);
+        panel.Children.Add(userCombo);
+        panel.Children.Add(previewText);
         panel.Children.Add(errorText);
 
         var dialog = new ContentDialog
@@ -128,7 +167,8 @@ public sealed partial class WorkstationDetailPage : Page
             try
             {
                 errorText.Visibility = Visibility.Collapsed;
-                var err = await ViewModel.UpdateAssignmentAsync(assetBox.Text, userBox.Text);
+                var pickedSid = (userCombo.SelectedItem as WorkstationDialogHelper.UserPickerOption)?.ValueIdentifier;
+                var err = await ViewModel.UpdateAssignmentAsync(assetBox.Text, pickedSid);
                 if (err is not null)
                 {
                     errorText.Text = err;
@@ -144,6 +184,38 @@ public sealed partial class WorkstationDetailPage : Page
         };
 
         await dialog.ShowAsync();
+    }
+
+    private async void DeleteEscrowButton_Click(object sender, RoutedEventArgs e)
+    {
+        var reason = await WorkstationDialogHelper.PromptReasonDialogAsync(
+            XamlRoot,
+            $"Remove Break-Glass Escrow — {ViewModel.Hostname}",
+            "Confirm operational reason for removing the escrowed local credential for this workstation.",
+            "Remove Escrow",
+            reasonPlaceholder: "e.g. Decommissioned local admin account");
+        if (reason is not null)
+        {
+            await ViewModel.DeleteEscrowWithReasonAsync(reason);
+        }
+    }
+
+    private async void SendWorkstationNotificationButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (!ViewModel.SendWorkstationNotificationCommand.CanExecute(null))
+        {
+            return;
+        }
+
+        var confirmed = await WorkstationDialogHelper.ConfirmActionDialogAsync(
+            XamlRoot,
+            "Confirm Scoped Notification",
+            $"{ViewModel.NotifyAudiencePreviewText}\n\nMessage:\n{ViewModel.NotifyMessage.Trim()}\n\nOffline recipients will receive this notification durably upon reconnect.",
+            "Send Notification");
+        if (confirmed)
+        {
+            await ViewModel.SendWorkstationNotificationCommand.ExecuteAsync(null);
+        }
     }
 
     private async void ForceUpdateButton_Click(object sender, RoutedEventArgs e)
@@ -510,6 +582,7 @@ public sealed partial class WorkstationDetailPage : Page
         var secretValue = reveal.Password;
         var isRevealed = false;
         var isCleared = false;
+        var copiedToClipboard = false;
 
         var panel = new StackPanel { Spacing = 10, MinWidth = 420 };
 
@@ -597,6 +670,18 @@ public sealed partial class WorkstationDetailPage : Page
             copyButton.IsEnabled = false;
             countdownText.Text = statusMessage;
             actionFeedbackText.Text = string.Empty;
+            if (copiedToClipboard)
+            {
+                copiedToClipboard = false;
+                try
+                {
+                    Clipboard.Clear();
+                }
+                catch
+                {
+                    // Ignore clipboard clear errors across locked sessions.
+                }
+            }
         }
 
         toggleButton.Click += (_, _) =>
@@ -618,10 +703,18 @@ public sealed partial class WorkstationDetailPage : Page
                 return;
             }
 
-            var dataPackage = new DataPackage();
+            var dataPackage = new DataPackage
+            {
+                RequestedOperation = DataPackageOperation.Copy
+            };
             dataPackage.SetText(secretValue);
-            Clipboard.SetContent(dataPackage);
-            actionFeedbackText.Text = "Copied to clipboard.";
+            Clipboard.SetContentWithOptions(dataPackage, new ClipboardContentOptions
+            {
+                IsAllowedInHistory = false,
+                IsRoamable = false
+            });
+            copiedToClipboard = true;
+            actionFeedbackText.Text = "Copied to clipboard (excluded from history; clears on 60s expiry/close).";
         };
 
         timer.Tick += (_, _) =>

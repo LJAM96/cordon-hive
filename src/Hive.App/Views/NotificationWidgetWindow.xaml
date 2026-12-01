@@ -135,6 +135,7 @@
             MinWidth="76"
             MinHeight="32"
             Click="WidgetPillButton_Click"
+            DoubleTapped="WidgetPillButton_DoubleTapped"
             AutomationProperties.Name="Cordon Hive Notification Widget">
             <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                 <FontIcon Glyph="&#xEA8F;" FontSize="14" VerticalAlignment="Center" />

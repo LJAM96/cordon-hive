@@ -1,0 +1,118 @@
+<Page
+    x:Class="Hive.App.Views.UsersPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ui="using:Cordon.UI.Controls"
+    xmlns:vm="using:Hive.App.ViewModels">
+
+    <ScrollViewer>
+        <StackPanel Spacing="14" Padding="0,0,12,24">
+            <ui:PageHeader
+                Title="Users &amp; Identities"
+                Subtitle="Authorized local Hive identities, role scopes, and workstation assignments">
+                <ui:PageHeader.ActionsContent>
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button
+                            Content="New User"
+                            Click="CreateUserButton_Click"
+                            Visibility="{x:Bind ViewModel.ManageUsersVisibility, Mode=OneWay}"
+                            AutomationProperties.Name="Create New Hive User" />
+                        <Button
+                            Content="Edit Selected"
+                            Click="EditUserButton_Click"
+                            Visibility="{x:Bind ViewModel.ManageUsersVisibility, Mode=OneWay}"
+                            AutomationProperties.Name="Edit Selected Hive User" />
+                        <Button
+                            Content="Refresh"
+                            Command="{x:Bind ViewModel.LoadCommand}"
+                            AutomationProperties.Name="Refresh Users" />
+                    </StackPanel>
+                </ui:PageHeader.ActionsContent>
+            </ui:PageHeader>
+
+            <Grid ColumnSpacing="10">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <TextBox
+                    Grid.Column="0"
+                    Text="{x:Bind ViewModel.SearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                    PlaceholderText="Search by name, username, role, or assigned workstation"
+                    AutomationProperties.Name="Search Users" />
+
+                <ToggleSwitch
+                    Grid.Column="1"
+                    Header=""
+                    OnContent="Show raw SIDs"
+                    OffContent="Hide raw SIDs"
+                    IsOn="{x:Bind ViewModel.ShowRawIdentifiers, Mode=TwoWay}"
+                    Visibility="{x:Bind ViewModel.IdentifierToggleVisibility, Mode=OneWay}"
+                    VerticalAlignment="Center"
+                    AutomationProperties.Name="Toggle Raw User Identifiers" />
+
+                <TextBlock
+                    Grid.Column="2"
+                    Text="{x:Bind ViewModel.StatusMessage, Mode=OneWay}"
+                    Style="{ThemeResource CaptionTextBlockStyle}"
+                    Foreground="{ThemeResource HiveTextSecondaryBrush}"
+                    VerticalAlignment="Center" />
+            </Grid>
+
+            <ui:SkeletonPlaceholder
+                Label="Loading authorized identities..."
+                ReduceMotion="{x:Bind ViewModel.ReduceMotion, Mode=OneWay}"
+                Visibility="{x:Bind ViewModel.LoadingVisibility, Mode=OneWay}" />
+
+            <ui:EmptyStatePanel
+                Glyph="&#xE716;"
+                Title="No matching users"
+                Description="Adjust the search query or confirm you hold Supervisor, Administrator, or Auditor access."
+                Visibility="{x:Bind ViewModel.EmptyVisibility, Mode=OneWay}" />
+
+            <ListView
+                ItemsSource="{x:Bind ViewModel.FilteredUsers, Mode=OneWay}"
+                SelectedItem="{x:Bind ViewModel.SelectedUser, Mode=TwoWay}"
+                SelectionMode="Single"
+                AutomationProperties.Name="Authorized Hive Users List">
+                <ListView.ItemTemplate>
+                    <DataTemplate x:DataType="vm:UserListItemViewModel">
+                        <Border Style="{StaticResource HiveCardBorderStyle}" Margin="0,4" Padding="14,10">
+                            <Grid ColumnSpacing="12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="1.2*" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+
+                                <StackPanel Grid.Column="0" Spacing="3">
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <TextBlock Text="{x:Bind DisplayName}" Style="{ThemeResource BodyStrongTextBlockStyle}" />
+                                        <TextBlock Text="{x:Bind Username}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                    <TextBlock Text="{x:Bind RolesSummary}" Style="{ThemeResource CaptionTextBlockStyle}" />
+                                    <TextBlock Text="{x:Bind IdentifierSummary}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
+                                </StackPanel>
+
+                                <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
+                                    <TextBlock Text="{x:Bind SiteScopeSummary}" Style="{ThemeResource CaptionTextBlockStyle}" />
+                                    <TextBlock Text="{x:Bind AssignedWorkstationsSummary}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Text="{x:Bind ActiveSessionsSummary}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" TextTrimming="CharacterEllipsis" />
+                                </StackPanel>
+
+                                <ui:StatusIndicator
+                                    Grid.Column="2"
+                                    Label="{x:Bind StatusLabel}"
+                                    Glyph="&#xE77B;"
+                                    Tone="{x:Bind StatusTone}"
+                                    VerticalAlignment="Center" />
+                            </Grid>
+                        </Border>
+                    </DataTemplate>
+                </ListView.ItemTemplate>
+            </ListView>
+        </StackPanel>
+    </ScrollViewer>
+</Page>

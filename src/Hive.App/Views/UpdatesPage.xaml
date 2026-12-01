@@ -2,6 +2,7 @@
     x:Class="Hive.App.Views.UpdatesPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ui="using:Cordon.UI.Controls"
     xmlns:vm="using:Hive.App.ViewModels">
 
     <ScrollViewer>
@@ -43,6 +44,58 @@
                 Title="{x:Bind ViewModel.FeedbackTitle, Mode=OneWay}"
                 Message="{x:Bind ViewModel.FeedbackMessage, Mode=OneWay}"
                 AutomationProperties.Name="Updates Protection Lock Status Banner" />
+
+            <ui:SkeletonPlaceholder
+                Label="Checking protection lock, applicable updates, and lifecycle state..."
+                Visibility="{x:Bind ViewModel.LoadingVisibility, Mode=OneWay}"
+                ReduceMotion="{x:Bind ViewModel.ReduceMotion, Mode=OneWay}" />
+
+            <InfoBar
+                IsOpen="{x:Bind ViewModel.HasPendingReboot, Mode=OneWay}"
+                IsClosable="False"
+                Severity="Warning"
+                Title="Pending Reboot Required"
+                Message="One or more updates completed staging and require a manual workstation restart after saving active forensic work."
+                AutomationProperties.Name="Pending Reboot Banner" />
+
+            <Border
+                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                BorderThickness="1"
+                CornerRadius="8"
+                Padding="16">
+                <StackPanel Spacing="10">
+                    <TextBlock Text="My Applicable Updates" Style="{ThemeResource SubtitleTextBlockStyle}" />
+                    <ui:EmptyStatePanel
+                        Glyph="&#xE895;"
+                        Title="Workstations up to date"
+                        Description="{x:Bind ViewModel.ApplicableUpdatesEmptyMessage, Mode=OneWay}"
+                        Visibility="{x:Bind ViewModel.EmptyApplicableUpdatesVisibility, Mode=OneWay}" />
+                    <ListView
+                        ItemsSource="{x:Bind ViewModel.MyApplicableUpdates, Mode=OneWay}"
+                        SelectionMode="None"
+                        MaxHeight="240"
+                        AutomationProperties.Name="My Applicable Updates List">
+                        <ListView.ItemTemplate>
+                            <DataTemplate x:DataType="vm:ApplicableUpdateItemViewModel">
+                                <StackPanel Padding="4,8" Spacing="4" AutomationProperties.Name="{x:Bind AccessibilityName}">
+                                    <Grid ColumnSpacing="8">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="0" Text="{x:Bind HeaderText}" Style="{ThemeResource BodyStrongTextBlockStyle}" />
+                                        <TextBlock Grid.Column="1" Text="{x:Bind State}" Style="{ThemeResource CaptionTextBlockStyle}" FontWeight="SemiBold" />
+                                    </Grid>
+                                    <ProgressBar Value="{x:Bind ProgressPercent}" Minimum="0" Maximum="100" />
+                                    <TextBlock Text="{x:Bind StatusSummaryText}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+                                    <TextBlock Text="{x:Bind UpdatedLocalText}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                </StackPanel>
+                            </DataTemplate>
+                        </ListView.ItemTemplate>
+                    </ListView>
+                </StackPanel>
+            </Border>
 
             <Border
                 Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
@@ -129,23 +182,17 @@
                 AutomationProperties.Name="Fail-Closed Deferred Update Policy Notice" />
 
             <Border
+                Visibility="{x:Bind ViewModel.ComponentLifecycleVisibility, Mode=OneWay}"
                 Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                 BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                 BorderThickness="1"
                 CornerRadius="8"
                 Padding="16">
                 <StackPanel Spacing="14">
-                    <StackPanel Spacing="2">
-                        <TextBlock
-                            Text="Signed Hive Component Lifecycle (E2)"
-                            Style="{ThemeResource SubtitleTextBlockStyle}"
-                            AutomationProperties.Name="Signed Hive Component Lifecycle Heading" />
-                        <TextBlock
-                            Text="{x:Bind ViewModel.LifecycleStatusText, Mode=OneWay}"
-                            Style="{ThemeResource CaptionTextBlockStyle}"
-                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                            TextWrapping="Wrap" />
-                    </StackPanel>
+                    <ui:SettingsCardControl
+                        Glyph="&#xE895;"
+                        Header="Signed Hive Component Lifecycle (E2 Admin)"
+                        Description="{x:Bind ViewModel.LifecycleStatusText, Mode=OneWay}" />
 
                     <Grid ColumnSpacing="16" RowSpacing="12">
                         <Grid.ColumnDefinitions>
@@ -162,7 +209,26 @@
                             Padding="12"
                             VerticalAlignment="Top">
                             <StackPanel Spacing="8">
-                                <TextBlock Text="Signed Component Releases" Style="{ThemeResource BodyStrongTextBlockStyle}" />
+                                <Grid ColumnSpacing="8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="Signed Component Releases" Style="{ThemeResource BodyStrongTextBlockStyle}" VerticalAlignment="Center" />
+                                    <Button
+                                        Grid.Column="1"
+                                        Content="Approve"
+                                        IsEnabled="{x:Bind ViewModel.CanApproveSelectedComponentRelease, Mode=OneWay}"
+                                        Command="{x:Bind ViewModel.ApproveSelectedComponentReleaseCommand}"
+                                        AutomationProperties.Name="Approve Selected Component Release" />
+                                    <Button
+                                        Grid.Column="2"
+                                        Content="Revoke"
+                                        IsEnabled="{x:Bind ViewModel.CanRevokeSelectedComponentRelease, Mode=OneWay}"
+                                        Click="RevokeComponentReleaseButton_Click"
+                                        AutomationProperties.Name="Revoke Selected Component Release" />
+                                </Grid>
                                 <TextBlock
                                     Text="No signed component releases loaded."
                                     Visibility="{x:Bind ViewModel.EmptyReleasesVisibility, Mode=OneWay}"
@@ -171,7 +237,8 @@
                                     TextWrapping="Wrap" />
                                 <ListView
                                     ItemsSource="{x:Bind ViewModel.ComponentReleases, Mode=OneWay}"
-                                    SelectionMode="None"
+                                    SelectedItem="{x:Bind ViewModel.SelectedComponentRelease, Mode=TwoWay}"
+                                    SelectionMode="Single"
                                     MaxHeight="220"
                                     AutomationProperties.Name="Signed Component Releases List">
                                     <ListView.ItemTemplate>
@@ -199,7 +266,26 @@
                             Padding="12"
                             VerticalAlignment="Top">
                             <StackPanel Spacing="8">
-                                <TextBlock Text="Update Rings" Style="{ThemeResource BodyStrongTextBlockStyle}" />
+                                <Grid ColumnSpacing="8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="Update Rings" Style="{ThemeResource BodyStrongTextBlockStyle}" VerticalAlignment="Center" />
+                                    <Button
+                                        Grid.Column="1"
+                                        Content="Pause Ring"
+                                        IsEnabled="{x:Bind ViewModel.CanPauseSelectedRing, Mode=OneWay}"
+                                        Command="{x:Bind ViewModel.PauseSelectedRingCommand}"
+                                        AutomationProperties.Name="Pause Selected Update Ring" />
+                                    <Button
+                                        Grid.Column="2"
+                                        Content="Resume Ring"
+                                        IsEnabled="{x:Bind ViewModel.CanResumeSelectedRing, Mode=OneWay}"
+                                        Command="{x:Bind ViewModel.ResumeSelectedRingCommand}"
+                                        AutomationProperties.Name="Resume Selected Update Ring" />
+                                </Grid>
                                 <TextBlock
                                     Text="No update rings loaded."
                                     Visibility="{x:Bind ViewModel.EmptyRingsVisibility, Mode=OneWay}"
@@ -208,7 +294,8 @@
                                     TextWrapping="Wrap" />
                                 <ListView
                                     ItemsSource="{x:Bind ViewModel.UpdateRings, Mode=OneWay}"
-                                    SelectionMode="None"
+                                    SelectedItem="{x:Bind ViewModel.SelectedUpdateRing, Mode=TwoWay}"
+                                    SelectionMode="Single"
                                     MaxHeight="220"
                                     AutomationProperties.Name="Update Rings List">
                                     <ListView.ItemTemplate>

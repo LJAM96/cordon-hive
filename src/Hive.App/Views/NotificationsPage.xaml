@@ -2,6 +2,7 @@
     x:Class="Hive.App.Views.NotificationsPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ui="using:Cordon.UI.Controls"
     xmlns:vm="using:Hive.App.ViewModels">
 
     <ScrollViewer>
@@ -72,6 +73,11 @@
                 Message="{x:Bind ViewModel.FeedbackMessage, Mode=OneWay}"
                 AutomationProperties.Name="Notifications Status Banner" />
 
+            <ui:SkeletonPlaceholder
+                Label="Syncing per-user notifications and delivery state..."
+                Visibility="{x:Bind ViewModel.LoadingVisibility, Mode=OneWay}"
+                ReduceMotion="{x:Bind ViewModel.ReduceMotion, Mode=OneWay}" />
+
             <Border
                 Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                 BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
@@ -79,20 +85,42 @@
                 CornerRadius="8"
                 Padding="16">
                 <StackPanel Spacing="12">
-                    <TextBlock
-                        Text="My Notifications"
-                        Style="{ThemeResource SubtitleTextBlockStyle}" />
+                    <Grid ColumnSpacing="12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="220" />
+                            <ColumnDefinition Width="180" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock
+                            Grid.Column="0"
+                            Text="My Notifications"
+                            Style="{ThemeResource SubtitleTextBlockStyle}"
+                            VerticalAlignment="Center" />
+                        <TextBox
+                            Grid.Column="1"
+                            PlaceholderText="Search title or summary..."
+                            Text="{x:Bind ViewModel.InboxSearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                            AutomationProperties.Name="Search My Notifications" />
+                        <ComboBox
+                            Grid.Column="2"
+                            HorizontalAlignment="Stretch"
+                            ItemsSource="{x:Bind ViewModel.InboxFilterOptions}"
+                            SelectedItem="{x:Bind ViewModel.SelectedInboxFilter, Mode=TwoWay}"
+                            AutomationProperties.Name="Filter My Notifications" />
+                    </Grid>
 
-                    <TextBlock
-                        Text="No notifications found in your per-user cache."
-                        Visibility="{x:Bind ViewModel.EmptyNotificationsVisibility, Mode=OneWay}"
-                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                        TextWrapping="Wrap" />
+                    <ui:EmptyStatePanel
+                        Glyph="&#xEA8F;"
+                        Title="No matching notifications"
+                        Description="No notifications match the current inbox filter."
+                        Visibility="{x:Bind ViewModel.EmptyNotificationsVisibility, Mode=OneWay}" />
 
-                    <ItemsControl
+                    <ListView
                         ItemsSource="{x:Bind ViewModel.Notifications, Mode=OneWay}"
+                        SelectionMode="None"
+                        MaxHeight="480"
                         AutomationProperties.Name="My Notifications List">
-                        <ItemsControl.ItemTemplate>
+                        <ListView.ItemTemplate>
                             <DataTemplate x:DataType="vm:NotificationItemViewModel">
                                 <Border
                                     Margin="0,0,0,10"
@@ -171,6 +199,11 @@
                                                     Style="{ThemeResource CaptionTextBlockStyle}"
                                                     Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                                 <TextBlock
+                                                    Text="{x:Bind DeliveredLocalText}"
+                                                    ToolTipService.ToolTip="{x:Bind DeliveredUtcText}"
+                                                    Style="{ThemeResource CaptionTextBlockStyle}"
+                                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                                <TextBlock
                                                     Text="{x:Bind DueLocalText}"
                                                     Visibility="{x:Bind DueVisibility}"
                                                     Style="{ThemeResource CaptionTextBlockStyle}"
@@ -209,8 +242,8 @@
                                     </Grid>
                                 </Border>
                             </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
+                        </ListView.ItemTemplate>
+                    </ListView>
                 </StackPanel>
             </Border>
 
@@ -226,16 +259,18 @@
                         Text="Sent Notifications (Supervisor / Admin Summary)"
                         Style="{ThemeResource SubtitleTextBlockStyle}" />
 
-                    <TextBlock
-                        Text="No published notifications yet."
-                        Visibility="{x:Bind ViewModel.EmptyPublishedVisibility, Mode=OneWay}"
-                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                        TextWrapping="Wrap" />
+                    <ui:EmptyStatePanel
+                        Glyph="&#xE724;"
+                        Title="No sent notifications"
+                        Description="No published notifications yet."
+                        Visibility="{x:Bind ViewModel.EmptyPublishedVisibility, Mode=OneWay}" />
 
-                    <ItemsControl
+                    <ListView
                         ItemsSource="{x:Bind ViewModel.PublishedNotifications, Mode=OneWay}"
+                        SelectionMode="None"
+                        MaxHeight="360"
                         AutomationProperties.Name="Sent Notifications Summary Table">
-                        <ItemsControl.ItemTemplate>
+                        <ListView.ItemTemplate>
                             <DataTemplate x:DataType="vm:AdminNotificationSummaryItemViewModel">
                                 <Border
                                     Margin="0,0,0,8"
@@ -301,8 +336,8 @@
                                     </Grid>
                                 </Border>
                             </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
+                        </ListView.ItemTemplate>
+                    </ListView>
                 </StackPanel>
             </Border>
         </StackPanel>

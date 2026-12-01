@@ -1926,6 +1926,112 @@ private async Task<ApiResult<string>> GetTextAsync(string relativePath, Cancella
     public Task<ApiResult<IReadOnlyList<RpoRtoDrillRecordDto>>> ListHaDrillsAsync(int limit = 20, CancellationToken ct = default) =>
         GetJsonAsync<IReadOnlyList<RpoRtoDrillRecordDto>>($"{ProtocolConstants.ApiPrefix}/ha/drills?limit={Math.Clamp(limit, 1, 200)}", ct);
 
+    public string? GetAccessTokenSnapshot()
+    {
+        lock (_tokenLock)
+        {
+            return _accessToken;
+        }
+    }
+
+    public Task<ApiResult<IReadOnlyList<UserAccountDto>>> GetUsersAsync(CancellationToken ct = default) =>
+        GetListAsync<UserAccountDto>($"{ProtocolConstants.ApiPrefix}/users", "users", ct);
+
+    public Task<ApiResult<UserAccountDto>> CreateUserAsync(CreateUserRequest request, CancellationToken ct = default) =>
+        SendJsonAsync<CreateUserRequest, UserAccountDto>(HttpMethod.Post, $"{ProtocolConstants.ApiPrefix}/users", request, ct);
+
+    public Task<ApiResult<UserAccountDto>> UpdateUserAsync(Guid userId, UpdateUserRequest request, CancellationToken ct = default) =>
+        SendJsonAsync<UpdateUserRequest, UserAccountDto>(HttpMethod.Patch, $"{ProtocolConstants.ApiPrefix}/users/{userId:D}", request, ct);
+
+    public Task<ApiResult<BulkWakeResponse>> CreateBulkWakeAsync(BulkWakeRequest request, CancellationToken ct = default) =>
+        SendJsonAsync<BulkWakeRequest, BulkWakeResponse>(HttpMethod.Post, $"{ProtocolConstants.ApiPrefix}/wake-requests/bulk", request, ct);
+
+    public Task<ApiResult<AssetDetailDto>> GetAssetDetailAsync(Guid assetId, CancellationToken ct = default) =>
+        GetJsonAsync<AssetDetailDto>($"{ProtocolConstants.ApiPrefix}/assets/{assetId:D}", ct);
+
+    public Task<ApiResult<AssetDetailDto>> VerifyAssetAsync(Guid assetId, VerifyAssetRequest request, CancellationToken ct = default) =>
+        SendJsonAsync<VerifyAssetRequest, AssetDetailDto>(HttpMethod.Post, $"{ProtocolConstants.ApiPrefix}/assets/{assetId:D}/verify", request, ct);
+
+    public Task<ApiResult<AssetQrPayloadDto>> RevokeAssetQrAsync(Guid assetId, RevokeAssetQrRequest request, CancellationToken ct = default) =>
+        SendJsonAsync<RevokeAssetQrRequest, AssetQrPayloadDto>(HttpMethod.Post, $"{ProtocolConstants.ApiPrefix}/assets/{assetId:D}/qr/revoke", request, ct);
+
+    public Task<ApiResult<IReadOnlyList<AssetReconciliationCandidateDto>>> ReconcileDeviceAssetsAsync(Guid deviceId, CancellationToken ct = default) =>
+        SendJsonAsync<object, IReadOnlyList<AssetReconciliationCandidateDto>>(HttpMethod.Post, $"{ProtocolConstants.ApiPrefix}/assets/reconcile/{deviceId:D}", new { }, ct);
+
+    public Task<ApiResult<ValidationRecordDto>> CreateValidationRecordAsync(CreateValidationRecordRequest request, CancellationToken ct = default) =>
+        SendJsonAsync<CreateValidationRecordRequest, ValidationRecordDto>(HttpMethod.Post, $"{ProtocolConstants.ApiPrefix}/quality/validations", request, ct);
+
+    public Task<ApiResult<ValidationRecordDto>> WithdrawValidationRecordAsync(Guid recordId, string reason, CancellationToken ct = default) =>
+        SendJsonAsync<WithdrawValidationRecordRequest, ValidationRecordDto>(
+            HttpMethod.Post,
+            $"{ProtocolConstants.ApiPrefix}/quality/validations/{recordId:D}/withdraw",
+            new WithdrawValidationRecordRequest(reason),
+            ct);
+
+    public Task<ApiResult<IReadOnlyList<ValidationExceptionDto>>> GetValidationExceptionsAsync(CancellationToken ct = default) =>
+        GetListAsync<ValidationExceptionDto>($"{ProtocolConstants.ApiPrefix}/quality/exceptions", "validation exceptions", ct);
+
+    public Task<ApiResult<ValidationExceptionDto>> CreateValidationExceptionAsync(CreateValidationExceptionRequest request, CancellationToken ct = default) =>
+        SendJsonAsync<CreateValidationExceptionRequest, ValidationExceptionDto>(HttpMethod.Post, $"{ProtocolConstants.ApiPrefix}/quality/exceptions", request, ct);
+
+    public Task<ApiResult<SoftwareReleaseDto>> WithdrawSoftwareReleaseAsync(Guid releaseId, string reason, CancellationToken ct = default) =>
+        SendJsonAsync<WithdrawSoftwareReleaseRequest, SoftwareReleaseDto>(
+            HttpMethod.Post,
+            $"{ProtocolConstants.ApiPrefix}/software/releases/{releaseId:D}/withdraw",
+            new WithdrawSoftwareReleaseRequest(reason),
+            ct);
+
+    public Task<ApiResult<SoftwareCentreRequestDto>> RejectSoftwareCentreRequestAsync(Guid requestId, string reason, CancellationToken ct = default) =>
+        SendJsonAsync<RejectSoftwareCentreRequest, SoftwareCentreRequestDto>(
+            HttpMethod.Post,
+            $"{ProtocolConstants.ApiPrefix}/software-centre/requests/{requestId:D}/reject",
+            new RejectSoftwareCentreRequest(reason),
+            ct);
+
+    public Task<ApiResult<UpdateRingDto>> PauseUpdateRingAsync(Guid ringId, CancellationToken ct = default) =>
+        SendJsonAsync<object, UpdateRingDto>(HttpMethod.Post, $"{ProtocolConstants.ApiPrefix}/update-rings/{ringId:D}/pause", new { }, ct);
+
+    public Task<ApiResult<UpdateRingDto>> ResumeUpdateRingAsync(Guid ringId, CancellationToken ct = default) =>
+        SendJsonAsync<object, UpdateRingDto>(HttpMethod.Post, $"{ProtocolConstants.ApiPrefix}/update-rings/{ringId:D}/resume", new { }, ct);
+
+    public Task<ApiResult<ComponentReleaseDto>> ApproveComponentReleaseAsync(Guid releaseId, CancellationToken ct = default) =>
+        SendJsonAsync<object, ComponentReleaseDto>(HttpMethod.Post, $"{ProtocolConstants.ApiPrefix}/component-releases/{releaseId:D}/approve", new { }, ct);
+
+    public Task<ApiResult<ComponentReleaseDto>> RevokeComponentReleaseAsync(Guid releaseId, string reason, CancellationToken ct = default) =>
+        SendJsonAsync<RevokeComponentReleaseRequest, ComponentReleaseDto>(
+            HttpMethod.Post,
+            $"{ProtocolConstants.ApiPrefix}/component-releases/{releaseId:D}/revoke",
+            new RevokeComponentReleaseRequest(reason),
+            ct);
+
+    public Task<ApiResult<OfflineTrustBundleDto>> GetTrustBundleAsync(CancellationToken ct = default) =>
+        GetJsonAsync<OfflineTrustBundleDto>($"{ProtocolConstants.ApiPrefix}/component-releases/trust-bundle", ct);
+
+    public Task<ApiResult<IReadOnlyList<SignedBenchmarkProfileEnvelopeDto>>> GetBenchmarkProfilesAsync(CancellationToken ct = default) =>
+        GetListAsync<SignedBenchmarkProfileEnvelopeDto>($"{ProtocolConstants.ApiPrefix}/benchmarks/profiles", "benchmark profiles", ct);
+
+    public Task<ApiResult<IReadOnlyList<BenchmarkRunDto>>> GetBenchmarkRunsAsync(Guid? deviceId = null, CancellationToken ct = default)
+    {
+        var path = deviceId.HasValue
+            ? $"{ProtocolConstants.ApiPrefix}/benchmarks/runs?deviceId={deviceId.Value:D}"
+            : $"{ProtocolConstants.ApiPrefix}/benchmarks/runs";
+        return GetListAsync<BenchmarkRunDto>(path, "benchmark runs", ct);
+    }
+
+    private Task<ApiResult<TResponse>> SendJsonAsync<TRequest, TResponse>(
+        HttpMethod method,
+        string relativePath,
+        TRequest payload,
+        CancellationToken cancellationToken) =>
+        SendJsonAsync<TRequest, TResponse>(
+            method,
+            relativePath,
+            payload,
+            attachBearerToken: true,
+            allowRefreshRetry: true,
+            includeIdempotencyHeader: false,
+            cancellationToken);
+
     private (string? AccessToken, string? RefreshToken) GetTokensSnapshot()
     {
         lock (_tokenLock)

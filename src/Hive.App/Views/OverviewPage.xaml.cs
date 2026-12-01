@@ -1,5 +1,4 @@
 using Hive.App.ViewModels;
-using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Navigation;
 
@@ -7,41 +6,45 @@ namespace Hive.App.Views;
 
 public sealed partial class OverviewPage : Page
 {
-    public MainViewModel MainVm => App.MainViewModel;
+    public OverviewViewModel ViewModel => App.OverviewViewModel;
 
     public OverviewPage()
     {
         InitializeComponent();
+        DataContext = ViewModel;
     }
 
     protected override async void OnNavigatedTo(NavigationEventArgs e)
     {
         base.OnNavigatedTo(e);
-        await LoadMyWorkstationsSummaryAsync();
-    }
-
-    private async void RefreshOverviewButton_Click(object sender, RoutedEventArgs e)
-    {
-        await MainVm.InitializeCommand.ExecuteAsync(null);
-        await LoadMyWorkstationsSummaryAsync();
-    }
-
-    private async Task LoadMyWorkstationsSummaryAsync()
-    {
-        var result = await App.ApiClient.GetMyWorkstationsAsync();
-        if (!result.IsSuccess || result.Value is null)
+        if (!ViewModel.HasLoadedOnce && App.MainViewModel.IsSignedIn)
         {
-            MyWorkstationsSummaryText.Text = result.ErrorMessage ?? "Workstation summary unavailable offline.";
+            await ViewModel.LoadCommand.ExecuteAsync(null);
+        }
+    }
+
+    private void MetricCard_Clicked(object? sender, string pageKey)
+    {
+        if (!string.IsNullOrWhiteSpace(pageKey))
+        {
+            App.MainWindowInstance?.NavigateTo(pageKey);
+        }
+    }
+
+    private void AttentionList_ItemClick(object sender, ItemClickEventArgs e)
+    {
+        if (e.ClickedItem is not OverviewAttentionItem item)
+        {
             return;
         }
 
-        if (result.Value.Count == 0)
+        if (item.TargetDeviceId is Guid id &&
+            string.Equals(item.TargetPageKey, MainViewModel.PageKeys.WorkstationDetail, StringComparison.Ordinal))
         {
-            MyWorkstationsSummaryText.Text = "No workstations currently assigned to your account.";
+            App.MainWindowInstance?.NavigateToWorkstationDetail(id);
             return;
         }
 
-        var names = string.Join(", ", result.Value.Select(w => $"{w.Hostname} ({w.ConnectivityState})"));
-        MyWorkstationsSummaryText.Text = $"{result.Value.Count} assigned: {names}";
+        App.MainWindowInstance?.NavigateTo(item.TargetPageKey);
     }
 }

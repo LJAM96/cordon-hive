@@ -11,6 +11,7 @@ public sealed partial class AuditPage : Page
     public AuditPage()
     {
         InitializeComponent();
+        DataContext = ViewModel;
     }
 
     protected override async void OnNavigatedTo(NavigationEventArgs e)

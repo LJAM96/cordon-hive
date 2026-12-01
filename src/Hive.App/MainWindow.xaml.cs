@@ -5,6 +5,7 @@ using Hive.App.Views;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 
 namespace Hive.App;
@@ -32,6 +33,14 @@ public sealed partial class MainWindow : Window
         NavigateTo(MainViewModel.PageKeys.Overview);
 
         Activated += MainWindow_Activated;
+
+        var settingsAccelerator = new KeyboardAccelerator
+        {
+            Key = (Windows.System.VirtualKey)188,
+            Modifiers = Windows.System.VirtualKeyModifiers.Control
+        };
+        settingsAccelerator.Invoked += SettingsAccelerator_Invoked;
+        RootNavigationView.KeyboardAccelerators.Add(settingsAccelerator);
     }
 
     private async void MainWindow_Activated(object sender, WindowActivatedEventArgs args)
@@ -279,6 +288,15 @@ public sealed partial class MainWindow : Window
 
             foreach (var item in ViewModel.NavigationItems)
             {
+                if (item.IsGroupHeader)
+                {
+                    RootNavigationView.MenuItems.Add(new NavigationViewItemHeader
+                    {
+                        Content = item.Label
+                    });
+                    continue;
+                }
+
                 var navItem = new NavigationViewItem
                 {
                     Content = item.Label,
@@ -418,11 +436,122 @@ public sealed partial class MainWindow : Window
         await ShowChangePasswordDialogAsync();
     }
 
+    private void NotificationsShortcutButton_Click(object sender, RoutedEventArgs e)
+    {
+        NavigateTo(MainViewModel.PageKeys.Notifications);
+    }
+
+    private async void AccountSignInMenuItem_Click(object sender, RoutedEventArgs e)
+    {
+        await ShowSignInDialogAsync();
+    }
+
+    private async void AccountChangePasswordMenuItem_Click(object sender, RoutedEventArgs e)
+    {
+        await ShowChangePasswordDialogAsync();
+    }
+
+    private void AccountSettingsMenuItem_Click(object sender, RoutedEventArgs e)
+    {
+        NavigateTo(MainViewModel.PageKeys.Settings);
+    }
+
+    private async void AccountSignOutMenuItem_Click(object sender, RoutedEventArgs e)
+    {
+        await ViewModel.SignOutCommand.ExecuteAsync(null);
+    }
+
+    private void GlobalSearchBox_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
+    {
+        if (args.Reason == AutoSuggestionBoxTextChangeReason.UserInput)
+        {
+            sender.ItemsSource = ViewModel.BuildGlobalSearchSuggestions(sender.Text);
+        }
+    }
+
+    private void GlobalSearchBox_SuggestionChosen(AutoSuggestBox sender, AutoSuggestBoxSuggestionChosenEventArgs args)
+    {
+        if (args.SelectedItem is GlobalSearchSuggestion suggestion)
+        {
+            NavigateFromSuggestion(suggestion);
+            sender.Text = string.Empty;
+        }
+    }
+
+    private void GlobalSearchBox_QuerySubmitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args)
+    {
+        if (args.ChosenSuggestion is GlobalSearchSuggestion chosen)
+        {
+            NavigateFromSuggestion(chosen);
+            sender.Text = string.Empty;
+            return;
+        }
+
+        var first = ViewModel.BuildGlobalSearchSuggestions(args.QueryText).FirstOrDefault();
+        if (first is not null)
+        {
+            NavigateFromSuggestion(first);
+            sender.Text = string.Empty;
+        }
+    }
+
+    private void NavigateFromSuggestion(GlobalSearchSuggestion suggestion)
+    {
+        if (suggestion.DeviceId is Guid id &&
+            string.Equals(suggestion.TargetPageKey, MainViewModel.PageKeys.WorkstationDetail, StringComparison.Ordinal))
+        {
+            NavigateToWorkstationDetail(id);
+            return;
+        }
+
+        NavigateTo(suggestion.TargetPageKey);
+    }
+
+    private void FocusSearchAccelerator_Invoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        GlobalSearchBox.Focus(FocusState.Keyboard);
+        args.Handled = true;
+    }
+
+    private void RefreshAccelerator_Invoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        RefreshCurrentPage();
+        args.Handled = true;
+    }
+
+    private void BackAccelerator_Invoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        if (string.Equals(ViewModel.SelectedPageKey, MainViewModel.PageKeys.WorkstationDetail, StringComparison.Ordinal))
+        {
+            NavigateTo(MainViewModel.PageKeys.Workstations);
+            args.Handled = true;
+        }
+    }
+
+    private void SettingsAccelerator_Invoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        NavigateTo(MainViewModel.PageKeys.Settings);
+        args.Handled = true;
+    }
+
+    private async void RefreshCurrentPage()
+    {
+        if (ContentFrame.Content is FrameworkElement fe && fe.DataContext is { } vm)
+        {
+            var prop = vm.GetType().GetProperty("LoadCommand");
+            if (prop?.GetValue(vm) is CommunityToolkit.Mvvm.Input.IAsyncRelayCommand cmd && cmd.CanExecute(null))
+            {
+                await cmd.ExecuteAsync(null);
+            }
+        }
+    }
+
     private static Type? ResolvePageType(string pageKey) => pageKey switch
     {
         MainViewModel.PageKeys.Overview => typeof(OverviewPage),
         MainViewModel.PageKeys.Workstations => typeof(WorkstationsPage),
         MainViewModel.PageKeys.WorkstationDetail => typeof(WorkstationDetailPage),
+        MainViewModel.PageKeys.Users => typeof(UsersPage),
         MainViewModel.PageKeys.Resources => typeof(ResourcesPage),
         MainViewModel.PageKeys.Assets => typeof(AssetsPage),
         MainViewModel.PageKeys.Laboratory => typeof(LaboratoryPage),

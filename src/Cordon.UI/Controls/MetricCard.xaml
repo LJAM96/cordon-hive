@@ -1,0 +1,57 @@
+<UserControl
+    x:Class="Cordon.UI.Controls.MetricCard"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <Grid>
+        <Button
+            x:Name="ActionButton"
+            Click="ActionButton_Click"
+            HorizontalAlignment="Stretch"
+            HorizontalContentAlignment="Stretch"
+            Padding="14,12"
+            CornerRadius="8"
+            Background="{ThemeResource HiveSurfaceBrush}"
+            BorderBrush="{ThemeResource HiveBorderBrush}"
+            BorderThickness="1"
+            Visibility="Collapsed">
+            <StackPanel Spacing="4">
+                <TextBlock
+                    x:Name="BtnLabelText"
+                    Style="{ThemeResource CaptionTextBlockStyle}"
+                    Foreground="{ThemeResource HiveTextSecondaryBrush}" />
+                <TextBlock
+                    x:Name="BtnValueText"
+                    Style="{ThemeResource TitleTextBlockStyle}" />
+                <TextBlock
+                    x:Name="BtnDetailText"
+                    Style="{ThemeResource CaptionTextBlockStyle}"
+                    Foreground="{ThemeResource HiveTextSecondaryBrush}"
+                    TextTrimming="CharacterEllipsis" />
+            </StackPanel>
+        </Button>
+
+        <Border
+            x:Name="StaticBorder"
+            Background="{ThemeResource HiveSurfaceBrush}"
+            BorderBrush="{ThemeResource HiveBorderBrush}"
+            BorderThickness="1"
+            CornerRadius="8"
+            Padding="14,12">
+            <StackPanel Spacing="4">
+                <TextBlock
+                    x:Name="StaticLabelText"
+                    Style="{ThemeResource CaptionTextBlockStyle}"
+                    Foreground="{ThemeResource HiveTextSecondaryBrush}" />
+                <TextBlock
+                    x:Name="StaticValueText"
+                    Style="{ThemeResource TitleTextBlockStyle}" />
+                <TextBlock
+                    x:Name="StaticDetailText"
+                    Style="{ThemeResource CaptionTextBlockStyle}"
+                    Foreground="{ThemeResource HiveTextSecondaryBrush}"
+                    TextTrimming="CharacterEllipsis" />
+            </StackPanel>
+        </Border>
+    </Grid>
+</UserControl>

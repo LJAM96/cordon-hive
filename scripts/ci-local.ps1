@@ -131,13 +131,18 @@ try {
 
     Invoke-DotNetStep -Name 'Restore Solution' -Arguments @('restore', $solutionPath)
 
+    $cordonUiProject = Join-Path $repoRoot 'src\Cordon.UI\Cordon.UI.csproj'
     $nonWinUiProjects = Get-ChildItem -Path (Join-Path $repoRoot 'src'), (Join-Path $repoRoot 'tests') -Filter '*.csproj' -Recurse |
-        Where-Object { $_.Name -ne 'Hive.App.csproj' } |
+        Where-Object { $_.Name -notin @('Hive.App.csproj', 'Cordon.UI.csproj') } |
         Sort-Object FullName
 
     foreach ($proj in $nonWinUiProjects) {
         $relPath = $proj.FullName.Substring($repoRoot.Length).TrimStart('\', '/')
         Invoke-DotNetStep -Name "Build $relPath (Debug)" -Arguments @('build', $proj.FullName, '-c', 'Debug', '-p:TreatWarningsAsErrors=true')
+    }
+
+    if (Test-Path $cordonUiProject) {
+        Invoke-DotNetStep -Name 'Build src\Cordon.UI\Cordon.UI.csproj (Debug|x64)' -Arguments @('build', $cordonUiProject, '-c', 'Debug', '-p:Platform=x64', '-p:TreatWarningsAsErrors=true')
     }
 
     if (-not (Test-Path $winUiProject)) {

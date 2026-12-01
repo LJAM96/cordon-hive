@@ -16,12 +16,21 @@ public sealed partial class WorkstationsPage : Page
     public WorkstationsPage()
     {
         InitializeComponent();
+        DataContext = ViewModel;
     }
 
     protected override async void OnNavigatedTo(NavigationEventArgs e)
     {
         base.OnNavigatedTo(e);
+        var previousSelectedId = ViewModel.SelectedWorkstation?.DeviceId;
         await ViewModel.LoadCommand.ExecuteAsync(null);
+        if (previousSelectedId.HasValue && ViewModel.SelectedWorkstation is { } restored)
+        {
+            DispatcherQueue.TryEnqueue(() =>
+            {
+                WorkstationsListView.ScrollIntoView(restored, ScrollIntoViewAlignment.Leading);
+            });
+        }
     }
 
     private void SortHeader_Click(object sender, RoutedEventArgs e)
@@ -44,7 +53,7 @@ public sealed partial class WorkstationsPage : Page
 
     private void WorkstationsListView_DoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
     {
-        if (e.OriginalSource is DependencyObject dep && IsInsideButton(dep))
+        if (e.OriginalSource is DependencyObject dep && IsInsideInteractiveChild(dep))
         {
             return;
         }
@@ -64,14 +73,63 @@ public sealed partial class WorkstationsPage : Page
         }
     }
 
-    private async void RemoteActionButton_Click(object sender, RoutedEventArgs e)
+    private async void BulkWakeButton_Click(object sender, RoutedEventArgs e)
     {
-        if ((sender as FrameworkElement)?.DataContext is not WorkstationItemViewModel item)
+        var selected = ViewModel.FilteredWorkstations.Where(w => w.IsSelectedForBulk).ToList();
+        if (selected.Count == 0 || XamlRoot is null)
         {
             return;
         }
 
-        ViewModel.SelectedWorkstation = item;
+        var distinctSites = selected.Select(s => s.SiteId).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        if (distinctSites.Count != 1)
+        {
+            ViewModel.SetActionFeedback(
+                InfoBarSeverity.Warning,
+                "Bulk Wake Requires Single Site",
+                $"Selected workstations span {distinctSites.Count} sites ({string.Join(", ", distinctSites)}). Filter or select within one site.");
+            return;
+        }
+
+        var siteId = distinctSites[0];
+        var previewNames = string.Join(", ", selected.Take(6).Select(s => s.Hostname)) +
+                           (selected.Count > 6 ? $" (+{selected.Count - 6} more)" : string.Empty);
+
+        var reason = await WorkstationDialogHelper.PromptReasonDialogAsync(
+            XamlRoot,
+            $"Bulk Wake on LAN ({selected.Count} Target(s))",
+            $"Site: {siteId}. Targets: {previewNames}.\nWake success is confirmed only when fresh heartbeats arrive; relays and protected/online gates remain enforced per device.",
+            $"Confirm Wake ({selected.Count})");
+        if (string.IsNullOrWhiteSpace(reason))
+        {
+            return;
+        }
+
+        var resp = await ViewModel.RequestBulkWakeAsync(siteId, selected.Select(s => s.DeviceId).ToArray(), reason);
+        if (!resp.IsSuccess || resp.Value is null)
+        {
+            ViewModel.SetActionFeedback(
+                InfoBarSeverity.Error,
+                "Bulk Wake Rejected",
+                resp.ErrorMessage ?? "Server declined bulk Wake on LAN request.");
+            return;
+        }
+
+        var b = resp.Value;
+        var rejectDetail = b.Rejections.Count > 0 ? $" Rejections: {string.Join("; ", b.Rejections.Take(4))}" : string.Empty;
+        ViewModel.SetActionFeedback(
+            b.RejectedCount > 0 ? InfoBarSeverity.Warning : InfoBarSeverity.Success,
+            $"Bulk Wake Batch {b.BatchId:D}",
+            $"Accepted {b.AcceptedCount} target(s), rejected {b.RejectedCount}.{rejectDetail}");
+    }
+
+    private async void RemoteActionButton_Click(object sender, RoutedEventArgs e)
+    {
+        // Row action clicks must NOT alter SelectedWorkstation or trigger detail navigation.
+        if ((sender as FrameworkElement)?.DataContext is not WorkstationItemViewModel item)
+        {
+            return;
+        }
 
         if (item.Connectivity == ConnectivityState.Stale)
         {
@@ -98,105 +156,108 @@ public sealed partial class WorkstationsPage : Page
         {
             ViewModel.SetActionFeedback(
                 InfoBarSeverity.Warning,
-                "RDP Restricted by Policy",
-                $"{item.Hostname} is in Protected Forensic Work Mode ({item.ProtectionTooltip}).");
+                $"RDP Blocked on {item.Hostname}",
+                item.ProtectionTooltip);
             return;
         }
 
         var reason = await WorkstationDialogHelper.PromptReasonDialogAsync(
             XamlRoot,
-            title: $"Launch LAN RDP — {item.Hostname}",
-            description: $"Enter the operational reason for initiating a LAN RDP session to {item.Hostname}.",
-            primaryButtonText: "Check Policy");
-        if (reason is null)
+            $"LAN RDP — {item.Hostname}",
+            $"Enter the operational reason for launching an audited LAN RDP session to {item.Hostname} ({item.SiteId}).",
+            "Check Policy & Continue");
+        if (string.IsNullOrWhiteSpace(reason))
         {
             return;
         }
 
-        var authResult = await ViewModel.RequestRowRdpAsync(item.DeviceId, reason);
-        if (!authResult.IsSuccess || authResult.Value is null)
+        var authResp = await ViewModel.RequestRowRdpAsync(item.DeviceId, reason);
+        if (!authResp.IsSuccess || authResp.Value is null)
         {
             ViewModel.SetActionFeedback(
                 InfoBarSeverity.Error,
-                "RDP Request Rejected",
-                authResult.ErrorMessage ?? "Server rejected the RDP authorization request.");
+                $"RDP Policy Denied — {item.Hostname}",
+                authResp.ErrorMessage ?? "Server denied RDP authorization.");
             return;
         }
 
-        var auth = authResult.Value;
-        if (!auth.Allowed || string.IsNullOrWhiteSpace(auth.ApprovedHostname))
+        if (!authResp.Value.Allowed)
         {
             ViewModel.SetActionFeedback(
                 InfoBarSeverity.Warning,
-                "RDP Blocked by Policy",
-                auth.BlockedReason ?? "Remote access is currently blocked for this workstation.");
+                $"RDP Blocked — {item.Hostname}",
+                authResp.Value.BlockedReason ?? "Policy blocked RDP launch.");
             return;
         }
 
-        var confirmed = await WorkstationDialogHelper.ConfirmRdpLaunchDialogAsync(XamlRoot, auth, isAssisted: false);
+        if (string.IsNullOrWhiteSpace(authResp.Value.ApprovedHostname))
+        {
+            ViewModel.SetActionFeedback(
+                InfoBarSeverity.Error,
+                $"RDP Blocked — {item.Hostname}",
+                "Server did not return an approved LAN hostname.");
+            return;
+        }
+
+        var confirmed = await WorkstationDialogHelper.ConfirmRdpLaunchDialogAsync(XamlRoot, authResp.Value, isAssisted: false);
         if (!confirmed)
         {
             return;
         }
 
-        var launchResult = await Win32RdpLauncher.LaunchLanRdpAsync(auth.ApprovedHostname, auth.RdpPort);
-        if (!launchResult.Launched)
-        {
-            ViewModel.SetActionFeedback(
-                InfoBarSeverity.Error,
-                "RDP Launch Failed",
-                launchResult.ErrorMessage ?? "Unable to launch mstsc.exe.");
-            return;
-        }
-
+        var launch = await Win32RdpLauncher.LaunchLanRdpAsync(authResp.Value.ApprovedHostname, authResp.Value.RdpPort);
         ViewModel.SetActionFeedback(
-            InfoBarSeverity.Success,
-            "LAN RDP Launched",
-            $"Native mstsc.exe launched for {auth.ApprovedHostname}:{auth.RdpPort}.");
+            launch.Launched ? InfoBarSeverity.Success : InfoBarSeverity.Error,
+            launch.Launched ? $"RDP Launched — {item.Hostname}" : $"RDP Launch Failed — {item.Hostname}",
+            launch.ErrorMessage ?? "LAN RDP session initiated.");
     }
 
     private async Task HandleRowWakeAsync(WorkstationItemViewModel item)
     {
+        var capNote = string.Empty;
+        var capResp = await App.ApiClient.GetWakeCapabilityAsync(item.DeviceId);
+        if (capResp.IsSuccess && capResp.Value is { } cap)
+        {
+            capNote = $"\nTarget subnet/relay: {cap.SubnetCidr} · Approved: {cap.IsApproved}";
+        }
+
         var reason = await WorkstationDialogHelper.PromptReasonDialogAsync(
             XamlRoot,
-            title: $"Wake on LAN — {item.Hostname}",
-            description: $"Note: Offline does not mean powered off. Confirm the operational reason for queueing a Wake on LAN magic packet to {item.Hostname}. Power-on is confirmed only after a fresh authenticated heartbeat arrives.",
-            primaryButtonText: "Send Wake Request",
-            reasonPlaceholder: "e.g. Pre-shift patching or imaging readiness",
-            automationName: "Wake Request Reason Input");
-        if (reason is null)
+            $"Wake on LAN — {item.Hostname}",
+            $"Offline ≠ Powered Off. Queuing Wake on LAN sends a signed permit to an approved same-subnet relay (1 target).{capNote}\nWake success is only confirmed after a fresh authenticated heartbeat (never auto-launches RDP).",
+            "Send Wake Request");
+        if (string.IsNullOrWhiteSpace(reason))
         {
             return;
         }
 
-        var wakeResult = await ViewModel.RequestRowWakeAsync(item.DeviceId, reason);
-        if (!wakeResult.IsSuccess || wakeResult.Value is null)
+        var wakeResp = await ViewModel.RequestRowWakeAsync(item.DeviceId, reason);
+        if (!wakeResp.IsSuccess || wakeResp.Value is null)
         {
             ViewModel.SetActionFeedback(
                 InfoBarSeverity.Error,
-                "Wake on LAN Request Rejected",
-                wakeResult.ErrorMessage ?? "Server rejected the Wake on LAN request.");
+                $"Wake Rejected — {item.Hostname}",
+                wakeResp.ErrorMessage ?? "Wake request could not be queued.");
             return;
         }
 
-        var wake = wakeResult.Value;
         ViewModel.SetActionFeedback(
             InfoBarSeverity.Success,
-            $"Wake Request {wake.State} — {item.Hostname}",
-            $"Request {wake.WakeRequestId:D} queued. Pending heartbeat confirmation (RDP remains separate once online).");
+            $"Wake Queued — {item.Hostname}",
+            $"Request {wakeResp.Value.WakeRequestId:D} state: {wakeResp.Value.State}. Monitor heartbeat to confirm the workstation comes online.");
     }
 
-    private static bool IsInsideButton(DependencyObject element)
+    private static bool IsInsideInteractiveChild(DependencyObject current)
     {
-        var current = element;
-        while (current is not null)
+        DependencyObject? node = current;
+        while (node is not null)
         {
-            if (current is Button)
+            if (node is Button || node is CheckBox)
             {
                 return true;
             }
 
-            current = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(current);
+            node = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(node);
         }
 
         return false;

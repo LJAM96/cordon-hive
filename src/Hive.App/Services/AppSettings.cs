@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Cordon.Shared.Windows;
 
 namespace Hive.App.Services;
 
@@ -15,9 +16,21 @@ public sealed class AppSettings
     public string BaseUrl { get; private set; } = DefaultBaseUrl;
     public int RequestTimeoutSeconds { get; private set; } = DefaultTimeoutSeconds;
     public bool EnableExperimentalTaskbarDocking { get; set; } = false;
+    public UiPreferencesSnapshot UiPreferences { get; set; } = new();
+
+    public event EventHandler? PreferencesChanged;
 
     private static string UserSettingsPath =>
         Path.Combine(DpapiStorageHelper.DefaultAppDataDirectory, "user-settings.json");
+
+    public bool IsCompactDensity =>
+        string.Equals(UiPreferences.UiDensity, UiPreferencesSnapshot.DensityCompact, StringComparison.OrdinalIgnoreCase);
+
+    public void UpdateUiPreferences(UiPreferencesSnapshot next)
+    {
+        UiPreferences = (next ?? new UiPreferencesSnapshot()).Normalize();
+        PreferencesChanged?.Invoke(this, EventArgs.Empty);
+    }
 
     public bool TrySetBaseUrl(string? candidateUrl, out string? validationError)
     {
@@ -52,6 +65,9 @@ public sealed class AppSettings
     {
         try
         {
+            var normalizedUi = UiPreferences.Normalize();
+            UiPreferences = normalizedUi;
+
             var directory = Path.GetDirectoryName(UserSettingsPath);
             if (!string.IsNullOrWhiteSpace(directory))
             {
@@ -63,7 +79,8 @@ public sealed class AppSettings
                     BaseUrl,
                     RequestTimeoutSeconds,
                     EnableExperimentalTaskbarDocking),
-                EnableExperimentalTaskbarDocking);
+                EnableExperimentalTaskbarDocking,
+                normalizedUi);
 
             var json = JsonSerializer.Serialize(payload, SaveJsonOptions);
             var tempPath = $"{UserSettingsPath}.{Guid.NewGuid():N}.tmp";
@@ -125,6 +142,11 @@ public sealed class AppSettings
             {
                 settings.EnableExperimentalTaskbarDocking = rootDockProp.GetBoolean();
             }
+
+            if (doc.RootElement.TryGetProperty("UiPreferences", out _))
+            {
+                settings.UiPreferences = UiPreferencesSnapshot.FromJsonElement(doc.RootElement);
+            }
         }
         catch
         {
@@ -139,5 +161,6 @@ public sealed class AppSettings
 
     private sealed record PersistedAppSettings(
         PersistedHiveServerSection HiveServer,
-        bool EnableExperimentalTaskbarDocking);
+        bool EnableExperimentalTaskbarDocking,
+        UiPreferencesSnapshot UiPreferences);
 }

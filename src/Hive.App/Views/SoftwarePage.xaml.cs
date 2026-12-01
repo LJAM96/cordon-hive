@@ -15,6 +15,7 @@ public sealed partial class SoftwarePage : Page
     public SoftwarePage()
     {
         InitializeComponent();
+        DataContext = ViewModel;
     }
 
     protected override async void OnNavigatedTo(NavigationEventArgs e)
@@ -361,6 +362,113 @@ public sealed partial class SoftwarePage : Page
         }
 
         return combo;
+    }
+
+    private async void ApproveReleaseButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (ViewModel.SelectedRelease is not { } release)
+        {
+            return;
+        }
+
+        var reason = await PromptForReasonAsync(
+            $"Approve {release.ProductName} {release.VersionRaw}",
+            $"Approval requires a rationale (created by {release.Dto.CreatedBySid}).",
+            "Approval Rationale",
+            "Approve Release");
+        if (reason is not null)
+        {
+            await ViewModel.ApproveSelectedReleaseWithReasonAsync(reason);
+        }
+    }
+
+    private async void WithdrawReleaseButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (ViewModel.SelectedRelease is not { } release)
+        {
+            return;
+        }
+
+        var reason = await PromptForReasonAsync(
+            $"Withdraw {release.ProductName} {release.VersionRaw}",
+            "Withdrawn releases can no longer be approved or deployed to workstations.",
+            "Withdrawal Reason",
+            "Withdraw Release");
+        if (reason is not null)
+        {
+            await ViewModel.WithdrawSelectedReleaseWithReasonAsync(reason);
+        }
+    }
+
+    private async void RevokeExemptionButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (ViewModel.SelectedExemption is not { } exemption)
+        {
+            return;
+        }
+
+        var reason = await PromptForReasonAsync(
+            $"Revoke Exemption ({exemption.ProductName})",
+            $"Scope: {exemption.ScopeLabel}",
+            "Revocation Reason",
+            "Revoke Exemption");
+        if (reason is not null)
+        {
+            await ViewModel.RevokeSelectedExemptionWithReasonAsync(reason);
+        }
+    }
+
+    private async Task<string?> PromptForReasonAsync(
+        string title,
+        string subtitle,
+        string header,
+        string primaryButtonText)
+    {
+        if (XamlRoot is null)
+        {
+            return null;
+        }
+
+        var reasonBox = new TextBox
+        {
+            Header = header,
+            PlaceholderText = "Enter mandatory rationale...",
+            AcceptsReturn = false
+        };
+        AutomationProperties.SetName(reasonBox, header);
+        var errorText = CreateErrorTextBlock();
+
+        var panel = new StackPanel { Spacing = 8, MinWidth = 360 };
+        panel.Children.Add(new TextBlock { Text = subtitle, TextWrapping = TextWrapping.Wrap });
+        panel.Children.Add(reasonBox);
+        panel.Children.Add(errorText);
+
+        var dialog = new ContentDialog
+        {
+            Title = title,
+            Content = panel,
+            PrimaryButtonText = primaryButtonText,
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Primary,
+            XamlRoot = XamlRoot
+        };
+
+        string? resultReason = null;
+        dialog.PrimaryButtonClick += (_, args) =>
+        {
+            if (string.IsNullOrWhiteSpace(reasonBox.Text))
+            {
+                errorText.Text = "A reason is required.";
+                errorText.Visibility = Visibility.Visible;
+                args.Cancel = true;
+                return;
+            }
+
+            resultReason = reasonBox.Text.Trim();
+        };
+
+        var choice = await dialog.ShowAsync();
+        return choice == ContentDialogResult.Primary ? resultReason : null;
     }
 
     private async Task ShowSimpleNoticeAsync(string title, string message)

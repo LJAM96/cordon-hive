@@ -11,6 +11,7 @@ public sealed partial class ResourcesPage : Page
     public ResourcesPage()
     {
         InitializeComponent();
+        DataContext = ViewModel;
     }
 
     protected override async void OnNavigatedTo(NavigationEventArgs e)

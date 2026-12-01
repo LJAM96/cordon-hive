@@ -14,6 +14,7 @@ public sealed partial class SupportPage : Page
     public SupportPage()
     {
         InitializeComponent();
+        DataContext = ViewModel;
     }
 
     protected override async void OnNavigatedTo(NavigationEventArgs e)

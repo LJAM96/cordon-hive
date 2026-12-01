@@ -124,7 +124,20 @@ public sealed class SupportEventItemViewModel
     public string TimestampText { get; }
 }
 
-public sealed partial class SupportViewModel : ObservableObject
+public sealed class SupportPickerChoice
+{
+    public SupportPickerChoice(string label, string value)
+    {
+        Label = label;
+        Value = value;
+    }
+
+    public string Label { get; }
+    public string Value { get; }
+    public override string ToString() => Label;
+}
+
+public sealed partial class SupportViewModel : ObservableObject, IAuthStateResettable
 {
     private readonly HiveApiClient _apiClient;
     private readonly LocalAgentIpcClient _ipcClient;
@@ -145,6 +158,15 @@ public sealed partial class SupportViewModel : ObservableObject
         nameof(SupportTicketType.AccessOrAccount),
         nameof(SupportTicketType.Maintenance),
         nameof(SupportTicketType.SoftwareRequest)
+    ];
+
+    public string[] SeverityFilterOptions { get; } =
+    [
+        "All",
+        nameof(SupportTicketSeverity.Critical),
+        nameof(SupportTicketSeverity.High),
+        nameof(SupportTicketSeverity.Medium),
+        nameof(SupportTicketSeverity.Low)
     ];
 
     public string[] SeverityOptions { get; } =
@@ -192,6 +214,7 @@ public sealed partial class SupportViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsNotBusy))]
+    [NotifyPropertyChangedFor(nameof(LoadingVisibility))]
     [NotifyCanExecuteChangedFor(nameof(SubmitTicketCommand))]
     [NotifyCanExecuteChangedFor(nameof(SaveDraftCommand))]
     [NotifyCanExecuteChangedFor(nameof(SyncDraftsCommand))]
@@ -225,10 +248,28 @@ public sealed partial class SupportViewModel : ObservableObject
     public partial string FilterStatus { get; set; } = "All";
 
     [ObservableProperty]
+    public partial string FilterSeverity { get; set; } = "All";
+
+    [ObservableProperty]
     public partial string FilterSiteId { get; set; } = string.Empty;
 
     [ObservableProperty]
     public partial string SearchQuery { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial SupportPickerChoice? SelectedNewAssetChoice { get; set; }
+
+    [ObservableProperty]
+    public partial SupportPickerChoice? SelectedNewDeviceChoice { get; set; }
+
+    [ObservableProperty]
+    public partial SupportPickerChoice? SelectedWorkflowAssigneeChoice { get; set; }
+
+    [ObservableProperty]
+    public partial SupportPickerChoice? SelectedFulfillUserChoice { get; set; }
+
+    [ObservableProperty]
+    public partial SupportPickerChoice? SelectedFulfillDeviceChoice { get; set; }
 
     [ObservableProperty]
     public partial Visibility EmptyTicketsVisibility { get; set; } = Visibility.Visible;
@@ -408,11 +449,18 @@ public sealed partial class SupportViewModel : ObservableObject
 
     public bool IsNotBusy => !IsBusy;
 
+    public Visibility LoadingVisibility => IsBusy ? Visibility.Visible : Visibility.Collapsed;
+
+    public bool ReduceMotion => AppThemeService.IsReducedMotionEffective(App.Settings);
+
     public ObservableCollection<SupportTicketItemViewModel> Tickets { get; } = [];
     public ObservableCollection<SupportDraftItemViewModel> PendingDrafts { get; } = [];
     public ObservableCollection<SupportCommentItemViewModel> SelectedTicketComments { get; } = [];
     public ObservableCollection<SupportAttachmentItemViewModel> SelectedTicketAttachments { get; } = [];
     public ObservableCollection<SupportEventItemViewModel> SelectedTicketEvents { get; } = [];
+    public ObservableCollection<SupportPickerChoice> AssetPickerChoices { get; } = [];
+    public ObservableCollection<SupportPickerChoice> DevicePickerChoices { get; } = [];
+    public ObservableCollection<SupportPickerChoice> UserPickerChoices { get; } = [];
 
     public SupportViewModel(
         HiveApiClient apiClient,
@@ -426,9 +474,52 @@ public sealed partial class SupportViewModel : ObservableObject
         _draftStore = draftStore;
     }
 
+    public void ClearSensitiveState() => ApplyUnauthenticatedState();
+
     partial void OnFilterStatusChanged(string value) => ApplyTicketFilter();
+    partial void OnFilterSeverityChanged(string value) => ApplyTicketFilter();
     partial void OnFilterSiteIdChanged(string value) => ApplyTicketFilter();
     partial void OnSearchQueryChanged(string value) => ApplyTicketFilter();
+
+    partial void OnSelectedNewAssetChoiceChanged(SupportPickerChoice? value)
+    {
+        if (value is not null)
+        {
+            NewAssetIdText = value.Value;
+        }
+    }
+
+    partial void OnSelectedNewDeviceChoiceChanged(SupportPickerChoice? value)
+    {
+        if (value is not null)
+        {
+            NewDeviceIdText = value.Value;
+        }
+    }
+
+    partial void OnSelectedWorkflowAssigneeChoiceChanged(SupportPickerChoice? value)
+    {
+        if (value is not null)
+        {
+            WorkflowAssignedToSid = value.Value;
+        }
+    }
+
+    partial void OnSelectedFulfillUserChoiceChanged(SupportPickerChoice? value)
+    {
+        if (value is not null)
+        {
+            FulfillAssignedUserSid = value.Value;
+        }
+    }
+
+    partial void OnSelectedFulfillDeviceChoiceChanged(SupportPickerChoice? value)
+    {
+        if (value is not null)
+        {
+            FulfillAssignedDeviceIdText = value.Value;
+        }
+    }
 
     partial void OnSelectedTicketTypeChanged(string value)
     {
@@ -478,7 +569,30 @@ public sealed partial class SupportViewModel : ObservableObject
 
             ReloadPendingDrafts(me.UserSid);
 
-            var result = await _apiClient.GetSupportTicketsAsync();
+            var ticketsTask = _apiClient.GetSupportTicketsAsync();
+            var devicesTask = _mainViewModel.HasSupervisorScope
+                ? _apiClient.GetWorkstationsAsync()
+                : _apiClient.GetMyWorkstationsAsync();
+            var assetsTask = _apiClient.GetAssetsAsync();
+            Task<ApiResult<IReadOnlyList<UserAccountDto>>>? usersTask = CanManageSupportQueue
+                ? _apiClient.GetUsersAsync()
+                : null;
+
+            if (usersTask is not null)
+            {
+                await Task.WhenAll(ticketsTask, devicesTask, assetsTask, usersTask);
+            }
+            else
+            {
+                await Task.WhenAll(ticketsTask, devicesTask, assetsTask);
+            }
+
+            PopulatePickers(
+                devicesTask.Result.IsSuccess ? devicesTask.Result.Value : null,
+                assetsTask.Result.IsSuccess ? assetsTask.Result.Value : null,
+                usersTask?.Result.IsSuccess == true ? usersTask.Result.Value : null);
+
+            var result = ticketsTask.Result;
             if (!result.IsSuccess || result.Value is null)
             {
                 _allTickets.Clear();
@@ -1162,6 +1276,39 @@ public sealed partial class SupportViewModel : ObservableObject
         await LoadAsync();
     }
 
+    private void PopulatePickers(
+        IReadOnlyList<DeviceSummaryDto>? devices,
+        IReadOnlyList<AssetSummaryDto>? assets,
+        IReadOnlyList<UserAccountDto>? users)
+    {
+        DevicePickerChoices.Clear();
+        if (devices is not null)
+        {
+            foreach (var d in devices.OrderBy(x => x.Hostname, StringComparer.OrdinalIgnoreCase))
+            {
+                DevicePickerChoices.Add(new SupportPickerChoice($"{d.Hostname} ({d.SiteId})", d.DeviceId.ToString("D")));
+            }
+        }
+
+        AssetPickerChoices.Clear();
+        if (assets is not null)
+        {
+            foreach (var a in assets.OrderBy(x => x.AssetNumber, StringComparer.OrdinalIgnoreCase))
+            {
+                AssetPickerChoices.Add(new SupportPickerChoice($"{a.AssetNumber} · {a.Category} ({a.SiteId})", a.AssetId.ToString("D")));
+            }
+        }
+
+        UserPickerChoices.Clear();
+        if (users is not null)
+        {
+            foreach (var u in users.Where(u => u.IsActive).OrderBy(x => x.DisplayName, StringComparer.OrdinalIgnoreCase))
+            {
+                UserPickerChoices.Add(new SupportPickerChoice($"{u.DisplayName} ({u.Username})", u.UserId.ToString("D")));
+            }
+        }
+    }
+
     private void ApplyTicketFilter(Guid? preferredSelectionId = null)
     {
         var previousId = preferredSelectionId ?? SelectedTicket?.TicketId;
@@ -1172,6 +1319,12 @@ public sealed partial class SupportViewModel : ObservableObject
             !string.Equals(FilterStatus, "All", StringComparison.OrdinalIgnoreCase))
         {
             query = query.Where(t => string.Equals(t.Status, FilterStatus, StringComparison.OrdinalIgnoreCase));
+        }
+
+        if (!string.IsNullOrWhiteSpace(FilterSeverity) &&
+            !string.Equals(FilterSeverity, "All", StringComparison.OrdinalIgnoreCase))
+        {
+            query = query.Where(t => string.Equals(t.Severity, FilterSeverity, StringComparison.OrdinalIgnoreCase));
         }
 
         if (!string.IsNullOrWhiteSpace(FilterSiteId))
@@ -1343,6 +1496,14 @@ public sealed partial class SupportViewModel : ObservableObject
         _allTickets.Clear();
         Tickets.Clear();
         PendingDrafts.Clear();
+        AssetPickerChoices.Clear();
+        DevicePickerChoices.Clear();
+        UserPickerChoices.Clear();
+        SelectedTicketComments.Clear();
+        SelectedTicketAttachments.Clear();
+        SelectedTicketEvents.Clear();
+        _rawDiagnosticCapture = null;
+        _sanitizedDiagnosticPreview = null;
         PendingDraftsVisibility = Visibility.Collapsed;
         EmptyTicketsVisibility = Visibility.Visible;
         SelectedTicket = null;

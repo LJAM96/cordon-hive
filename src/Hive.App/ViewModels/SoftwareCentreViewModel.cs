@@ -110,10 +110,12 @@ public sealed class SoftwareCentreHistoryItemViewModel
     public string Message { get; }
 }
 
-public sealed partial class SoftwareCentreViewModel : ObservableObject
+public sealed partial class SoftwareCentreViewModel : ObservableObject, IAuthStateResettable
 {
     private readonly HiveApiClient _apiClient;
     private readonly MainViewModel _mainViewModel;
+    private readonly List<SoftwareCentreProductItemViewModel> _allProducts = [];
+    private bool _suppressAutoFilter;
 
     public ObservableCollection<DeviceSummaryDto> Devices { get; } = [];
     public ObservableCollection<string> Categories { get; } = ["All"];
@@ -123,11 +125,33 @@ public sealed partial class SoftwareCentreViewModel : ObservableObject
     public ObservableCollection<SoftwareCentreRequestItemViewModel> Requests { get; } = [];
     public ObservableCollection<SoftwareCentreHistoryItemViewModel> History { get; } = [];
 
+    public IReadOnlyList<string> DeferDurationOptions { get; } = new[] { "+1h", "+2h", "+4h", "+8h" };
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsNotBusy))]
+    [NotifyPropertyChangedFor(nameof(LoadingVisibility))]
+    [NotifyPropertyChangedFor(nameof(CanActOnSelectedRequest))]
     public partial bool IsBusy { get; set; }
 
     public bool IsNotBusy => !IsBusy;
+
+    public Visibility LoadingVisibility => IsBusy ? Visibility.Visible : Visibility.Collapsed;
+
+    public bool ReduceMotion => AppThemeService.IsReducedMotionEffective(App.Settings);
+
+    public bool CanActOnSelectedRequest => !IsBusy && SelectedRequest is not null;
+
+    [ObservableProperty]
+    public partial Visibility EmptyCatalogVisibility { get; set; } = Visibility.Visible;
+
+    [ObservableProperty]
+    public partial bool IsTargetProtected { get; set; }
+
+    [ObservableProperty]
+    public partial string TargetProtectionMessage { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string SelectedDeferDuration { get; set; } = "+2h";
 
     [ObservableProperty]
     public partial bool IsFeedbackOpen { get; set; }
@@ -163,6 +187,7 @@ public sealed partial class SoftwareCentreViewModel : ObservableObject
     public partial MaintenanceWindowDto? SelectedMaintenanceWindow { get; set; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanActOnSelectedRequest))]
     public partial SoftwareCentreRequestItemViewModel? SelectedRequest { get; set; }
 
     [ObservableProperty]
@@ -181,6 +206,31 @@ public sealed partial class SoftwareCentreViewModel : ObservableObject
     {
         _apiClient = apiClient;
         _mainViewModel = mainViewModel;
+    }
+
+    partial void OnSelectedDeviceChanged(DeviceSummaryDto? value)
+    {
+        UpdateTargetProtectionBanner(value);
+        if (!_suppressAutoFilter && !IsBusy && value is not null)
+        {
+            _ = ReloadDeviceScopedAsync(value.DeviceId);
+        }
+    }
+
+    partial void OnSearchTextChanged(string value)
+    {
+        if (!_suppressAutoFilter)
+        {
+            ApplyCatalogFilters();
+        }
+    }
+
+    partial void OnSelectedCategoryChanged(string value)
+    {
+        if (!_suppressAutoFilter)
+        {
+            ApplyCatalogFilters();
+        }
     }
 
     partial void OnSelectedProductChanged(SoftwareCentreProductItemViewModel? value)
@@ -209,6 +259,7 @@ public sealed partial class SoftwareCentreViewModel : ObservableObject
         }
 
         IsBusy = true;
+        _suppressAutoFilter = true;
         try
         {
             UpdateRoleCapabilities();
@@ -228,75 +279,149 @@ public sealed partial class SoftwareCentreViewModel : ObservableObject
             }
 
             SelectedDevice = Devices.FirstOrDefault(d => d.DeviceId == previousDeviceId) ?? Devices.FirstOrDefault();
+            UpdateTargetProtectionBanner(SelectedDevice);
 
-            var catalogResult = await _apiClient.GetSoftwareCentreCatalogAsync(
-                SelectedDevice?.DeviceId,
-                SearchText,
-                SelectedCategory);
-
-            if (!catalogResult.IsSuccess || catalogResult.Value is null)
-            {
-                ShowFeedback(InfoBarSeverity.Warning, "Software Centre Unavailable", catalogResult.ErrorMessage ?? "Unable to load Software Centre catalogue.");
-                return;
-            }
-
-            FeatureBannerText = catalogResult.Value.FeatureStatus.SelfServiceExecutionEnabled
-                ? "Self-Service Execution: Enabled (P5 signed MSI & protected-workload guard active)"
-                : "Self-Service Execution: Disabled by policy (Catalogue & Approval Request Mode)";
-
-            var previousProductId = SelectedProduct?.ProductId;
-            var knownCategories = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "All" };
-
-            Products.Clear();
-            foreach (var item in catalogResult.Value.Items)
-            {
-                knownCategories.Add(item.Category);
-                Products.Add(new SoftwareCentreProductItemViewModel(item));
-            }
-
-            var prevCat = SelectedCategory;
-            Categories.Clear();
-            foreach (var cat in knownCategories.OrderBy(c => c == "All" ? string.Empty : c, StringComparer.OrdinalIgnoreCase))
-            {
-                Categories.Add(cat);
-            }
-
-            SelectedCategory = Categories.Contains(prevCat) ? prevCat : "All";
-            SelectedProduct = Products.FirstOrDefault(p => p.ProductId == previousProductId) ?? Products.FirstOrDefault();
-
-            var windowsResult = await _apiClient.GetMaintenanceWindowsAsync(SelectedDevice?.SiteId);
-            MaintenanceWindows.Clear();
-            if (windowsResult.IsSuccess && windowsResult.Value is not null)
-            {
-                foreach (var win in windowsResult.Value.Where(w => w.IsActive))
-                {
-                    MaintenanceWindows.Add(win);
-                }
-            }
-
-            var reqResult = await _apiClient.GetSoftwareCentreRequestsAsync(SelectedDevice?.DeviceId);
-            Requests.Clear();
-            if (reqResult.IsSuccess && reqResult.Value is not null)
-            {
-                foreach (var req in reqResult.Value)
-                {
-                    Requests.Add(new SoftwareCentreRequestItemViewModel(req));
-                }
-            }
-
-            var histResult = await _apiClient.GetSoftwareCentreHistoryAsync(SelectedDevice?.DeviceId);
-            History.Clear();
-            if (histResult.IsSuccess && histResult.Value is not null)
-            {
-                foreach (var entry in histResult.Value)
-                {
-                    History.Add(new SoftwareCentreHistoryItemViewModel(entry));
-                }
-            }
+            await ReloadDeviceScopedCoreAsync(SelectedDevice?.DeviceId);
         }
         finally
         {
+            _suppressAutoFilter = false;
             IsBusy = false;
+        }
+    }
+
+    private async Task ReloadDeviceScopedAsync(Guid deviceId)
+    {
+        if (IsBusy)
+        {
+            return;
+        }
+
+        IsBusy = true;
+        _suppressAutoFilter = true;
+        try
+        {
+            await ReloadDeviceScopedCoreAsync(deviceId);
+        }
+        finally
+        {
+            _suppressAutoFilter = false;
+            IsBusy = false;
+        }
+    }
+
+    private async Task ReloadDeviceScopedCoreAsync(Guid? deviceId)
+    {
+        var catalogResult = await _apiClient.GetSoftwareCentreCatalogAsync(
+            deviceId,
+            search: null,
+            category: null);
+
+        if (!catalogResult.IsSuccess || catalogResult.Value is null)
+        {
+            ShowFeedback(InfoBarSeverity.Warning, "Software Centre Unavailable", catalogResult.ErrorMessage ?? "Unable to load Software Centre catalogue.");
+            return;
+        }
+
+        FeatureBannerText = catalogResult.Value.FeatureStatus.SelfServiceExecutionEnabled
+            ? "Self-Service Execution: Enabled (P5 signed MSI & protected-workload guard active)"
+            : "Self-Service Execution: Disabled by policy (Catalogue & Approval Request Mode)";
+
+        var knownCategories = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "All" };
+
+        _allProducts.Clear();
+        foreach (var item in catalogResult.Value.Items)
+        {
+            knownCategories.Add(item.Category);
+            _allProducts.Add(new SoftwareCentreProductItemViewModel(item));
+        }
+
+        var prevCat = SelectedCategory;
+        Categories.Clear();
+        foreach (var cat in knownCategories.OrderBy(c => c == "All" ? string.Empty : c, StringComparer.OrdinalIgnoreCase))
+        {
+            Categories.Add(cat);
+        }
+
+        SelectedCategory = Categories.Contains(prevCat) ? prevCat : "All";
+        ApplyCatalogFilters();
+
+        var siteId = SelectedDevice?.SiteId;
+        var windowsResult = await _apiClient.GetMaintenanceWindowsAsync(siteId);
+        MaintenanceWindows.Clear();
+        if (windowsResult.IsSuccess && windowsResult.Value is not null)
+        {
+            foreach (var win in windowsResult.Value.Where(w => w.IsActive))
+            {
+                MaintenanceWindows.Add(win);
+            }
+        }
+
+        var reqResult = await _apiClient.GetSoftwareCentreRequestsAsync(deviceId);
+        Requests.Clear();
+        if (reqResult.IsSuccess && reqResult.Value is not null)
+        {
+            foreach (var req in reqResult.Value)
+            {
+                Requests.Add(new SoftwareCentreRequestItemViewModel(req));
+            }
+        }
+
+        var histResult = await _apiClient.GetSoftwareCentreHistoryAsync(deviceId);
+        History.Clear();
+        if (histResult.IsSuccess && histResult.Value is not null)
+        {
+            foreach (var entry in histResult.Value)
+            {
+                History.Add(new SoftwareCentreHistoryItemViewModel(entry));
+            }
+        }
+    }
+
+    private void ApplyCatalogFilters()
+    {
+        var previousProductId = SelectedProduct?.ProductId;
+        var query = SearchText.Trim();
+        var cat = SelectedCategory;
+
+        Products.Clear();
+        foreach (var item in _allProducts)
+        {
+            if (!string.Equals(cat, "All", StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(item.Category, cat, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            if (!string.IsNullOrWhiteSpace(query) &&
+                !item.Name.Contains(query, StringComparison.OrdinalIgnoreCase) &&
+                !item.Publisher.Contains(query, StringComparison.OrdinalIgnoreCase) &&
+                !item.Description.Contains(query, StringComparison.OrdinalIgnoreCase) &&
+                !item.Category.Contains(query, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            Products.Add(item);
+        }
+
+        EmptyCatalogVisibility = Products.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        SelectedProduct = Products.FirstOrDefault(p => p.ProductId == previousProductId) ?? Products.FirstOrDefault();
+    }
+
+    private void UpdateTargetProtectionBanner(DeviceSummaryDto? device)
+    {
+        if (device is { ProtectedModeActive: true })
+        {
+            IsTargetProtected = true;
+            TargetProtectionMessage = string.IsNullOrWhiteSpace(device.ProtectedModeReason)
+                ? $"{device.Hostname} has Protected Forensic Work Mode active. Non-essential installations or restarts are deferred."
+                : $"{device.Hostname}: {device.ProtectedModeReason}";
+        }
+        else
+        {
+            IsTargetProtected = false;
+            TargetProtectionMessage = string.Empty;
         }
     }
 
@@ -349,13 +474,21 @@ public sealed partial class SoftwareCentreViewModel : ObservableObject
             return;
         }
 
+        var hours = SelectedDeferDuration switch
+        {
+            "+1h" => 1,
+            "+4h" => 4,
+            "+8h" => 8,
+            _ => 2
+        };
+
         var reason = string.IsNullOrWhiteSpace(DeferReasonText) ? "User deferred from Software Centre" : DeferReasonText.Trim();
         IsBusy = true;
         try
         {
             var result = await _apiClient.DeferSoftwareCentreRequestAsync(
                 SelectedRequest.RequestId,
-                new DeferSoftwareCentreRequest(DateTimeOffset.UtcNow.AddHours(2), reason));
+                new DeferSoftwareCentreRequest(DateTimeOffset.UtcNow.AddHours(hours), reason));
 
             if (!result.IsSuccess)
             {
@@ -363,7 +496,7 @@ public sealed partial class SoftwareCentreViewModel : ObservableObject
                 return;
             }
 
-            ShowFeedback(InfoBarSeverity.Informational, "Request Deferred", "Deployment request deferred for 2 hours.");
+            ShowFeedback(InfoBarSeverity.Informational, "Request Deferred", $"Deployment request deferred for {hours} hour(s).");
         }
         finally
         {
@@ -374,7 +507,9 @@ public sealed partial class SoftwareCentreViewModel : ObservableObject
     }
 
     [RelayCommand]
-    public async Task ApproveSelectedRequestAsync()
+    public Task ApproveSelectedRequestAsync() => ApproveSelectedRequestWithReasonAsync("Approved via Software Centre");
+
+    public async Task ApproveSelectedRequestWithReasonAsync(string reason)
     {
         if (SelectedRequest is null)
         {
@@ -387,7 +522,7 @@ public sealed partial class SoftwareCentreViewModel : ObservableObject
         {
             var result = await _apiClient.ApproveSoftwareCentreRequestAsync(
                 SelectedRequest.RequestId,
-                new ApproveSoftwareCentreRequest("Approved via Software Centre", SelectedMaintenanceWindow?.WindowId));
+                new ApproveSoftwareCentreRequest(reason.Trim(), SelectedMaintenanceWindow?.WindowId));
 
             if (!result.IsSuccess)
             {
@@ -396,6 +531,34 @@ public sealed partial class SoftwareCentreViewModel : ObservableObject
             }
 
             ShowFeedback(InfoBarSeverity.Success, "Request Approved", "Software Centre request approved.");
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+
+        await RefreshAsync();
+    }
+
+    public async Task RejectSelectedRequestWithReasonAsync(string reason)
+    {
+        if (SelectedRequest is null)
+        {
+            ShowFeedback(InfoBarSeverity.Warning, "Select a Request", "Choose a pending approval request.");
+            return;
+        }
+
+        IsBusy = true;
+        try
+        {
+            var result = await _apiClient.RejectSoftwareCentreRequestAsync(SelectedRequest.RequestId, reason.Trim());
+            if (!result.IsSuccess)
+            {
+                ShowFeedback(InfoBarSeverity.Error, "Rejection Failed", result.ErrorMessage ?? "Unable to reject request.");
+                return;
+            }
+
+            ShowFeedback(InfoBarSeverity.Informational, "Request Rejected", "Software Centre request rejected.");
         }
         finally
         {
@@ -477,6 +640,36 @@ public sealed partial class SoftwareCentreViewModel : ObservableObject
         RollbackControlsVisibility = roles.Any(r => r is HiveRole.SoftwareAdmin or HiveRole.SoftwareApprover or HiveRole.Administrator)
             ? Visibility.Visible
             : Visibility.Collapsed;
+    }
+
+    public void ClearSensitiveState()
+    {
+        _suppressAutoFilter = true;
+        try
+        {
+            _allProducts.Clear();
+            Devices.Clear();
+            Products.Clear();
+            SelectedProductReleases.Clear();
+            MaintenanceWindows.Clear();
+            Requests.Clear();
+            History.Clear();
+            SelectedDevice = null;
+            SelectedProduct = null;
+            SelectedRelease = null;
+            SelectedMaintenanceWindow = null;
+            SelectedRequest = null;
+            IsTargetProtected = false;
+            TargetProtectionMessage = string.Empty;
+            EmptyCatalogVisibility = Visibility.Visible;
+            ApproverControlsVisibility = Visibility.Collapsed;
+            RollbackControlsVisibility = Visibility.Collapsed;
+            FeatureBannerText = "Sign in to load Software Centre.";
+        }
+        finally
+        {
+            _suppressAutoFilter = false;
+        }
     }
 
     private void ShowFeedback(InfoBarSeverity severity, string title, string message)

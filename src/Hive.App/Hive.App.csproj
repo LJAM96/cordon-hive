@@ -17,12 +17,14 @@
 
   <ItemGroup>
     <PackageReference Include="CommunityToolkit.Mvvm" />
+    <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" />
     <PackageReference Include="Microsoft.WindowsAppSDK" />
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\Cordon.Shared.Windows\Cordon.Shared.Windows.csproj" />
+    <ProjectReference Include="..\Cordon.UI\Cordon.UI.csproj" />
     <ProjectReference Include="..\Hive.Contracts\Hive.Contracts.csproj" />
     <ProjectReference Include="..\Hive.Domain\Hive.Domain.csproj" />
     <ProjectReference Include="..\Hive.Notifications\Hive.Notifications.csproj" />

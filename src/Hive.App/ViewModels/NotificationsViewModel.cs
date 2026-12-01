@@ -101,6 +101,12 @@ public sealed class NotificationItemViewModel
         PriorityGlyph = NotificationPresentation.GetPriorityGlyph(dto.Priority);
 
         CreatedLocalText = $"Sent {NotificationPresentation.FormatLocalTimestamp(dto.CreatedAtUtc)}";
+        DeliveredLocalText = dto.DeliveredAtUtc is { } del
+            ? $"Delivered {del.ToLocalTime():g}"
+            : "Delivery pending";
+        DeliveredUtcText = dto.DeliveredAtUtc is { } delUtc
+            ? delUtc.ToUniversalTime().ToString("yyyy-MM-dd HH:mm:ss 'UTC'")
+            : "Pending delivery";
         DueLocalText = dto.DueAtUtc is { } due
             ? $"Due {due.ToLocalTime():g}"
             : string.Empty;
@@ -110,6 +116,7 @@ public sealed class NotificationItemViewModel
         var hasPendingAck = pendingActions.Any(p => MatchesKind(p, NotificationActionKind.Acknowledge));
         var hasPendingComplete = pendingActions.Any(p => MatchesKind(p, NotificationActionKind.Complete));
 
+        IsUnread = !IsCancelled && dto.ReadAtUtc is null && !hasPendingRead;
         IsPendingSync = hasPendingRead || hasPendingAck || hasPendingComplete;
         PendingSyncText = IsPendingSync
             ? $"Pending Sync ({string.Join(", ", pendingActions.Select(p => p.ActionKind))})"
@@ -155,6 +162,7 @@ public sealed class NotificationItemViewModel
     public string Priority { get; }
     public long RecipientVersion { get; }
     public bool IsCancelled { get; }
+    public bool IsUnread { get; }
     public bool IsUnresolved { get; }
     public bool IsPendingSync { get; }
     public string TypeLabel { get; }
@@ -162,6 +170,8 @@ public sealed class NotificationItemViewModel
     public string PriorityLabel { get; }
     public string PriorityGlyph { get; }
     public string CreatedLocalText { get; }
+    public string DeliveredLocalText { get; }
+    public string DeliveredUtcText { get; }
     public string DueLocalText { get; }
     public Visibility DueVisibility { get; }
     public string PendingSyncText { get; }
@@ -217,20 +227,42 @@ public sealed class AdminNotificationSummaryItemViewModel
     public string AccessibilityName { get; }
 }
 
-public sealed partial class NotificationsViewModel : ObservableObject
+public sealed partial class NotificationsViewModel : ObservableObject, IAuthStateResettable
 {
     private readonly HiveApiClient _apiClient;
     private readonly MainViewModel _mainViewModel;
     private readonly UserNotificationCache _cache;
     private readonly AppToastNotifier _toastNotifier;
+    private readonly List<NotificationItemViewModel> _allNotificationItems = [];
+    private readonly List<UserAccountDto> _cachedComposeUsers = [];
+    private readonly List<DeviceSummaryDto> _cachedComposeDevices = [];
+    private readonly List<string> _cachedComposeSites = [];
 
     private string? _activeUserSid;
     private ActorIdentity? _activeActor;
     private CachedNotificationStore _currentStore = new(null, null, [], []);
 
+    public IReadOnlyList<UserAccountDto> CachedComposeUsers => _cachedComposeUsers;
+    public IReadOnlyList<DeviceSummaryDto> CachedComposeDevices => _cachedComposeDevices;
+    public IReadOnlyList<string> CachedComposeSites => _cachedComposeSites;
+
+    public IReadOnlyList<string> InboxFilterOptions { get; } = new[]
+    {
+        "All",
+        "Action Required",
+        "Unread"
+    };
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsNotBusy))]
+    [NotifyPropertyChangedFor(nameof(LoadingVisibility))]
     public partial bool IsBusy { get; set; }
+
+    [ObservableProperty]
+    public partial string SelectedInboxFilter { get; set; } = "All";
+
+    [ObservableProperty]
+    public partial string InboxSearchText { get; set; } = string.Empty;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(BadgeText))]
@@ -277,7 +309,17 @@ public sealed partial class NotificationsViewModel : ObservableObject
 
     public bool IsNotBusy => !IsBusy;
 
+    public Visibility LoadingVisibility => IsBusy ? Visibility.Visible : Visibility.Collapsed;
+
+    public bool ReduceMotion => AppThemeService.IsReducedMotionEffective(App.Settings);
+
     public string BadgeText => BadgeDisplayFormatter.FormatCount(UnresolvedCount);
+
+    public void ClearSensitiveState() => ClearInMemoryState("Signed out. Notification cache remains encrypted and isolated per user.");
+
+    partial void OnSelectedInboxFilterChanged(string value) => ApplyInboxFilters();
+
+    partial void OnInboxSearchTextChanged(string value) => ApplyInboxFilters();
 
     public ObservableCollection<NotificationItemViewModel> Notifications { get; } = [];
 
@@ -715,9 +757,13 @@ public sealed partial class NotificationsViewModel : ObservableObject
 
     private async Task LoadPublishedNotificationsAsync(ActorIdentity actor)
     {
-        var adminResult = await _apiClient.GetAdminNotificationsAsync();
-        PublishedNotifications.Clear();
+        var adminTask = _apiClient.GetAdminNotificationsAsync();
+        var usersTask = _apiClient.GetUsersAsync();
+        var devicesTask = _apiClient.GetWorkstationsAsync();
+        await Task.WhenAll(adminTask, usersTask, devicesTask);
 
+        PublishedNotifications.Clear();
+        var adminResult = adminTask.Result;
         if (adminResult.IsSuccess && adminResult.Value is not null)
         {
             foreach (var summary in adminResult.Value.OrderByDescending(s => s.CreatedAtUtc))
@@ -725,6 +771,31 @@ public sealed partial class NotificationsViewModel : ObservableObject
                 PublishedNotifications.Add(new AdminNotificationSummaryItemViewModel(summary, actor));
             }
         }
+
+        _cachedComposeUsers.Clear();
+        if (usersTask.Result.IsSuccess && usersTask.Result.Value is not null)
+        {
+            _cachedComposeUsers.AddRange(usersTask.Result.Value
+                .Where(u => u.IsActive)
+                .OrderBy(u => u.DisplayName, StringComparer.OrdinalIgnoreCase));
+        }
+
+        var sites = new HashSet<string>(actor.AllowedSiteIds, StringComparer.OrdinalIgnoreCase);
+        _cachedComposeDevices.Clear();
+        if (devicesTask.Result.IsSuccess && devicesTask.Result.Value is not null)
+        {
+            foreach (var dev in devicesTask.Result.Value.OrderBy(d => d.Hostname, StringComparer.OrdinalIgnoreCase))
+            {
+                _cachedComposeDevices.Add(dev);
+                if (!string.IsNullOrWhiteSpace(dev.SiteId))
+                {
+                    sites.Add(dev.SiteId);
+                }
+            }
+        }
+
+        _cachedComposeSites.Clear();
+        _cachedComposeSites.AddRange(sites.OrderBy(s => s, StringComparer.OrdinalIgnoreCase));
 
         EmptyPublishedVisibility = PublishedNotifications.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     }
@@ -764,20 +835,52 @@ public sealed partial class NotificationsViewModel : ObservableObject
             .GroupBy(p => p.NotificationId)
             .ToDictionary(g => g.Key, g => (IReadOnlyList<PendingNotificationAction>)g.ToList());
 
-        Notifications.Clear();
+        _allNotificationItems.Clear();
         foreach (var item in (store.Items ?? []).OrderByDescending(i => i.CreatedAtUtc))
         {
             var pending = pendingByNotification.TryGetValue(item.NotificationId, out var list)
                 ? list
                 : Array.Empty<PendingNotificationAction>();
-            Notifications.Add(new NotificationItemViewModel(item, pending, canCompleteUpdates));
+            _allNotificationItems.Add(new NotificationItemViewModel(item, pending, canCompleteUpdates));
         }
 
-        EmptyNotificationsVisibility = Notifications.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        ApplyInboxFilters();
         UnresolvedCount = _cache.ComputeUnresolvedCount(store);
         LastSyncedLocalText = store.LastSyncedAtUtc is { } synced
             ? $"Synced {synced.ToLocalTime():g}"
             : "Not yet synced";
+    }
+
+    private void ApplyInboxFilters()
+    {
+        var query = InboxSearchText.Trim();
+        var filter = SelectedInboxFilter;
+
+        Notifications.Clear();
+        foreach (var item in _allNotificationItems)
+        {
+            if (string.Equals(filter, "Action Required", StringComparison.OrdinalIgnoreCase) && !item.IsUnresolved)
+            {
+                continue;
+            }
+
+            if (string.Equals(filter, "Unread", StringComparison.OrdinalIgnoreCase) && !item.IsUnread)
+            {
+                continue;
+            }
+
+            if (!string.IsNullOrWhiteSpace(query) &&
+                !item.Title.Contains(query, StringComparison.OrdinalIgnoreCase) &&
+                !item.SafeSummary.Contains(query, StringComparison.OrdinalIgnoreCase) &&
+                !item.TypeLabel.Contains(query, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            Notifications.Add(item);
+        }
+
+        EmptyNotificationsVisibility = Notifications.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void ClearInMemoryState(string message)
@@ -785,6 +888,10 @@ public sealed partial class NotificationsViewModel : ObservableObject
         _activeUserSid = null;
         _activeActor = null;
         _currentStore = new CachedNotificationStore(null, null, [], []);
+        _allNotificationItems.Clear();
+        _cachedComposeUsers.Clear();
+        _cachedComposeDevices.Clear();
+        _cachedComposeSites.Clear();
         Notifications.Clear();
         PublishedNotifications.Clear();
         EmptyNotificationsVisibility = Visibility.Visible;

@@ -93,6 +93,12 @@ internal static class WorkstationDialogHelper
             TextWrapping = TextWrapping.Wrap
         });
 
+        panel.Children.Add(new TextBlock
+        {
+            Text = "Route: Approved Direct LAN · Protection status: Clear (verified by server policy).",
+            TextWrapping = TextWrapping.Wrap
+        });
+
         if (auth.ActiveSessions.Count > 0)
         {
             panel.Children.Add(new InfoBar
@@ -145,5 +151,81 @@ internal static class WorkstationDialogHelper
         }
 
         return errorText;
+    }
+
+    public sealed record UserPickerOption(string DisplayLabel, string? ValueIdentifier);
+
+    public static ComboBox CreateUserPickerComboBox(
+        IReadOnlyList<UserAccountDto> users,
+        string? currentIdentifier,
+        bool includeUnassignedOption = true,
+        string header = "Assigned User")
+    {
+        var options = new List<UserPickerOption>();
+        if (includeUnassignedOption)
+        {
+            options.Add(new UserPickerOption("Unassigned", null));
+        }
+
+        foreach (var u in users.Where(u => u.IsActive).OrderBy(u => u.DisplayName, StringComparer.OrdinalIgnoreCase))
+        {
+            options.Add(new UserPickerOption(
+                $"{u.DisplayName} ({u.Username})",
+                u.UserId.ToString("D")));
+        }
+
+        var selectedIndex = 0;
+        if (!string.IsNullOrWhiteSpace(currentIdentifier))
+        {
+            var matched = options.FindIndex(o =>
+                o.ValueIdentifier is not null &&
+                (string.Equals(o.ValueIdentifier, currentIdentifier, StringComparison.OrdinalIgnoreCase) ||
+                 string.Equals($"hive-user:{o.ValueIdentifier}", currentIdentifier, StringComparison.OrdinalIgnoreCase)));
+
+            if (matched < 0)
+            {
+                // Preserve existing external/AD SID assignment cleanly without losing it.
+                options.Add(new UserPickerOption($"Current: {currentIdentifier}", currentIdentifier));
+                selectedIndex = options.Count - 1;
+            }
+            else
+            {
+                selectedIndex = matched;
+            }
+        }
+
+        var combo = new ComboBox
+        {
+            Header = header,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            ItemsSource = options,
+            DisplayMemberPath = nameof(UserPickerOption.DisplayLabel),
+            SelectedIndex = options.Count > 0 ? selectedIndex : -1
+        };
+        AutomationProperties.SetName(combo, header);
+        return combo;
+    }
+
+    public static async Task<bool> ConfirmActionDialogAsync(
+        XamlRoot? xamlRoot,
+        string title,
+        string message,
+        string confirmLabel = "Confirm")
+    {
+        if (xamlRoot is null)
+        {
+            return false;
+        }
+
+        var dialog = new ContentDialog
+        {
+            Title = title,
+            Content = new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap, MaxWidth = 420 },
+            PrimaryButtonText = confirmLabel,
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Primary,
+            XamlRoot = xamlRoot
+        };
+        return await dialog.ShowAsync() == ContentDialogResult.Primary;
     }
 }

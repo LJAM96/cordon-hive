@@ -2,6 +2,7 @@
     x:Class="Hive.App.Views.SoftwarePage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ui="using:Cordon.UI.Controls"
     xmlns:vm="using:Hive.App.ViewModels">
 
     <ScrollViewer>
@@ -45,8 +46,16 @@
                     <Button
                         Content="Approve Selected Release"
                         Visibility="{x:Bind ViewModel.ApproveReleasesVisibility, Mode=OneWay}"
-                        Command="{x:Bind ViewModel.ApproveSelectedReleaseCommand}"
+                        IsEnabled="{x:Bind ViewModel.CanApproveReleaseButton, Mode=OneWay}"
+                        Click="ApproveReleaseButton_Click"
                         AutomationProperties.Name="Approve Selected Software Release" />
+
+                    <Button
+                        Content="Withdraw Release"
+                        Visibility="{x:Bind ViewModel.ManageCatalogueVisibility, Mode=OneWay}"
+                        IsEnabled="{x:Bind ViewModel.CanWithdrawReleaseButton, Mode=OneWay}"
+                        Click="WithdrawReleaseButton_Click"
+                        AutomationProperties.Name="Withdraw Selected Software Release" />
 
                     <Button
                         Content="Add Exemption"
@@ -70,6 +79,31 @@
                 Title="{x:Bind ViewModel.FeedbackTitle, Mode=OneWay}"
                 Message="{x:Bind ViewModel.FeedbackMessage, Mode=OneWay}"
                 AutomationProperties.Name="Software Compliance Status Banner" />
+
+            <ui:SkeletonPlaceholder
+                Label="Loading software compliance and catalogue..."
+                Visibility="{x:Bind ViewModel.LoadingVisibility, Mode=OneWay}"
+                ReduceMotion="{x:Bind ViewModel.ReduceMotion, Mode=OneWay}" />
+
+            <Grid ColumnSpacing="12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="2*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBox
+                    Grid.Column="0"
+                    Header="Search Software / Workstations / Releases"
+                    PlaceholderText="Filter by workstation, product, publisher, or validation reference..."
+                    Text="{x:Bind ViewModel.SearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                    AutomationProperties.Name="Search Software Compliance" />
+                <ComboBox
+                    Grid.Column="1"
+                    MinWidth="200"
+                    Header="Compliance Filter"
+                    ItemsSource="{x:Bind ViewModel.ComplianceFilterOptions}"
+                    SelectedItem="{x:Bind ViewModel.SelectedComplianceFilter, Mode=TwoWay}"
+                    AutomationProperties.Name="Filter by Compliance Status" />
+            </Grid>
 
             <Grid ColumnSpacing="16" RowSpacing="16">
                 <Grid.ColumnDefinitions>
@@ -155,8 +189,12 @@
                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                 TextWrapping="Wrap" />
 
-                            <ItemsControl ItemsSource="{x:Bind ViewModel.ProductComplianceRows, Mode=OneWay}">
-                                <ItemsControl.ItemTemplate>
+                            <ListView
+                                ItemsSource="{x:Bind ViewModel.ProductComplianceRows, Mode=OneWay}"
+                                SelectionMode="None"
+                                MaxHeight="340"
+                                AutomationProperties.Name="Managed Product Compliance List">
+                                <ListView.ItemTemplate>
                                     <DataTemplate x:DataType="vm:ProductComplianceItemViewModel">
                                         <Border
                                             BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
@@ -171,6 +209,11 @@
                                                 <StackPanel Grid.Column="0" Spacing="2">
                                                     <TextBlock Text="{x:Bind ProductName}" Style="{ThemeResource BodyStrongTextBlockStyle}" />
                                                     <TextBlock Text="{x:Bind VersionsSummaryText}" Style="{ThemeResource CaptionTextBlockStyle}" />
+                                                    <TextBlock
+                                                        Text="{x:Bind ValidationRefDisplay}"
+                                                        Visibility="{x:Bind ValidationRefVisibility}"
+                                                        Style="{ThemeResource CaptionTextBlockStyle}"
+                                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                                                     <TextBlock
                                                         Text="{x:Bind Reason}"
                                                         Style="{ThemeResource CaptionTextBlockStyle}"
@@ -200,8 +243,8 @@
                                             </Grid>
                                         </Border>
                                     </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
+                                </ListView.ItemTemplate>
+                            </ListView>
                         </StackPanel>
                     </Border>
 
@@ -219,8 +262,12 @@
                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                 TextWrapping="Wrap" />
 
-                            <ItemsControl ItemsSource="{x:Bind ViewModel.DiscoveredSoftware, Mode=OneWay}">
-                                <ItemsControl.ItemTemplate>
+                            <ListView
+                                ItemsSource="{x:Bind ViewModel.DiscoveredSoftware, Mode=OneWay}"
+                                SelectionMode="None"
+                                MaxHeight="300"
+                                AutomationProperties.Name="Discovered Unmanaged Software List">
+                                <ListView.ItemTemplate>
                                     <DataTemplate x:DataType="vm:DiscoveredSoftwareItemViewModel">
                                         <Grid Padding="0,6" ColumnSpacing="12">
                                             <Grid.ColumnDefinitions>
@@ -239,8 +286,8 @@
                                             <TextBlock Grid.Column="2" Text="{x:Bind VersionDisplay}" Style="{ThemeResource BodyStrongTextBlockStyle}" VerticalAlignment="Center" />
                                         </Grid>
                                     </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
+                                </ListView.ItemTemplate>
+                            </ListView>
                         </StackPanel>
                     </Border>
                 </StackPanel>
@@ -325,7 +372,8 @@
                                 Grid.Column="1"
                                 Content="Revoke Selected"
                                 Visibility="{x:Bind ViewModel.ManageExemptionsVisibility, Mode=OneWay}"
-                                Command="{x:Bind ViewModel.RevokeSelectedExemptionCommand}"
+                                IsEnabled="{x:Bind ViewModel.CanRevokeExemptionButton, Mode=OneWay}"
+                                Click="RevokeExemptionButton_Click"
                                 AutomationProperties.Name="Revoke Selected Software Exemption" />
                         </Grid>
 

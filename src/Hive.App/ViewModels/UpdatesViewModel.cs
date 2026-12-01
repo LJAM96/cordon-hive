@@ -3,10 +3,52 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Hive.App.Services;
 using Hive.Contracts;
+using Hive.Domain.Deployments;
+using Hive.Domain.Identity;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
 namespace Hive.App.ViewModels;
+
+public sealed class ApplicableUpdateItemViewModel
+{
+    public ApplicableUpdateItemViewModel(DeploymentJobDto job, DeploymentTargetDto target)
+    {
+        JobId = job.JobId;
+        ProductName = job.ProductName;
+        Version = job.Version;
+        Hostname = target.Hostname;
+        State = target.State;
+        IsPendingReboot = string.Equals(target.State, nameof(DeploymentState.PendingReboot), StringComparison.OrdinalIgnoreCase);
+        ProgressPercent = target.State switch
+        {
+            nameof(DeploymentState.Pending) => 10.0,
+            nameof(DeploymentState.Staged) => 30.0,
+            nameof(DeploymentState.Downloading) => 50.0,
+            nameof(DeploymentState.Installing) => 75.0,
+            nameof(DeploymentState.Verifying) => 90.0,
+            nameof(DeploymentState.PendingReboot) => 95.0,
+            nameof(DeploymentState.Verified) => 100.0,
+            _ => 0.0
+        };
+        HeaderText = $"{job.ProductName} {job.Version} · {target.Hostname}";
+        StatusSummaryText = $"{target.State} · {job.Policy} · {(string.IsNullOrWhiteSpace(target.LastMessage) ? target.LastReasonCode ?? "Awaiting safe window" : target.LastMessage)}";
+        UpdatedLocalText = $"Updated {target.UpdatedUtc.ToLocalTime():g}";
+        AccessibilityName = $"{HeaderText}, {StatusSummaryText}";
+    }
+
+    public Guid JobId { get; }
+    public string ProductName { get; }
+    public string Version { get; }
+    public string Hostname { get; }
+    public string State { get; }
+    public bool IsPendingReboot { get; }
+    public double ProgressPercent { get; }
+    public string HeaderText { get; }
+    public string StatusSummaryText { get; }
+    public string UpdatedLocalText { get; }
+    public string AccessibilityName { get; }
+}
 
 public sealed class ComponentReleaseItemViewModel
 {
@@ -19,6 +61,9 @@ public sealed class ComponentReleaseItemViewModel
         MonotonicSequence = dto.MonotonicSequence;
         ApprovalState = dto.ApprovalState;
         IsRevoked = dto.IsRevoked;
+        CanApprove = !dto.IsRevoked &&
+                     !string.Equals(dto.ApprovalState, "Approved", StringComparison.OrdinalIgnoreCase);
+        CanRevoke = !dto.IsRevoked;
 
         HeaderText = $"{dto.Component} v{dto.Version} ({dto.Architecture})";
         StatusText = dto.IsRevoked ? "Revoked" : dto.ApprovalState;
@@ -39,6 +84,8 @@ public sealed class ComponentReleaseItemViewModel
     public long MonotonicSequence { get; }
     public string ApprovalState { get; }
     public bool IsRevoked { get; }
+    public bool CanApprove { get; }
+    public bool CanRevoke { get; }
     public string HeaderText { get; }
     public string StatusText { get; }
     public string MetadataText { get; }
@@ -114,7 +161,7 @@ public sealed class ComponentRolloutAttemptItemViewModel
     public string AccessibilityName { get; }
 }
 
-public sealed partial class UpdatesViewModel : ObservableObject
+public sealed partial class UpdatesViewModel : ObservableObject, IAuthStateResettable
 {
     private readonly LocalAgentIpcClient _ipcClient;
     private readonly HiveApiClient _apiClient;
@@ -122,10 +169,42 @@ public sealed partial class UpdatesViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsNotBusy))]
+    [NotifyPropertyChangedFor(nameof(LoadingVisibility))]
+    [NotifyPropertyChangedFor(nameof(CanPauseSelectedRing))]
+    [NotifyPropertyChangedFor(nameof(CanResumeSelectedRing))]
+    [NotifyPropertyChangedFor(nameof(CanApproveSelectedComponentRelease))]
+    [NotifyPropertyChangedFor(nameof(CanRevokeSelectedComponentRelease))]
     [NotifyCanExecuteChangedFor(nameof(EnableProtectionLockCommand))]
     [NotifyCanExecuteChangedFor(nameof(DisableProtectionLockCommand))]
     [NotifyCanExecuteChangedFor(nameof(ToggleProtectionLockCommand))]
     public partial bool IsBusy { get; set; }
+
+    [ObservableProperty]
+    public partial bool HasPendingReboot { get; set; }
+
+    [ObservableProperty]
+    public partial string ApplicableUpdatesEmptyMessage { get; set; } = "No pending software updates for your workstations.";
+
+    [ObservableProperty]
+    public partial Visibility EmptyApplicableUpdatesVisibility { get; set; } = Visibility.Visible;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ComponentLifecycleVisibility))]
+    [NotifyPropertyChangedFor(nameof(CanPauseSelectedRing))]
+    [NotifyPropertyChangedFor(nameof(CanResumeSelectedRing))]
+    [NotifyPropertyChangedFor(nameof(CanApproveSelectedComponentRelease))]
+    [NotifyPropertyChangedFor(nameof(CanRevokeSelectedComponentRelease))]
+    public partial bool CanManageComponentLifecycle { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanApproveSelectedComponentRelease))]
+    [NotifyPropertyChangedFor(nameof(CanRevokeSelectedComponentRelease))]
+    public partial ComponentReleaseItemViewModel? SelectedComponentRelease { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanPauseSelectedRing))]
+    [NotifyPropertyChangedFor(nameof(CanResumeSelectedRing))]
+    public partial UpdateRingItemViewModel? SelectedUpdateRing { get; set; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanEnableLock))]
@@ -195,11 +274,52 @@ public sealed partial class UpdatesViewModel : ObservableObject
     [ObservableProperty]
     public partial Visibility EmptyAttemptsVisibility { get; set; } = Visibility.Visible;
 
+    public ObservableCollection<ApplicableUpdateItemViewModel> MyApplicableUpdates { get; } = [];
     public ObservableCollection<ComponentReleaseItemViewModel> ComponentReleases { get; } = [];
     public ObservableCollection<UpdateRingItemViewModel> UpdateRings { get; } = [];
     public ObservableCollection<ComponentRolloutAttemptItemViewModel> ComponentRolloutAttempts { get; } = [];
 
     public bool IsNotBusy => !IsBusy;
+
+    public Visibility LoadingVisibility => IsBusy ? Visibility.Visible : Visibility.Collapsed;
+
+    public bool ReduceMotion => AppThemeService.IsReducedMotionEffective(App.Settings);
+
+    public Visibility ComponentLifecycleVisibility =>
+        CanManageComponentLifecycle ? Visibility.Visible : Visibility.Collapsed;
+
+    public bool CanPauseSelectedRing =>
+        !IsBusy &&
+        CanManageComponentLifecycle &&
+        SelectedUpdateRing is { IsPaused: false };
+
+    public bool CanResumeSelectedRing =>
+        !IsBusy &&
+        CanManageComponentLifecycle &&
+        SelectedUpdateRing is { IsPaused: true };
+
+    public bool CanApproveSelectedComponentRelease =>
+        !IsBusy &&
+        CanManageComponentLifecycle &&
+        SelectedComponentRelease is { CanApprove: true };
+
+    public bool CanRevokeSelectedComponentRelease =>
+        !IsBusy &&
+        CanManageComponentLifecycle &&
+        SelectedComponentRelease is { CanRevoke: true };
+
+    public void ClearSensitiveState()
+    {
+        MyApplicableUpdates.Clear();
+        HasPendingReboot = false;
+        EmptyApplicableUpdatesVisibility = Visibility.Visible;
+        ApplicableUpdatesEmptyMessage = "Sign in to check applicable workstation software updates.";
+        CanManageComponentLifecycle = false;
+        ClearLifecycleCollections();
+        SelectedComponentRelease = null;
+        SelectedUpdateRing = null;
+        OnPropertyChanged(nameof(SignedInAccountSummary));
+    }
 
     public bool CanEnableLock =>
         !IsBusy &&
@@ -272,14 +392,215 @@ public sealed partial class UpdatesViewModel : ObservableObject
         IsBusy = true;
         try
         {
-            var ipcTask = _ipcClient.GetProtectionLockAsync();
-            var lifecycleTask = LoadComponentLifecycleAsync();
+            UpdateRoleCapabilities();
 
-            await Task.WhenAll(ipcTask, lifecycleTask);
+            var ipcTask = _ipcClient.GetProtectionLockAsync();
+            var applicableTask = LoadApplicableUpdatesAsync();
+            Task lifecycleTask = CanManageComponentLifecycle
+                ? LoadComponentLifecycleAsync()
+                : ResetNonAdminLifecycleAsync();
+
+            await Task.WhenAll(ipcTask, applicableTask, lifecycleTask);
 
             ApplyIpcResult(ipcTask.Result);
             LastRefreshedLocalText = $"Updated {DateTimeOffset.Now:g}";
             OnPropertyChanged(nameof(SignedInAccountSummary));
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    private void UpdateRoleCapabilities()
+    {
+        var rawRoles = _mainViewModel.CurrentUser?.Roles ?? [];
+        var roles = new HashSet<HiveRole>();
+        foreach (var raw in rawRoles)
+        {
+            if (Enum.TryParse<HiveRole>(raw, ignoreCase: true, out var parsed))
+            {
+                roles.Add(parsed);
+            }
+        }
+
+        CanManageComponentLifecycle = roles.Any(r =>
+            r is HiveRole.Administrator or HiveRole.SoftwareAdmin or HiveRole.SoftwareApprover);
+    }
+
+    private Task ResetNonAdminLifecycleAsync()
+    {
+        ClearLifecycleCollections();
+        LifecycleStatusText = "Component lifecycle controls restricted to Administrators and Software Admins.";
+        return Task.CompletedTask;
+    }
+
+    private async Task LoadApplicableUpdatesAsync()
+    {
+        if (!_mainViewModel.IsSignedIn && !_apiClient.HasStoredSession)
+        {
+            MyApplicableUpdates.Clear();
+            HasPendingReboot = false;
+            EmptyApplicableUpdatesVisibility = Visibility.Visible;
+            ApplicableUpdatesEmptyMessage = "Sign in to inspect pending workstation updates.";
+            return;
+        }
+
+        try
+        {
+            var myWorkstationsTask = _apiClient.GetMyWorkstationsAsync();
+            var deploymentsTask = _apiClient.GetDeploymentsAsync();
+            await Task.WhenAll(myWorkstationsTask, deploymentsTask);
+
+            var ownedIds = new HashSet<Guid>();
+            if (myWorkstationsTask.Result.IsSuccess && myWorkstationsTask.Result.Value is not null)
+            {
+                foreach (var ws in myWorkstationsTask.Result.Value)
+                {
+                    ownedIds.Add(ws.DeviceId);
+                }
+            }
+
+            var localMachineName = Environment.MachineName;
+            MyApplicableUpdates.Clear();
+            if (deploymentsTask.Result.IsSuccess && deploymentsTask.Result.Value is not null)
+            {
+                foreach (var job in deploymentsTask.Result.Value.OrderByDescending(j => j.CreatedUtc))
+                {
+                    foreach (var target in job.Targets)
+                    {
+                        var matchesWorkstation = ownedIds.Contains(target.DeviceId) ||
+                                                 string.Equals(target.Hostname, localMachineName, StringComparison.OrdinalIgnoreCase);
+                        if (!matchesWorkstation)
+                        {
+                            continue;
+                        }
+
+                        var terminal = string.Equals(target.State, nameof(DeploymentState.Verified), StringComparison.OrdinalIgnoreCase) ||
+                                       string.Equals(target.State, nameof(DeploymentState.Cancelled), StringComparison.OrdinalIgnoreCase);
+                        if (!terminal)
+                        {
+                            MyApplicableUpdates.Add(new ApplicableUpdateItemViewModel(job, target));
+                        }
+                    }
+                }
+            }
+
+            HasPendingReboot = MyApplicableUpdates.Any(u => u.IsPendingReboot);
+            EmptyApplicableUpdatesVisibility = MyApplicableUpdates.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            ApplicableUpdatesEmptyMessage = MyApplicableUpdates.Count == 0
+                ? "No pending software deployments for your assigned or local workstations."
+                : string.Empty;
+        }
+        catch (Exception)
+        {
+            MyApplicableUpdates.Clear();
+            HasPendingReboot = false;
+            EmptyApplicableUpdatesVisibility = Visibility.Visible;
+            ApplicableUpdatesEmptyMessage = "Unable to query applicable updates right now.";
+        }
+    }
+
+    [RelayCommand]
+    private async Task PauseSelectedRingAsync()
+    {
+        if (SelectedUpdateRing is null || !CanManageComponentLifecycle)
+        {
+            return;
+        }
+
+        IsBusy = true;
+        try
+        {
+            var res = await _apiClient.PauseUpdateRingAsync(SelectedUpdateRing.RingId);
+            if (!res.IsSuccess)
+            {
+                SetFeedback(InfoBarSeverity.Error, "Pause Ring Failed", res.ErrorMessage ?? "Unable to pause update ring.");
+                return;
+            }
+
+            await LoadComponentLifecycleAsync();
+            SetFeedback(InfoBarSeverity.Success, "Update Ring Paused", $"Paused {SelectedUpdateRing?.HeaderText ?? "ring"}.");
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    [RelayCommand]
+    private async Task ResumeSelectedRingAsync()
+    {
+        if (SelectedUpdateRing is null || !CanManageComponentLifecycle)
+        {
+            return;
+        }
+
+        IsBusy = true;
+        try
+        {
+            var res = await _apiClient.ResumeUpdateRingAsync(SelectedUpdateRing.RingId);
+            if (!res.IsSuccess)
+            {
+                SetFeedback(InfoBarSeverity.Error, "Resume Ring Failed", res.ErrorMessage ?? "Unable to resume update ring.");
+                return;
+            }
+
+            await LoadComponentLifecycleAsync();
+            SetFeedback(InfoBarSeverity.Success, "Update Ring Resumed", $"Resumed {SelectedUpdateRing?.HeaderText ?? "ring"}.");
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    [RelayCommand]
+    private async Task ApproveSelectedComponentReleaseAsync()
+    {
+        if (SelectedComponentRelease is null || !CanManageComponentLifecycle)
+        {
+            return;
+        }
+
+        IsBusy = true;
+        try
+        {
+            var res = await _apiClient.ApproveComponentReleaseAsync(SelectedComponentRelease.ReleaseId);
+            if (!res.IsSuccess)
+            {
+                SetFeedback(InfoBarSeverity.Error, "Approve Component Release Failed", res.ErrorMessage ?? "Unable to approve release.");
+                return;
+            }
+
+            await LoadComponentLifecycleAsync();
+            SetFeedback(InfoBarSeverity.Success, "Component Release Approved", $"Approved {SelectedComponentRelease?.HeaderText ?? "release"}.");
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    public async Task RevokeSelectedComponentReleaseWithReasonAsync(string reason)
+    {
+        if (SelectedComponentRelease is null || !CanManageComponentLifecycle || string.IsNullOrWhiteSpace(reason))
+        {
+            return;
+        }
+
+        IsBusy = true;
+        try
+        {
+            var res = await _apiClient.RevokeComponentReleaseAsync(SelectedComponentRelease.ReleaseId, reason.Trim());
+            if (!res.IsSuccess)
+            {
+                SetFeedback(InfoBarSeverity.Error, "Revoke Component Release Failed", res.ErrorMessage ?? "Unable to revoke release.");
+                return;
+            }
+
+            await LoadComponentLifecycleAsync();
+            SetFeedback(InfoBarSeverity.Success, "Component Release Revoked", $"Revoked {SelectedComponentRelease?.HeaderText ?? "release"}.");
         }
         finally
         {

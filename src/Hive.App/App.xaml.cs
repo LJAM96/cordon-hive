@@ -12,13 +12,16 @@ public partial class App : Application
 
     public static AppSettings Settings { get; } = AppSettings.Load();
     public static HiveApiClient ApiClient { get; } = new(Settings);
+    public static HiveSignalRService SignalRService { get; } = new(ApiClient, Settings);
     public static LocalAgentIpcClient LocalAgentIpcClient { get; } = new();
     public static UserNotificationCache NotificationCache { get; } = new();
     public static UserSupportDraftStore SupportDraftStore { get; } = new();
     public static AppToastNotifier ToastNotifier { get; } = new();
-    public static MainViewModel MainViewModel { get; } = new(ApiClient, Settings);
-    public static WorkstationsViewModel WorkstationsViewModel { get; } = new(ApiClient, MainViewModel);
-    public static WorkstationDetailViewModel WorkstationDetailViewModel { get; } = new(ApiClient, MainViewModel);
+    public static MainViewModel MainViewModel { get; } = new(ApiClient, Settings, SignalRService);
+    public static OverviewViewModel OverviewViewModel { get; } = new(ApiClient, LocalAgentIpcClient, MainViewModel, Settings);
+    public static UsersViewModel UsersViewModel { get; } = new(ApiClient, MainViewModel, Settings);
+    public static WorkstationsViewModel WorkstationsViewModel { get; } = new(ApiClient, MainViewModel, Settings);
+    public static WorkstationDetailViewModel WorkstationDetailViewModel { get; } = new(ApiClient, MainViewModel, Settings);
     public static ResourcesViewModel ResourcesViewModel { get; } = new(LocalAgentIpcClient, ApiClient, MainViewModel);
     public static AssetsViewModel AssetsViewModel { get; } = new(ApiClient, MainViewModel);
     public static LaboratoryViewModel LaboratoryViewModel { get; } = new(ApiClient, MainViewModel);
@@ -31,12 +34,43 @@ public partial class App : Application
     public static UpdatesViewModel UpdatesViewModel { get; } = new(LocalAgentIpcClient, ApiClient, MainViewModel);
     public static NotificationsViewModel NotificationsViewModel { get; } = new(ApiClient, MainViewModel, NotificationCache, ToastNotifier);
     public static SupportViewModel SupportViewModel { get; } = new(ApiClient, LocalAgentIpcClient, MainViewModel, SupportDraftStore);
+    public static SettingsViewModel SettingsViewModel { get; } = new(Settings, MainViewModel, ApiClient, SignalRService, LocalAgentIpcClient);
     public static MainWindow? MainWindowInstance { get; private set; }
 
     public App()
     {
         InitializeComponent();
+
+        RegisterResettable(OverviewViewModel);
+        RegisterResettable(UsersViewModel);
+        RegisterResettable(WorkstationsViewModel);
+        RegisterResettable(WorkstationDetailViewModel);
+        RegisterResettable(ResourcesViewModel);
+        RegisterResettable(AssetsViewModel);
+        RegisterResettable(LaboratoryViewModel);
+        RegisterResettable(SoftwareViewModel);
+        RegisterResettable(SoftwareCentreViewModel);
+        RegisterResettable(QualityViewModel);
+        RegisterResettable(OperationsViewModel);
+        RegisterResettable(DeploymentsViewModel);
+        RegisterResettable(AuditViewModel);
+        RegisterResettable(UpdatesViewModel);
+        RegisterResettable(NotificationsViewModel);
+        RegisterResettable(SupportViewModel);
+        RegisterResettable(SettingsViewModel);
+
+        Settings.PreferencesChanged += (_, _) => ApplyThemePreferences();
         NotificationsViewModel.WidgetStateChanged += (_, _) => SyncWidgetWithViewModel();
+        MainViewModel.SiteScopeChanged += (_, _) => HandleSiteScopeChanged();
+        MainViewModel.RealtimeStateHintsReceived += (_, _) => HandleRealtimeHints();
+    }
+
+    private static void RegisterResettable(object viewModel)
+    {
+        if (viewModel is IAuthStateResettable resettable)
+        {
+            MainViewModel.RegisterResettable(resettable);
+        }
     }
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
@@ -47,8 +81,55 @@ public partial class App : Application
         var mainWindow = new MainWindow(MainViewModel);
         _mainWindow = mainWindow;
         MainWindowInstance = mainWindow;
+        AppThemeService.ApplyToWindow(mainWindow, Settings.UiPreferences.ThemePreference);
         mainWindow.Closed += MainWindow_Closed;
         _mainWindow.Activate();
+    }
+
+    public static void ApplyThemePreferences()
+    {
+        AppThemeService.ApplyToWindow(MainWindowInstance, Settings.UiPreferences.ThemePreference);
+        AppThemeService.ApplyToWindow(_widgetWindow, Settings.UiPreferences.ThemePreference);
+        SyncWidgetWithViewModel();
+    }
+
+    private static void HandleSiteScopeChanged()
+    {
+        if (!MainViewModel.IsSignedIn || MainWindowInstance is null)
+        {
+            return;
+        }
+
+        if (string.Equals(MainViewModel.SelectedPageKey, MainViewModel.PageKeys.Overview, StringComparison.Ordinal))
+        {
+            MainWindowInstance.DispatcherQueue.TryEnqueue(async () => await OverviewViewModel.LoadCommand.ExecuteAsync(null));
+        }
+        else if (string.Equals(MainViewModel.SelectedPageKey, MainViewModel.PageKeys.Workstations, StringComparison.Ordinal))
+        {
+            var site = MainViewModel.ActiveSiteFilter;
+            WorkstationsViewModel.SelectedSiteFilter = string.IsNullOrWhiteSpace(site) ? "All sites" : site;
+        }
+    }
+
+    private static void HandleRealtimeHints()
+    {
+        if (!MainViewModel.IsSignedIn || MainWindowInstance is null)
+        {
+            return;
+        }
+
+        MainWindowInstance.DispatcherQueue.TryEnqueue(async () =>
+        {
+            await NotificationsViewModel.LoadCommand.ExecuteAsync(null);
+            if (string.Equals(MainViewModel.SelectedPageKey, MainViewModel.PageKeys.Overview, StringComparison.Ordinal))
+            {
+                await OverviewViewModel.LoadCommand.ExecuteAsync(null);
+            }
+            else if (string.Equals(MainViewModel.SelectedPageKey, MainViewModel.PageKeys.Workstations, StringComparison.Ordinal))
+            {
+                await WorkstationsViewModel.LoadCommand.ExecuteAsync(null);
+            }
+        });
     }
 
     public static void ToggleNotificationWidget()
@@ -72,6 +153,7 @@ public partial class App : Application
         };
 
         _widgetWindow = widget;
+        AppThemeService.ApplyToWindow(widget, Settings.UiPreferences.ThemePreference);
         SyncWidgetWithViewModel();
         widget.ShowAtTaskbar();
         NotificationsViewModel.UpdateWidgetStatusLabel(isOpen: true, widget.IsUsingTrayFallback);
@@ -102,6 +184,8 @@ public partial class App : Application
 
     private static void SyncWidgetWithViewModel()
     {
+        MainViewModel.UnresolvedNotificationCount = NotificationsViewModel.UnresolvedCount;
+
         if (_widgetWindow is null)
         {
             return;
@@ -111,7 +195,8 @@ public partial class App : Application
             NotificationsViewModel.UnresolvedCount,
             NotificationsViewModel.IsStaleOrOffline,
             NotificationsViewModel.IsStaleOrOffline,
-            NotificationsViewModel.BuildWidgetPreviewItems());
+            NotificationsViewModel.BuildWidgetPreviewItems(),
+            Settings.UiPreferences.HideWidgetWhenZero);
     }
 
     private static void ActivateMainWindowToNotifications()
@@ -147,10 +232,11 @@ public partial class App : Application
         });
     }
 
-    private static void MainWindow_Closed(object sender, WindowEventArgs args)
+    private static async void MainWindow_Closed(object sender, WindowEventArgs args)
     {
         CloseNotificationWidget();
         ToastNotifier.NotificationActivated -= ToastNotifier_NotificationActivated;
         ToastNotifier.Unregister();
+        await SignalRService.DisposeAsync();
     }
 }

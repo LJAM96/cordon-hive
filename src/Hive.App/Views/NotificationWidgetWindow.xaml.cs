@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Cordon.Shared.Windows;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
@@ -5,6 +6,7 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Windows.Graphics;
+using WinRT.Interop;
 
 namespace Hive.App.Views;
 
@@ -17,14 +19,22 @@ public sealed partial class NotificationWidgetWindow : Window, IWidgetHost
     private const double ExpandedWidthDip = 320.0;
     private const double ExpandedHeightDip = 264.0;
     private const double FlyoutGapDip = 4.0;
+    private const int TapDisambiguationMs = 240;
+
+    private const int GwlExStyle = -20;
+    private static readonly IntPtr WsExToolWindow = new(0x00000080L);
+    private static readonly IntPtr WsExNoActivate = new(0x08000000L);
 
     private readonly DispatcherTimer _autoCollapseTimer;
+    private readonly DispatcherTimer _singleTapTimer;
+    private readonly DispatcherTimer _placementWatchdogTimer;
     private readonly ExperimentalTaskbarDockController _dockController = new(experimentalDockingEnabled: false);
     private TrayIconFallbackHost? _trayFallback;
     private TaskbarSnapshot? _lastSnapshot;
     private PixelRect _collapsedBounds = PixelRect.Empty;
     private bool _usingTrayFallback;
     private bool _hasShown;
+    private bool _hideWhenZero;
     private bool _disposed;
 
     public NotificationBadgeState BadgeState { get; } = new();
@@ -45,9 +55,22 @@ public sealed partial class NotificationWidgetWindow : Window, IWidgetHost
         };
         _autoCollapseTimer.Tick += AutoCollapseTimer_Tick;
 
+        _singleTapTimer = new DispatcherTimer
+        {
+            Interval = TimeSpan.FromMilliseconds(TapDisambiguationMs)
+        };
+        _singleTapTimer.Tick += SingleTapTimer_Tick;
+
+        _placementWatchdogTimer = new DispatcherTimer
+        {
+            Interval = TimeSpan.FromSeconds(5)
+        };
+        _placementWatchdogTimer.Tick += PlacementWatchdogTimer_Tick;
+
         ConfigureAppWindow();
         ApplyVisualBadgeState();
 
+        Activated += NotificationWidgetWindow_Activated;
         Closed += NotificationWidgetWindow_Closed;
     }
 
@@ -66,19 +89,26 @@ public sealed partial class NotificationWidgetWindow : Window, IWidgetHost
         {
             _trayFallback?.UpdateBadge(BadgeState.UnresolvedCount, BadgeState.ShowWarningIndicator);
         }
+
+        if (_hasShown)
+        {
+            RefreshPlacement();
+        }
     }
 
     public void UpdateStatus(
         int unresolvedCount,
         bool isConnectivityWarning,
         bool isStale,
-        IReadOnlyList<WidgetPreviewItem> previewItems)
+        IReadOnlyList<WidgetPreviewItem> previewItems,
+        bool hideWhenZero = false)
     {
         if (_disposed)
         {
             return;
         }
 
+        _hideWhenZero = hideWhenZero;
         BadgeState.UnresolvedCount = unresolvedCount;
         BadgeState.IsConnectivityWarning = isConnectivityWarning;
         BadgeState.IsStale = isStale;
@@ -91,6 +121,11 @@ public sealed partial class NotificationWidgetWindow : Window, IWidgetHost
         if (_usingTrayFallback)
         {
             _trayFallback?.UpdateBadge(BadgeState.UnresolvedCount, BadgeState.ShowWarningIndicator);
+        }
+
+        if (_hasShown)
+        {
+            RefreshPlacement();
         }
     }
 
@@ -116,6 +151,11 @@ public sealed partial class NotificationWidgetWindow : Window, IWidgetHost
         }
 
         _hasShown = true;
+        if (!_placementWatchdogTimer.IsEnabled)
+        {
+            _placementWatchdogTimer.Start();
+        }
+
         RefreshPlacement();
     }
 
@@ -128,24 +168,31 @@ public sealed partial class NotificationWidgetWindow : Window, IWidgetHost
 
         try
         {
+            if (_hideWhenZero && BadgeState.UnresolvedCount == 0 && !BadgeState.ShowWarningIndicator)
+            {
+                HideOverlayForSuppression();
+                return;
+            }
+
             var snapshot = TaskbarLocator.CapturePrimary();
             _lastSnapshot = snapshot;
 
             var collapsedW = Math.Max(48, DockGeometryCalculator.DipsToPixels(CollapsedWidthDip, snapshot.Monitor.DpiScale));
             var collapsedH = Math.Max(28, DockGeometryCalculator.DipsToPixels(CollapsedHeightDip, snapshot.Monitor.DpiScale));
 
+            var isFullscreenOrBusy = TaskbarLocator.IsFullscreenOrBusy();
             var decision = _dockController.Evaluate(
                 snapshot,
                 collapsedW,
                 collapsedH,
-                isFullscreenAppActive: false,
+                isFullscreenAppActive: isFullscreenOrBusy && !BadgeState.IsFlyoutOpen,
                 dockHostAvailable: true);
 
             _collapsedBounds = decision.Bounds;
 
             if (!decision.Visible)
             {
-                HideOverlayForFullscreen();
+                HideOverlayForSuppression();
                 return;
             }
 
@@ -223,12 +270,10 @@ public sealed partial class NotificationWidgetWindow : Window, IWidgetHost
         }
 
         _disposed = true;
-        _autoCollapseTimer.Stop();
-        _autoCollapseTimer.Tick -= AutoCollapseTimer_Tick;
+        StopAndUnsubscribeTimers();
+        Activated -= NotificationWidgetWindow_Activated;
 
-        _trayFallback?.Dispose();
-        _trayFallback = null;
-        _usingTrayFallback = false;
+        DeactivateTrayFallback();
 
         try
         {
@@ -255,10 +300,35 @@ public sealed partial class NotificationWidgetWindow : Window, IWidgetHost
                 presenter.SetBorderAndTitleBar(false, false);
                 presenter.IsAlwaysOnTop = true;
             }
+
+            ApplyNoActivateExtendedStyle();
         }
         catch
         {
             // Overlay presenter errors will fall back to TrayIconFallbackHost when RefreshPlacement runs.
+        }
+    }
+
+    private void ApplyNoActivateExtendedStyle()
+    {
+        try
+        {
+            var hwnd = WindowNative.GetWindowHandle(this);
+            if (hwnd == IntPtr.Zero)
+            {
+                return;
+            }
+
+            var current = NativeMethods.GetWindowLongPtrW(hwnd, GwlExStyle);
+            var desired = new IntPtr(current.ToInt64() | WsExToolWindow.ToInt64() | WsExNoActivate.ToInt64());
+            if (desired != current)
+            {
+                NativeMethods.SetWindowLongPtrW(hwnd, GwlExStyle, desired);
+            }
+        }
+        catch
+        {
+            // Ignore style hardening failure on unsupported window hosts.
         }
     }
 
@@ -311,7 +381,7 @@ public sealed partial class NotificationWidgetWindow : Window, IWidgetHost
             clampedH);
     }
 
-    private void HideOverlayForFullscreen()
+    private void HideOverlayForSuppression()
     {
         _autoCollapseTimer.Stop();
         BadgeState.IsFlyoutOpen = false;
@@ -344,7 +414,12 @@ public sealed partial class NotificationWidgetWindow : Window, IWidgetHost
             // Ignore hide errors when window cannot be positioned.
         }
 
-        _trayFallback ??= new TrayIconFallbackHost();
+        if (_trayFallback is null)
+        {
+            _trayFallback = new TrayIconFallbackHost();
+            _trayFallback.OpenNotificationsRequested += TrayFallback_OpenNotificationsRequested;
+        }
+
         _trayFallback.UpdateBadge(BadgeState.UnresolvedCount, BadgeState.ShowWarningIndicator);
     }
 
@@ -353,9 +428,21 @@ public sealed partial class NotificationWidgetWindow : Window, IWidgetHost
         _usingTrayFallback = false;
         if (_trayFallback is not null)
         {
+            _trayFallback.OpenNotificationsRequested -= TrayFallback_OpenNotificationsRequested;
             _trayFallback.Dispose();
             _trayFallback = null;
         }
+    }
+
+    private void TrayFallback_OpenNotificationsRequested(object? sender, EventArgs e)
+    {
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            if (!_disposed)
+            {
+                OpenNotificationsRequested?.Invoke(this, EventArgs.Empty);
+            }
+        });
     }
 
     private void ApplyVisualBadgeState()
@@ -391,8 +478,14 @@ public sealed partial class NotificationWidgetWindow : Window, IWidgetHost
         HideFlyout();
     }
 
-    private void WidgetPillButton_Click(object sender, RoutedEventArgs e)
+    private void SingleTapTimer_Tick(object? sender, object e)
     {
+        _singleTapTimer.Stop();
+        if (_disposed)
+        {
+            return;
+        }
+
         if (BadgeState.IsFlyoutOpen)
         {
             HideFlyout();
@@ -400,6 +493,37 @@ public sealed partial class NotificationWidgetWindow : Window, IWidgetHost
         else
         {
             ShowFlyout();
+        }
+    }
+
+    private void PlacementWatchdogTimer_Tick(object? sender, object e)
+    {
+        if (!_disposed && _hasShown && !BadgeState.IsFlyoutOpen)
+        {
+            RefreshPlacement();
+        }
+    }
+
+    private void WidgetPillButton_Click(object sender, RoutedEventArgs e)
+    {
+        _singleTapTimer.Stop();
+        _singleTapTimer.Start();
+    }
+
+    private void WidgetPillButton_DoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
+    {
+        _singleTapTimer.Stop();
+        HideFlyout();
+        OpenNotificationsRequested?.Invoke(this, EventArgs.Empty);
+        e.Handled = true;
+    }
+
+    private void NotificationWidgetWindow_Activated(object sender, WindowActivatedEventArgs args)
+    {
+        if (args.WindowActivationState == WindowActivationState.Deactivated && BadgeState.IsFlyoutOpen)
+        {
+            // Click-outside collapses flyout while preserving all unresolved notification counts.
+            HideFlyout();
         }
     }
 
@@ -433,8 +557,29 @@ public sealed partial class NotificationWidgetWindow : Window, IWidgetHost
     private void NotificationWidgetWindow_Closed(object sender, WindowEventArgs args)
     {
         _disposed = true;
+        StopAndUnsubscribeTimers();
+        Activated -= NotificationWidgetWindow_Activated;
+        DeactivateTrayFallback();
+    }
+
+    private void StopAndUnsubscribeTimers()
+    {
         _autoCollapseTimer.Stop();
-        _trayFallback?.Dispose();
-        _trayFallback = null;
+        _autoCollapseTimer.Tick -= AutoCollapseTimer_Tick;
+
+        _singleTapTimer.Stop();
+        _singleTapTimer.Tick -= SingleTapTimer_Tick;
+
+        _placementWatchdogTimer.Stop();
+        _placementWatchdogTimer.Tick -= PlacementWatchdogTimer_Tick;
+    }
+
+    private static class NativeMethods
+    {
+        [DllImport("user32.dll", ExactSpelling = true)]
+        internal static extern IntPtr GetWindowLongPtrW(IntPtr hWnd, int nIndex);
+
+        [DllImport("user32.dll", ExactSpelling = true)]
+        internal static extern IntPtr SetWindowLongPtrW(IntPtr hWnd, int nIndex, IntPtr dwNewLong);
     }
 }

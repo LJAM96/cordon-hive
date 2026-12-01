@@ -16,7 +16,9 @@ public sealed class AuditEventItemViewModel
     public AuditEventItemViewModel(AuditEventDto dto)
     {
         EventId = dto.EventId;
-        OccurredAtUtcText = dto.OccurredAtUtc.ToUniversalTime().ToString("yyyy-MM-dd HH:mm:ss 'UTC'");
+        OccurredAtUtc = dto.OccurredAtUtc.ToUniversalTime();
+        OccurredAtUtcText = OccurredAtUtc.ToString("yyyy-MM-dd HH:mm:ss 'UTC'");
+        OccurredAtLocalText = dto.OccurredAtUtc.ToLocalTime().ToString("g");
         Action = dto.Action;
         ActorId = dto.ActorId;
         ObjectType = dto.ObjectType;
@@ -24,11 +26,14 @@ public sealed class AuditEventItemViewModel
         Result = dto.Result;
         SiteId = string.IsNullOrWhiteSpace(dto.SiteId) ? "-" : dto.SiteId;
         CorrelationId = dto.CorrelationId;
-        AccessibilityName = $"{OccurredAtUtcText}: {Action} by {ActorId} on {ObjectType} {ObjectId}, result {Result}, site {SiteId}";
+        SummaryJson = string.IsNullOrWhiteSpace(dto.SummaryJson) ? "{}" : dto.SummaryJson;
+        AccessibilityName = $"{OccurredAtLocalText}: {Action} by {ActorId} on {ObjectType} {ObjectId}, result {Result}, site {SiteId}";
     }
 
     public Guid EventId { get; }
+    public DateTimeOffset OccurredAtUtc { get; }
     public string OccurredAtUtcText { get; }
+    public string OccurredAtLocalText { get; }
     public string Action { get; }
     public string ActorId { get; }
     public string ObjectType { get; }
@@ -36,6 +41,7 @@ public sealed class AuditEventItemViewModel
     public string Result { get; }
     public string SiteId { get; }
     public string CorrelationId { get; }
+    public string SummaryJson { get; }
     public string AccessibilityName { get; }
 }
 
@@ -61,7 +67,7 @@ public sealed class PeerCacheHostItemViewModel
     public string AccessibilityName { get; }
 }
 
-public sealed partial class AuditViewModel : ObservableObject
+public sealed partial class AuditViewModel : ObservableObject, IAuthStateResettable
 {
     private const int DefaultPageSize = 50;
 
@@ -71,9 +77,12 @@ public sealed partial class AuditViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsNotBusy))]
+    [NotifyPropertyChangedFor(nameof(LoadingVisibility))]
     [NotifyCanExecuteChangedFor(nameof(ToggleEmergencyStopCommand))]
     [NotifyCanExecuteChangedFor(nameof(TogglePeerCacheKillSwitchCommand))]
     [NotifyCanExecuteChangedFor(nameof(ApplyFiltersCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ClearEventFiltersCommand))]
+    [NotifyCanExecuteChangedFor(nameof(FilterBySelectedCorrelationCommand))]
     [NotifyCanExecuteChangedFor(nameof(ExportCsvCommand))]
     [NotifyCanExecuteChangedFor(nameof(PreviousPageCommand))]
     [NotifyCanExecuteChangedFor(nameof(NextPageCommand))]
@@ -115,6 +124,8 @@ public sealed partial class AuditViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(ApplyFiltersCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ClearEventFiltersCommand))]
+    [NotifyCanExecuteChangedFor(nameof(FilterBySelectedCorrelationCommand))]
     [NotifyCanExecuteChangedFor(nameof(ExportCsvCommand))]
     [NotifyCanExecuteChangedFor(nameof(PreviousPageCommand))]
     [NotifyCanExecuteChangedFor(nameof(NextPageCommand))]
@@ -145,6 +156,9 @@ public sealed partial class AuditViewModel : ObservableObject
     public partial string LastTelemetryPruneUtcValue { get; set; } = "Never";
 
     [ObservableProperty]
+    public partial string LastTelemetryPruneLocalValue { get; set; } = "Never";
+
+    [ObservableProperty]
     public partial bool DeploymentsPaused { get; set; }
 
     [ObservableProperty]
@@ -170,6 +184,26 @@ public sealed partial class AuditViewModel : ObservableObject
 
     [ObservableProperty]
     public partial string ResultFilter { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string TargetFilter { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string CorrelationFilter { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial bool UseDateRangeFilter { get; set; }
+
+    [ObservableProperty]
+    public partial DateTimeOffset? FromDateOffset { get; set; }
+
+    [ObservableProperty]
+    public partial DateTimeOffset? ToDateOffset { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasSelectedEventVisibility))]
+    [NotifyCanExecuteChangedFor(nameof(FilterBySelectedCorrelationCommand))]
+    public partial AuditEventItemViewModel? SelectedAuditEvent { get; set; }
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(PreviousPageCommand))]
@@ -249,6 +283,14 @@ public sealed partial class AuditViewModel : ObservableObject
 
     public bool IsNotBusy => !IsBusy;
 
+    public Visibility LoadingVisibility => IsBusy ? Visibility.Visible : Visibility.Collapsed;
+
+    public bool ReduceMotion => AppThemeService.IsReducedMotionEffective(App.Settings);
+
+    public Visibility HasSelectedEventVisibility => SelectedAuditEvent is not null ? Visibility.Visible : Visibility.Collapsed;
+
+    public void ClearSensitiveState() => ApplyUnauthenticatedState();
+
     public ObservableCollection<AuditEventItemViewModel> AuditEvents { get; } = [];
 
     public ObservableCollection<PeerCacheHostItemViewModel> PeerCacheHosts { get; } = [];
@@ -327,6 +369,41 @@ public sealed partial class AuditViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(CanApplyFilters))]
     private async Task ApplyFiltersAsync()
     {
+        CurrentPage = 1;
+        await ReloadAuditPageAsync();
+    }
+
+    [RelayCommand(CanExecute = nameof(CanApplyFilters))]
+    private async Task ClearEventFiltersAsync()
+    {
+        SiteIdFilter = string.Empty;
+        ActionFilter = string.Empty;
+        ActorIdFilter = string.Empty;
+        ResultFilter = string.Empty;
+        TargetFilter = string.Empty;
+        CorrelationFilter = string.Empty;
+        UseDateRangeFilter = false;
+        FromDateOffset = null;
+        ToDateOffset = null;
+        SelectedAuditEvent = null;
+        CurrentPage = 1;
+        await ReloadAuditPageAsync();
+    }
+
+    private bool CanFilterBySelectedCorrelation() =>
+        CanApplyFilters() &&
+        SelectedAuditEvent is not null &&
+        !string.IsNullOrWhiteSpace(SelectedAuditEvent.CorrelationId);
+
+    [RelayCommand(CanExecute = nameof(CanFilterBySelectedCorrelation))]
+    private async Task FilterBySelectedCorrelationAsync()
+    {
+        if (SelectedAuditEvent is null || string.IsNullOrWhiteSpace(SelectedAuditEvent.CorrelationId))
+        {
+            return;
+        }
+
+        CorrelationFilter = SelectedAuditEvent.CorrelationId;
         CurrentPage = 1;
         await ReloadAuditPageAsync();
     }
@@ -514,6 +591,9 @@ public sealed partial class AuditViewModel : ObservableObject
         LastTelemetryPruneUtcValue = status.LastTelemetryPruneUtc is { } pruned
             ? pruned.ToUniversalTime().ToString("yyyy-MM-dd HH:mm:ss 'UTC'")
             : "Never";
+        LastTelemetryPruneLocalValue = status.LastTelemetryPruneUtc is { } prunedLocal
+            ? prunedLocal.ToLocalTime().ToString("g")
+            : "Never";
 
         DeploymentsPaused = status.DeploymentsPaused;
         PauseReason = string.IsNullOrWhiteSpace(status.PauseReason)
@@ -669,12 +749,54 @@ public sealed partial class AuditViewModel : ObservableObject
         }
 
         var page = auditResult.Value;
+        var targetQuery = TargetFilter.Trim();
+        var correlationQuery = CorrelationFilter.Trim();
+        DateTimeOffset? fromBoundUtc = UseDateRangeFilter && FromDateOffset is { } fromVal
+            ? new DateTimeOffset(fromVal.LocalDateTime.Date, TimeZoneInfo.Local.GetUtcOffset(fromVal.LocalDateTime.Date)).ToUniversalTime()
+            : null;
+        DateTimeOffset? toBoundUtc = UseDateRangeFilter && ToDateOffset is { } toVal
+            ? new DateTimeOffset(toVal.LocalDateTime.Date.AddDays(1).AddTicks(-1), TimeZoneInfo.Local.GetUtcOffset(toVal.LocalDateTime.Date)).ToUniversalTime()
+            : null;
+
+        var previousSelectedId = SelectedAuditEvent?.EventId;
         AuditEvents.Clear();
+        AuditEventItemViewModel? restoredSelection = null;
+
         foreach (var item in page.Items)
         {
-            AuditEvents.Add(new AuditEventItemViewModel(item));
+            if (!string.IsNullOrWhiteSpace(targetQuery) &&
+                !item.ObjectId.Contains(targetQuery, StringComparison.OrdinalIgnoreCase) &&
+                !item.ObjectType.Contains(targetQuery, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            if (!string.IsNullOrWhiteSpace(correlationQuery) &&
+                !item.CorrelationId.Contains(correlationQuery, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            var utc = item.OccurredAtUtc.ToUniversalTime();
+            if (fromBoundUtc is { } from && utc < from)
+            {
+                continue;
+            }
+
+            if (toBoundUtc is { } to && utc > to)
+            {
+                continue;
+            }
+
+            var vm = new AuditEventItemViewModel(item);
+            AuditEvents.Add(vm);
+            if (previousSelectedId == vm.EventId)
+            {
+                restoredSelection = vm;
+            }
         }
 
+        SelectedAuditEvent = restoredSelection;
         CurrentPage = Math.Max(1, page.Page);
         TotalCount = Math.Max(0, page.TotalCount);
         EmptyAuditEventsVisibility = AuditEvents.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -748,6 +870,7 @@ public sealed partial class AuditViewModel : ObservableObject
         RoleScopeSummaryText = "Not signed in";
         ResetOperationalStatusFields();
         AuditEvents.Clear();
+        SelectedAuditEvent = null;
         TotalCount = 0;
         CurrentPage = 1;
         EmptyAuditEventsVisibility = Visibility.Visible;
@@ -762,6 +885,7 @@ public sealed partial class AuditViewModel : ObservableObject
         ActiveDeploymentLeaseCountValue = "-";
         PendingOutboxCountValue = "-";
         LastTelemetryPruneUtcValue = "Never";
+        LastTelemetryPruneLocalValue = "Never";
         DeploymentsPaused = false;
         PauseReason = string.Empty;
         EmergencyStopButtonText = "Pause Deployments (Emergency Stop)";

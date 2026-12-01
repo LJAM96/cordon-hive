@@ -113,6 +113,48 @@ public sealed partial class PlacementItemViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(AccessibilityName))]
     public partial double RotationDegrees { get; set; }
 
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(OverlayBadgeText))]
+    [NotifyPropertyChangedFor(nameof(HasOverlayVisibility))]
+    public partial string ResourcesOverlayText { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(OverlayBadgeText))]
+    [NotifyPropertyChangedFor(nameof(HasOverlayVisibility))]
+    public partial string OperationsOverlayText { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(OverlayBadgeText))]
+    [NotifyPropertyChangedFor(nameof(HasOverlayVisibility))]
+    public partial bool ShowResourcesOverlayOnMarker { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(OverlayBadgeText))]
+    [NotifyPropertyChangedFor(nameof(HasOverlayVisibility))]
+    public partial bool ShowOperationsOverlayOnMarker { get; set; }
+
+    public string OverlayBadgeText
+    {
+        get
+        {
+            var parts = new List<string>(2);
+            if (ShowResourcesOverlayOnMarker && !string.IsNullOrWhiteSpace(ResourcesOverlayText))
+            {
+                parts.Add(ResourcesOverlayText);
+            }
+
+            if (ShowOperationsOverlayOnMarker && !string.IsNullOrWhiteSpace(OperationsOverlayText))
+            {
+                parts.Add(OperationsOverlayText);
+            }
+
+            return string.Join(" · ", parts);
+        }
+    }
+
+    public Visibility HasOverlayVisibility =>
+        string.IsNullOrWhiteSpace(OverlayBadgeText) ? Visibility.Collapsed : Visibility.Visible;
+
     public string DisplayTitle => string.IsNullOrWhiteSpace(PlacementLabel)
         ? (IsAlias ? $"{AssetNumber} (Alias)" : AssetNumber)
         : (IsAlias ? $"{AssetNumber} · {PlacementLabel} (Alias)" : $"{AssetNumber} · {PlacementLabel}");
@@ -266,7 +308,22 @@ public sealed class RevisionItemViewModel
     public string AutomationName { get; }
 }
 
-public sealed partial class LaboratoryViewModel : ObservableObject
+public sealed class LocationFilterOption
+{
+    public LocationFilterOption(Guid? locationId, string displayLabel, Guid? parentLocationId = null)
+    {
+        LocationId = locationId;
+        DisplayLabel = displayLabel;
+        ParentLocationId = parentLocationId;
+    }
+
+    public Guid? LocationId { get; }
+    public string DisplayLabel { get; }
+    public Guid? ParentLocationId { get; }
+    public override string ToString() => DisplayLabel;
+}
+
+public sealed partial class LaboratoryViewModel : ObservableObject, IAuthStateResettable
 {
     public const double MinZoom = LaboratoryMapGeometry.MinZoom;
     public const double MaxZoom = LaboratoryMapGeometry.MaxZoom;
@@ -274,6 +331,8 @@ public sealed partial class LaboratoryViewModel : ObservableObject
 
     private readonly HiveApiClient _apiClient;
     private readonly MainViewModel _mainViewModel;
+    private readonly List<FloorPlanSummaryDto> _allFloorPlans = [];
+    private readonly List<LocationDto> _allLocations = [];
     private ActorIdentity? _currentActor;
     private bool _suppressSelectionReload;
 
@@ -288,6 +347,7 @@ public sealed partial class LaboratoryViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsNotBusy))]
+    [NotifyPropertyChangedFor(nameof(LoadingVisibility))]
     [NotifyCanExecuteChangedFor(nameof(CreateLocationCommand))]
     [NotifyCanExecuteChangedFor(nameof(CreateFloorPlanCommand))]
     [NotifyCanExecuteChangedFor(nameof(SaveLayoutCommand))]
@@ -301,6 +361,40 @@ public sealed partial class LaboratoryViewModel : ObservableObject
     [NotifyCanExecuteChangedFor(nameof(NudgeDownCommand))]
     [NotifyCanExecuteChangedFor(nameof(ApplySelectedMarkerEditsCommand))]
     public partial bool IsBusy { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsEditingActive))]
+    [NotifyPropertyChangedFor(nameof(EditControlsActiveVisibility))]
+    [NotifyPropertyChangedFor(nameof(ViewModeControlsVisibility))]
+    [NotifyCanExecuteChangedFor(nameof(SaveLayoutCommand))]
+    [NotifyCanExecuteChangedFor(nameof(PlaceSelectedAssetCommand))]
+    [NotifyCanExecuteChangedFor(nameof(AddAliasPlacementCommand))]
+    [NotifyCanExecuteChangedFor(nameof(RemoveSelectedPlacementCommand))]
+    [NotifyCanExecuteChangedFor(nameof(NudgeLeftCommand))]
+    [NotifyCanExecuteChangedFor(nameof(NudgeRightCommand))]
+    [NotifyCanExecuteChangedFor(nameof(NudgeUpCommand))]
+    [NotifyCanExecuteChangedFor(nameof(NudgeDownCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ApplySelectedMarkerEditsCommand))]
+    public partial bool IsEditMode { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(LayoutConflictVisibility))]
+    public partial bool HasLayoutConflict { get; set; }
+
+    [ObservableProperty]
+    public partial bool ShowResourcesOverlay { get; set; }
+
+    [ObservableProperty]
+    public partial bool ShowOperationsOverlay { get; set; }
+
+    [ObservableProperty]
+    public partial bool CanViewOperationsOverlay { get; set; }
+
+    [ObservableProperty]
+    public partial Visibility OperationsOverlayToggleVisibility { get; set; } = Visibility.Collapsed;
+
+    [ObservableProperty]
+    public partial LocationFilterOption? SelectedLocationFilter { get; set; }
 
     [ObservableProperty]
     public partial string RoleScopeSummaryText { get; set; } = "Checking permissions...";
@@ -479,12 +573,19 @@ public sealed partial class LaboratoryViewModel : ObservableObject
     public partial string NewFloorPlanGridSizeText { get; set; } = "20";
 
     public bool IsNotBusy => !IsBusy;
+    public Visibility LoadingVisibility => IsBusy ? Visibility.Visible : Visibility.Collapsed;
+    public bool ReduceMotion => AppThemeService.IsReducedMotionEffective(App.Settings);
+    public bool IsEditingActive => CanEditLaboratoryMap && IsEditMode;
+    public Visibility EditControlsActiveVisibility => IsEditingActive ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility ViewModeControlsVisibility => CanEditLaboratoryMap && !IsEditMode ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility LayoutConflictVisibility => HasLayoutConflict ? Visibility.Visible : Visibility.Collapsed;
     public Visibility UnsavedChangesVisibility => HasUnsavedChanges ? Visibility.Visible : Visibility.Collapsed;
     public string ZoomLabelText => $"{Zoom:0.00}x";
     public double ScaledCanvasWidth => Math.Max(1.0, CanvasWidth) * LaboratoryMapGeometry.ClampZoom(Zoom);
     public double ScaledCanvasHeight => Math.Max(1.0, CanvasHeight) * LaboratoryMapGeometry.ClampZoom(Zoom);
 
     public ObservableCollection<string> SiteFilterOptions { get; } = [AllSitesOption];
+    public ObservableCollection<LocationFilterOption> LocationFilterOptions { get; } = [];
     public ObservableCollection<LocationListItemViewModel> Locations { get; } = [];
     public ObservableCollection<ParentLocationOptionViewModel> ParentLocationOptions { get; } = [];
     public ObservableCollection<FloorPlanListItemViewModel> FloorPlans { get; } = [];
@@ -497,6 +598,8 @@ public sealed partial class LaboratoryViewModel : ObservableObject
         _apiClient = apiClient;
         _mainViewModel = mainViewModel;
     }
+
+    public void ClearSensitiveState() => ApplyUnauthenticatedState();
 
     partial void OnZoomChanged(double value)
     {
@@ -513,6 +616,53 @@ public sealed partial class LaboratoryViewModel : ObservableObject
         {
             _ = ReloadCataloguesAsync();
         }
+    }
+
+    partial void OnSelectedLocationFilterChanged(LocationFilterOption? value)
+    {
+        if (!_suppressSelectionReload)
+        {
+            ApplyFloorPlanLocationFilter(SelectedFloorPlan?.FloorPlanId);
+        }
+    }
+
+    partial void OnShowResourcesOverlayChanged(bool value)
+    {
+        _ = RefreshPlacementOverlaysAsync();
+    }
+
+    partial void OnShowOperationsOverlayChanged(bool value)
+    {
+        _ = RefreshPlacementOverlaysAsync();
+    }
+
+    [RelayCommand]
+    private void EnterEditMode()
+    {
+        if (!CanEditLaboratoryMap)
+        {
+            SetFeedback(InfoBarSeverity.Error, "Permission Denied", "Supervisor or Administrator permissions are required to edit floor plans.");
+            return;
+        }
+
+        IsEditMode = true;
+    }
+
+    public async Task CancelEditModeAsync()
+    {
+        IsEditMode = false;
+        HasUnsavedChanges = false;
+        HasLayoutConflict = false;
+        await LoadSelectedFloorPlanDetailAsync(CurrentFloorPlanDetail?.Summary.FloorPlanId ?? SelectedFloorPlan?.FloorPlanId);
+    }
+
+    [RelayCommand]
+    private async Task ReloadLatestFloorPlanAsync()
+    {
+        HasLayoutConflict = false;
+        HasUnsavedChanges = false;
+        IsEditMode = false;
+        await LoadSelectedFloorPlanDetailAsync(CurrentFloorPlanDetail?.Summary.FloorPlanId ?? SelectedFloorPlan?.FloorPlanId);
     }
 
     partial void OnSelectedFloorPlanChanged(FloorPlanListItemViewModel? value)
@@ -599,16 +749,23 @@ public sealed partial class LaboratoryViewModel : ObservableObject
         var locationsResult = locationsTask.Result;
         var floorPlansResult = floorPlansTask.Result;
 
+        _allLocations.Clear();
         Locations.Clear();
         ParentLocationOptions.Clear();
         ParentLocationOptions.Add(new ParentLocationOptionViewModel(null, "(None — Root Site)"));
+
+        var prevLocFilterId = SelectedLocationFilter?.LocationId;
+        LocationFilterOptions.Clear();
+        LocationFilterOptions.Add(new LocationFilterOption(null, "All Buildings / Floors / Rooms"));
 
         if (locationsResult.IsSuccess && locationsResult.Value is not null)
         {
             foreach (var loc in locationsResult.Value.OrderBy(l => l.SiteId).ThenBy(l => l.Name, StringComparer.OrdinalIgnoreCase))
             {
+                _allLocations.Add(loc);
                 Locations.Add(new LocationListItemViewModel(loc));
                 ParentLocationOptions.Add(new ParentLocationOptionViewModel(loc.LocationId, $"{loc.Name} [{loc.Kind}] ({loc.SiteId})", loc));
+                LocationFilterOptions.Add(new LocationFilterOption(loc.LocationId, $"{loc.Name} [{loc.Kind}]", loc.ParentLocationId));
                 EnsureSiteFilterOption(loc.SiteId);
             }
         }
@@ -619,6 +776,10 @@ public sealed partial class LaboratoryViewModel : ObservableObject
         _suppressSelectionReload = true;
         try
         {
+            SelectedLocationFilter = LocationFilterOptions.FirstOrDefault(l => l.LocationId == prevLocFilterId)
+                ?? LocationFilterOptions.FirstOrDefault();
+
+            _allFloorPlans.Clear();
             FloorPlans.Clear();
             if (!floorPlansResult.IsSuccess || floorPlansResult.Value is null)
             {
@@ -632,13 +793,63 @@ public sealed partial class LaboratoryViewModel : ObservableObject
                 return;
             }
 
-            FloorPlanListItemViewModel? restored = null;
             foreach (var fp in floorPlansResult.Value.OrderBy(f => f.Title, StringComparer.OrdinalIgnoreCase))
             {
+                _allFloorPlans.Add(fp);
+                EnsureSiteFilterOption(fp.SiteId);
+            }
+
+            ApplyFloorPlanLocationFilter(preserveFloorPlanId, reloadDetail: false);
+        }
+        finally
+        {
+            _suppressSelectionReload = false;
+        }
+
+        await LoadFloorPlanDetailCoreAsync(SelectedFloorPlan?.FloorPlanId);
+    }
+
+    private void ApplyFloorPlanLocationFilter(Guid? preserveFloorPlanId = null, bool reloadDetail = true)
+    {
+        var prevSelected = preserveFloorPlanId ?? SelectedFloorPlan?.FloorPlanId;
+        var filterLocId = SelectedLocationFilter?.LocationId;
+        HashSet<Guid>? allowedLocationIds = null;
+
+        if (filterLocId is { } rootId && rootId != Guid.Empty)
+        {
+            allowedLocationIds = [rootId];
+            var added = true;
+            while (added)
+            {
+                added = false;
+                foreach (var loc in _allLocations)
+                {
+                    if (loc.ParentLocationId is { } parent &&
+                        allowedLocationIds.Contains(parent) &&
+                        allowedLocationIds.Add(loc.LocationId))
+                    {
+                        added = true;
+                    }
+                }
+            }
+        }
+
+        FloorPlans.Clear();
+        FloorPlanListItemViewModel? restored = null;
+        var previousSuppress = _suppressSelectionReload;
+        _suppressSelectionReload = true;
+        try
+        {
+            foreach (var fp in _allFloorPlans)
+            {
+                if (allowedLocationIds is not null && !allowedLocationIds.Contains(fp.LocationId))
+                {
+                    continue;
+                }
+
                 var item = new FloorPlanListItemViewModel(fp);
                 FloorPlans.Add(item);
-                EnsureSiteFilterOption(fp.SiteId);
-                if (preserveFloorPlanId == fp.FloorPlanId)
+                if (prevSelected == fp.FloorPlanId)
                 {
                     restored = item;
                 }
@@ -649,10 +860,100 @@ public sealed partial class LaboratoryViewModel : ObservableObject
         }
         finally
         {
-            _suppressSelectionReload = false;
+            _suppressSelectionReload = previousSuppress;
         }
 
-        await LoadFloorPlanDetailCoreAsync(SelectedFloorPlan?.FloorPlanId);
+        if (reloadDetail)
+        {
+            _ = LoadSelectedFloorPlanDetailAsync(SelectedFloorPlan?.FloorPlanId);
+        }
+    }
+
+    private async Task RefreshPlacementOverlaysAsync()
+    {
+        var showRes = ShowResourcesOverlay;
+        var showOps = ShowOperationsOverlay && CanViewOperationsOverlay;
+
+        if (!showRes && !showOps)
+        {
+            foreach (var p in Placements)
+            {
+                p.ShowResourcesOverlayOnMarker = false;
+                p.ShowOperationsOverlayOnMarker = false;
+            }
+            return;
+        }
+
+        Dictionary<Guid, string>? resourceByDevice = null;
+        if (showRes)
+        {
+            var devRes = _mainViewModel.HasSupervisorScope
+                ? await _apiClient.GetWorkstationsAsync()
+                : await _apiClient.GetMyWorkstationsAsync();
+            if (devRes.IsSuccess && devRes.Value is not null)
+            {
+                resourceByDevice = new Dictionary<Guid, string>();
+                foreach (var d in devRes.Value)
+                {
+                    var cpu = d.CpuPercent is { } c ? $"CPU {c:F0}%" : "CPU —";
+                    var ram = d.MemoryUsedPercent is { } m ? $"RAM {m:F0}%" : "RAM —";
+                    var disk = d.FullestVolumeUsedPercent is { } v ? $"Disk {v:F0}%" : "Disk —";
+                    resourceByDevice[d.DeviceId] = $"{cpu} · {ram} · {disk}";
+                }
+            }
+        }
+
+        Dictionary<Guid, string>? opsByDevice = null;
+        if (showOps)
+        {
+            var opsRes = await _apiClient.GetActiveForensicOperationsAsync();
+            if (opsRes.IsSuccess && opsRes.Value is not null)
+            {
+                opsByDevice = opsRes.Value
+                    .GroupBy(o => o.DeviceId)
+                    .ToDictionary(
+                        g => g.Key,
+                        g =>
+                        {
+                            var first = g.First();
+                            return g.Count() > 1
+                                ? $"Op: {first.ProductName} (+{g.Count() - 1})"
+                                : $"Op: {first.ProductName} ({first.Status})";
+                        });
+            }
+        }
+
+        foreach (var p in Placements)
+        {
+            if (p.LinkedDeviceId is { } did)
+            {
+                if (resourceByDevice is not null && resourceByDevice.TryGetValue(did, out var resText))
+                {
+                    p.ResourcesOverlayText = resText;
+                }
+                else
+                {
+                    p.ResourcesOverlayText = string.Empty;
+                }
+
+                if (opsByDevice is not null && opsByDevice.TryGetValue(did, out var opText))
+                {
+                    p.OperationsOverlayText = opText;
+                }
+                else
+                {
+                    p.OperationsOverlayText = string.Empty;
+                }
+            }
+            else
+            {
+                p.ResourcesOverlayText = string.Empty;
+                p.OperationsOverlayText = string.Empty;
+            }
+
+            p.ShowResourcesOverlayOnMarker = showRes;
+            p.ShowOperationsOverlayOnMarker = showOps;
+        }
     }
 
     private async Task LoadSelectedFloorPlanDetailAsync(Guid? floorPlanId)
@@ -742,7 +1043,10 @@ public sealed partial class LaboratoryViewModel : ObservableObject
 
         SelectedRevision = Revisions.FirstOrDefault();
         HasUnsavedChanges = false;
+        HasLayoutConflict = false;
         LayoutChangeSummary = string.Empty;
+
+        await RefreshPlacementOverlaysAsync();
 
         if (!summary.HasBackgroundImage)
         {
@@ -1181,6 +1485,11 @@ public sealed partial class LaboratoryViewModel : ObservableObject
             var result = await _apiClient.SaveFloorPlanLayoutAsync(CurrentFloorPlanDetail.Summary.FloorPlanId, request);
             if (!result.IsSuccess || result.Value is null)
             {
+                if (result.ErrorKind == ApiErrorKind.Conflict)
+                {
+                    HasLayoutConflict = true;
+                }
+
                 var title = result.ErrorKind == ApiErrorKind.Conflict
                     ? "Concurrency Conflict (409)"
                     : "Save Layout Failed";
@@ -1191,6 +1500,8 @@ public sealed partial class LaboratoryViewModel : ObservableObject
                 return;
             }
 
+            IsEditMode = false;
+            HasLayoutConflict = false;
             await ApplyFloorPlanDetailAsync(result.Value, fetchBackgroundIfPresent: false);
             UpdateFloorPlanSummaryInList(result.Value.Summary);
             SetFeedback(
@@ -1327,9 +1638,9 @@ public sealed partial class LaboratoryViewModel : ObservableObject
     }
 
     private bool CanExecuteEditorAction() => !IsBusy && CanEditLaboratoryMap;
-    private bool CanExecutePlaceAsset() => !IsBusy && CanEditLaboratoryMap && CurrentFloorPlanDetail is not null && SelectedUnplacedAsset is not null;
-    private bool CanExecuteSelectedMarkerAction() => !IsBusy && CanEditLaboratoryMap && CurrentFloorPlanDetail is not null && SelectedPlacement is not null;
-    private bool CanExecuteSaveLayout() => !IsBusy && CanEditLaboratoryMap && CurrentFloorPlanDetail is not null;
+    private bool CanExecutePlaceAsset() => !IsBusy && IsEditingActive && CurrentFloorPlanDetail is not null && SelectedUnplacedAsset is not null;
+    private bool CanExecuteSelectedMarkerAction() => !IsBusy && IsEditingActive && CurrentFloorPlanDetail is not null && SelectedPlacement is not null;
+    private bool CanExecuteSaveLayout() => !IsBusy && IsEditingActive && CurrentFloorPlanDetail is not null;
     private bool CanExecuteRevertRevision() => !IsBusy && CanEditLaboratoryMap && CurrentFloorPlanDetail is not null && SelectedRevision is not null;
     private bool CanNavigateToWorkstation() =>
         SelectedPlacement?.HasLinkedDevice == true &&
@@ -1425,6 +1736,12 @@ public sealed partial class LaboratoryViewModel : ObservableObject
                              actor.HasAnyRole(HiveRole.Administrator, HiveRole.Supervisor) &&
                              (actor.AllSitesAccess || actor.AllowedSiteIds.Count > 0);
         CanEditLaboratoryMap = canEditAnySite;
+        if (!canEditAnySite)
+        {
+            IsEditMode = false;
+        }
+        CanViewOperationsOverlay = !actor.IsDevice && actor.HasAnyRole(HiveRole.Administrator, HiveRole.Supervisor, HiveRole.Auditor);
+        OperationsOverlayToggleVisibility = CanViewOperationsOverlay ? Visibility.Visible : Visibility.Collapsed;
         EditorControlsVisibility = canEditAnySite ? Visibility.Visible : Visibility.Collapsed;
         ReadOnlyNoticeVisibility = canEditAnySite ? Visibility.Collapsed : Visibility.Visible;
 
@@ -1433,7 +1750,7 @@ public sealed partial class LaboratoryViewModel : ObservableObject
             : "None";
 
         RoleScopeSummaryText = canEditAnySite
-            ? $"Map Editor (Supervisor/Administrator) · Roles: {rolesDisplay}"
+            ? $"Map Editor (View-Only Default · Supervisor/Administrator) · Roles: {rolesDisplay}"
             : $"Read-Only Laboratory Map View · Roles: {rolesDisplay}";
     }
 
@@ -1446,6 +1763,10 @@ public sealed partial class LaboratoryViewModel : ObservableObject
 
         var canEditSite = ScopeAuthorizationService.CanEditLaboratoryMap(_currentActor, siteId);
         CanEditLaboratoryMap = canEditSite;
+        if (!canEditSite)
+        {
+            IsEditMode = false;
+        }
         EditorControlsVisibility = canEditSite ? Visibility.Visible : Visibility.Collapsed;
         ReadOnlyNoticeVisibility = canEditSite ? Visibility.Collapsed : Visibility.Visible;
     }
@@ -1454,9 +1775,16 @@ public sealed partial class LaboratoryViewModel : ObservableObject
     {
         _currentActor = null;
         CanEditLaboratoryMap = false;
+        IsEditMode = false;
+        HasLayoutConflict = false;
+        CanViewOperationsOverlay = false;
+        OperationsOverlayToggleVisibility = Visibility.Collapsed;
         EditorControlsVisibility = Visibility.Collapsed;
         ReadOnlyNoticeVisibility = Visibility.Visible;
         RoleScopeSummaryText = "Not signed in";
+        _allFloorPlans.Clear();
+        _allLocations.Clear();
+        LocationFilterOptions.Clear();
         FloorPlans.Clear();
         Locations.Clear();
         ClearFloorPlanDetail();

@@ -2,6 +2,7 @@
     x:Class="Hive.App.Views.AuditPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:ui="using:Cordon.UI.Controls"
     xmlns:vm="using:Hive.App.ViewModels">
 
     <ScrollViewer>
@@ -43,6 +44,11 @@
                 Title="{x:Bind ViewModel.FeedbackTitle, Mode=OneWay}"
                 Message="{x:Bind ViewModel.FeedbackMessage, Mode=OneWay}"
                 AutomationProperties.Name="Audit Status Banner" />
+
+            <ui:SkeletonPlaceholder
+                Label="Loading operational status and audit events..."
+                Visibility="{x:Bind ViewModel.LoadingVisibility, Mode=OneWay}"
+                ReduceMotion="{x:Bind ViewModel.ReduceMotion, Mode=OneWay}" />
 
             <Border
                 Visibility="{x:Bind ViewModel.OperationalHealthVisibility, Mode=OneWay}"
@@ -106,8 +112,11 @@
                         </StackPanel>
 
                         <StackPanel Grid.Row="1" Grid.Column="2" Spacing="2">
-                            <TextBlock Text="Last Telemetry Prune (UTC)" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                            <TextBlock Text="{x:Bind ViewModel.LastTelemetryPruneUtcValue, Mode=OneWay}" Style="{ThemeResource BodyStrongTextBlockStyle}" />
+                            <TextBlock Text="Last Telemetry Prune (Local)" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            <TextBlock
+                                Text="{x:Bind ViewModel.LastTelemetryPruneLocalValue, Mode=OneWay}"
+                                ToolTipService.ToolTip="{x:Bind ViewModel.LastTelemetryPruneUtcValue, Mode=OneWay}"
+                                Style="{ThemeResource BodyStrongTextBlockStyle}" />
                         </StackPanel>
                     </Grid>
 
@@ -403,6 +412,10 @@
                                 Command="{x:Bind ViewModel.ApplyFiltersCommand}"
                                 AutomationProperties.Name="Apply Audit Filters" />
                             <Button
+                                Content="Clear"
+                                Command="{x:Bind ViewModel.ClearEventFiltersCommand}"
+                                AutomationProperties.Name="Clear Audit Filters" />
+                            <Button
                                 Content="Export CSV"
                                 Command="{x:Bind ViewModel.ExportCsvCommand}"
                                 AutomationProperties.Name="Export Audit CSV" />
@@ -416,31 +429,69 @@
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
 
                         <TextBox
-                            Grid.Column="0"
+                            Grid.Row="0" Grid.Column="0"
                             Header="SiteId"
                             PlaceholderText="e.g. site-a"
                             Text="{x:Bind ViewModel.SiteIdFilter, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                             AutomationProperties.Name="Filter by SiteId" />
                         <TextBox
-                            Grid.Column="1"
+                            Grid.Row="0" Grid.Column="1"
                             Header="Action"
                             PlaceholderText="e.g. deployment.created"
                             Text="{x:Bind ViewModel.ActionFilter, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                             AutomationProperties.Name="Filter by Action" />
                         <TextBox
-                            Grid.Column="2"
+                            Grid.Row="0" Grid.Column="2"
                             Header="ActorId"
                             PlaceholderText="SID or username"
                             Text="{x:Bind ViewModel.ActorIdFilter, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                             AutomationProperties.Name="Filter by ActorId" />
                         <TextBox
-                            Grid.Column="3"
+                            Grid.Row="0" Grid.Column="3"
                             Header="Result"
                             PlaceholderText="Success / Denied / Failed"
                             Text="{x:Bind ViewModel.ResultFilter, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                             AutomationProperties.Name="Filter by Result" />
+
+                        <TextBox
+                            Grid.Row="1" Grid.Column="0"
+                            Header="Target Object"
+                            PlaceholderText="Device, asset, or object ID"
+                            Text="{x:Bind ViewModel.TargetFilter, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                            AutomationProperties.Name="Filter by Target Object" />
+                        <TextBox
+                            Grid.Row="1" Grid.Column="1"
+                            Header="Correlation ID"
+                            PlaceholderText="Filter current page by Correlation ID"
+                            Text="{x:Bind ViewModel.CorrelationFilter, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                            AutomationProperties.Name="Filter by Correlation ID" />
+                        <StackPanel Grid.Row="1" Grid.Column="2" Spacing="4">
+                            <CheckBox
+                                Content="Filter Date Range (Local)"
+                                IsChecked="{x:Bind ViewModel.UseDateRangeFilter, Mode=TwoWay}"
+                                AutomationProperties.Name="Enable Audit Date Range Filter" />
+                            <CalendarDatePicker
+                                PlaceholderText="From Date"
+                                Date="{x:Bind ViewModel.FromDateOffset, Mode=TwoWay}"
+                                IsEnabled="{x:Bind ViewModel.UseDateRangeFilter, Mode=OneWay}"
+                                HorizontalAlignment="Stretch"
+                                AutomationProperties.Name="Audit Filter From Date" />
+                        </StackPanel>
+                        <CalendarDatePicker
+                            Grid.Row="1" Grid.Column="3"
+                            Header="To Date (Local)"
+                            PlaceholderText="To Date"
+                            Date="{x:Bind ViewModel.ToDateOffset, Mode=TwoWay}"
+                            IsEnabled="{x:Bind ViewModel.UseDateRangeFilter, Mode=OneWay}"
+                            VerticalAlignment="Bottom"
+                            HorizontalAlignment="Stretch"
+                            AutomationProperties.Name="Audit Filter To Date" />
                     </Grid>
 
                     <Grid ColumnSpacing="12">
@@ -480,7 +531,7 @@
                             <ColumnDefinition Width="80" />
                             <ColumnDefinition Width="1*" />
                         </Grid.ColumnDefinitions>
-                        <TextBlock Grid.Column="0" Text="OccurredAtUtc" Style="{ThemeResource CaptionTextBlockStyle}" FontWeight="SemiBold" />
+                        <TextBlock Grid.Column="0" Text="Occurred (Local)" Style="{ThemeResource CaptionTextBlockStyle}" FontWeight="SemiBold" />
                         <TextBlock Grid.Column="1" Text="Action" Style="{ThemeResource CaptionTextBlockStyle}" FontWeight="SemiBold" />
                         <TextBlock Grid.Column="2" Text="ActorId" Style="{ThemeResource CaptionTextBlockStyle}" FontWeight="SemiBold" />
                         <TextBlock Grid.Column="3" Text="ObjectType" Style="{ThemeResource CaptionTextBlockStyle}" FontWeight="SemiBold" />
@@ -497,6 +548,8 @@
 
                     <ListView
                         ItemsSource="{x:Bind ViewModel.AuditEvents, Mode=OneWay}"
+                        SelectedItem="{x:Bind ViewModel.SelectedAuditEvent, Mode=TwoWay}"
+                        SelectionMode="Single"
                         MaxHeight="420"
                         AutomationProperties.Name="Scoped Audit Events List">
                         <ListView.ItemTemplate>
@@ -512,7 +565,7 @@
                                         <ColumnDefinition Width="80" />
                                         <ColumnDefinition Width="1*" />
                                     </Grid.ColumnDefinitions>
-                                    <TextBlock Grid.Column="0" Text="{x:Bind OccurredAtUtcText}" Style="{ThemeResource CaptionTextBlockStyle}" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Grid.Column="0" Text="{x:Bind OccurredAtLocalText}" ToolTipService.ToolTip="{x:Bind OccurredAtUtcText}" Style="{ThemeResource CaptionTextBlockStyle}" TextTrimming="CharacterEllipsis" />
                                     <TextBlock Grid.Column="1" Text="{x:Bind Action}" Style="{ThemeResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" />
                                     <TextBlock Grid.Column="2" Text="{x:Bind ActorId}" Style="{ThemeResource CaptionTextBlockStyle}" TextTrimming="CharacterEllipsis" />
                                     <TextBlock Grid.Column="3" Text="{x:Bind ObjectType}" Style="{ThemeResource CaptionTextBlockStyle}" TextTrimming="CharacterEllipsis" />
@@ -524,6 +577,50 @@
                             </DataTemplate>
                         </ListView.ItemTemplate>
                     </ListView>
+
+                    <Border
+                        Visibility="{x:Bind ViewModel.HasSelectedEventVisibility, Mode=OneWay}"
+                        Background="{ThemeResource LayerFillColorAltBrush}"
+                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                        BorderThickness="1"
+                        CornerRadius="6"
+                        Padding="12">
+                        <StackPanel Spacing="8">
+                            <Grid ColumnSpacing="12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" Spacing="2">
+                                    <TextBlock Text="Selected Audit Event Inspector" Style="{ThemeResource BodyStrongTextBlockStyle}" />
+                                    <TextBlock Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}">
+                                        <Run Text="{x:Bind ViewModel.SelectedAuditEvent.Action, Mode=OneWay}" />
+                                        <Run Text=" · " />
+                                        <Run Text="{x:Bind ViewModel.SelectedAuditEvent.OccurredAtLocalText, Mode=OneWay}" />
+                                        <Run Text=" (" />
+                                        <Run Text="{x:Bind ViewModel.SelectedAuditEvent.OccurredAtUtcText, Mode=OneWay}" />
+                                        <Run Text=") · Correlation: " />
+                                        <Run Text="{x:Bind ViewModel.SelectedAuditEvent.CorrelationId, Mode=OneWay}" />
+                                    </TextBlock>
+                                </StackPanel>
+                                <Button
+                                    Grid.Column="1"
+                                    Content="Filter by Correlation ID"
+                                    Command="{x:Bind ViewModel.FilterBySelectedCorrelationCommand}"
+                                    VerticalAlignment="Center"
+                                    AutomationProperties.Name="Filter Audit by Selected Correlation ID" />
+                            </Grid>
+                            <TextBox
+                                Header="Event Summary Payload (Sanitized JSON)"
+                                Text="{x:Bind ViewModel.SelectedAuditEvent.SummaryJson, Mode=OneWay}"
+                                IsReadOnly="True"
+                                AcceptsReturn="True"
+                                TextWrapping="Wrap"
+                                MaxHeight="160"
+                                FontFamily="Consolas"
+                                AutomationProperties.Name="Selected Audit Event Summary JSON" />
+                        </StackPanel>
+                    </Border>
                 </StackPanel>
             </Border>
         </StackPanel>

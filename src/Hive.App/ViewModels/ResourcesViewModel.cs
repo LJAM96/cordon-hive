@@ -1,9 +1,11 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Cordon.UI.Controls;
 using Hive.App.Services;
 using Hive.Contracts;
 using Hive.Domain.Devices;
+using Hive.Domain.Telemetry;
 using Microsoft.UI.Xaml;
 
 namespace Hive.App.ViewModels;
@@ -32,13 +34,16 @@ public sealed class AssignedWorkstationItemViewModel
     public string LastSeenLocalText { get; }
 }
 
-public sealed partial class ResourcesViewModel : ObservableObject
+public sealed partial class ResourcesViewModel : ObservableObject, IAuthStateResettable
 {
     private readonly LocalAgentIpcClient _ipcClient;
     private readonly HiveApiClient _apiClient;
     private readonly MainViewModel _mainViewModel;
+    private readonly List<MetricSampleDto> _localSamples = [];
+    private List<ProcessItemViewModel> _allProcesses = [];
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(LoadingVisibility))]
     public partial bool IsLoading { get; set; }
 
     [ObservableProperty]
@@ -49,6 +54,15 @@ public sealed partial class ResourcesViewModel : ObservableObject
 
     [ObservableProperty]
     public partial string AgentIpcStatusMessage { get; set; } = "Connecting to local agent pipe CordonHive.Agent.User...";
+
+    [ObservableProperty]
+    public partial string LocalProtectionLabel { get; set; } = "Unknown (IPC offline)";
+
+    [ObservableProperty]
+    public partial UiTone LocalProtectionTone { get; set; } = UiTone.Warning;
+
+    [ObservableProperty]
+    public partial string LocalProtectionDetail { get; set; } = "Checking protected forensic work status...";
 
     [ObservableProperty]
     public partial string AgentEnrollmentDisplay { get; set; } = "Unknown";
@@ -84,6 +98,12 @@ public sealed partial class ResourcesViewModel : ObservableObject
     public partial string ProcessSnapshotHeaderText { get; set; } = "Running Processes";
 
     [ObservableProperty]
+    public partial string ProcessSearchQuery { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial int SelectedProcessSortIndex { get; set; }
+
+    [ObservableProperty]
     public partial string LastRefreshedLocalText { get; set; } = "Never";
 
     [ObservableProperty]
@@ -104,6 +124,24 @@ public sealed partial class ResourcesViewModel : ObservableObject
     [ObservableProperty]
     public partial Visibility EmptyAssignedVisibility { get; set; } = Visibility.Visible;
 
+    [ObservableProperty]
+    public partial IReadOnlyList<double?> CpuSparkValues { get; set; } = Array.Empty<double?>();
+
+    [ObservableProperty]
+    public partial IReadOnlyList<double?> RamSparkValues { get; set; } = Array.Empty<double?>();
+
+    [ObservableProperty]
+    public partial IReadOnlyList<double?> GpuSparkValues { get; set; } = Array.Empty<double?>();
+
+    [ObservableProperty]
+    public partial IReadOnlyList<double?> DiskSparkValues { get; set; } = Array.Empty<double?>();
+
+    [ObservableProperty]
+    public partial string ChartRangeSummaryText { get; set; } = "No samples recorded yet.";
+
+    public Visibility LoadingVisibility => IsLoading ? Visibility.Visible : Visibility.Collapsed;
+    public bool ReduceMotion => AppThemeService.IsReducedMotionEffective(App.Settings);
+
     public ObservableCollection<VolumeItemViewModel> Volumes { get; } = [];
     public ObservableCollection<ProcessItemViewModel> Processes { get; } = [];
     public ObservableCollection<AssignedWorkstationItemViewModel> AssignedWorkstations { get; } = [];
@@ -118,6 +156,21 @@ public sealed partial class ResourcesViewModel : ObservableObject
         _mainViewModel = mainViewModel;
     }
 
+    public void ClearSensitiveState()
+    {
+        AssignedWorkstations.Clear();
+        SelectedAssignedWorkstation = null;
+        EmptyAssignedVisibility = Visibility.Visible;
+        AssignedWorkstationsStatusText = "Signed out.";
+        _allProcesses.Clear();
+        Processes.Clear();
+        Volumes.Clear();
+        CpuSparkValues = Array.Empty<double?>();
+        RamSparkValues = Array.Empty<double?>();
+        GpuSparkValues = Array.Empty<double?>();
+        DiskSparkValues = Array.Empty<double?>();
+    }
+
     partial void OnSelectedAssignedWorkstationChanged(AssignedWorkstationItemViewModel? value)
     {
         if (value is not null)
@@ -125,6 +178,9 @@ public sealed partial class ResourcesViewModel : ObservableObject
             _ = LoadAssignedWorkstationTelemetryAsync(value);
         }
     }
+
+    partial void OnProcessSearchQueryChanged(string value) => ApplyProcessFilterAndSort();
+    partial void OnSelectedProcessSortIndexChanged(int value) => ApplyProcessFilterAndSort();
 
     [RelayCommand]
     public async Task LoadAsync()
@@ -191,6 +247,9 @@ public sealed partial class ResourcesViewModel : ObservableObject
         {
             AgentIpcStatusTitle = "Local Agent IPC Unavailable";
             AgentIpcStatusMessage = statusResult.StatusMessage;
+            LocalProtectionLabel = "Unknown (IPC offline · fail-closed)";
+            LocalProtectionTone = UiTone.Warning;
+            LocalProtectionDetail = "Disruptive actions remain blocked until local IPC reports protection status.";
             AgentEnrollmentDisplay = "Service unreachable";
             AgentConnectivityText = "Offline";
             AgentConnectivityGlyph = TelemetryPresentation.GetConnectivityGlyph(ConnectivityState.Offline);
@@ -205,6 +264,11 @@ public sealed partial class ResourcesViewModel : ObservableObject
         AgentIpcStatusMessage = status.ProtectedModeActive
             ? $"Connected via {LocalAgentIpcClient.DefaultPipeName}. Protected mode active."
             : $"Connected via {LocalAgentIpcClient.DefaultPipeName}. Policy rev {status.PolicyRevision}.";
+        LocalProtectionLabel = status.ProtectedModeActive ? "Protected (Active Lock)" : "Clear";
+        LocalProtectionTone = status.ProtectedModeActive ? UiTone.Warning : UiTone.Healthy;
+        LocalProtectionDetail = status.ProtectedModeActive
+            ? "Protected forensic work mode is active — automatic installs and disruptive actions are blocked."
+            : "No active local forensic protection lock.";
         AgentEnrollmentDisplay = status.EnrollmentState;
         AgentConnectivityText = TelemetryPresentation.GetConnectivityText(connectivity);
         AgentConnectivityGlyph = TelemetryPresentation.GetConnectivityGlyph(connectivity);
@@ -217,7 +281,7 @@ public sealed partial class ResourcesViewModel : ObservableObject
         LocalIpcResult<IpcLocalTelemetryResponse> telemetryResult)
     {
         Volumes.Clear();
-        Processes.Clear();
+        _allProcesses.Clear();
 
         if (!telemetryResult.IsAvailable || telemetryResult.Value is null)
         {
@@ -228,23 +292,31 @@ public sealed partial class ResourcesViewModel : ObservableObject
             DiskMetricText = isOffline ? TelemetryPresentation.UnavailableOfflineText : TelemetryPresentation.UnsupportedUnknownText;
             SampleTimestampLocalText = "Local telemetry unavailable";
             ProcessSnapshotHeaderText = "Running Processes";
+            UpdateChartsFromSeries(_localSamples, isOffline: true);
 
-            if (!statusResult.IsAvailable)
-            {
-                AgentIpcStatusMessage = telemetryResult.StatusMessage;
-            }
-            else
-            {
-                AgentIpcStatusMessage = $"{AgentIpcStatusMessage} ({telemetryResult.StatusMessage})";
-            }
+            AgentIpcStatusMessage = !statusResult.IsAvailable
+                ? telemetryResult.StatusMessage
+                : $"{AgentIpcStatusMessage} ({telemetryResult.StatusMessage})";
 
             EmptyVolumesVisibility = Visibility.Visible;
-            EmptyProcessesVisibility = Visibility.Visible;
+            ApplyProcessFilterAndSort();
             return;
         }
 
         var local = telemetryResult.Value;
-        ApplyTelemetryPayload(local.LatestSample, local.Volumes, local.LatestProcessSnapshot, isOffline: false);
+        if (local.LatestSample is { } sample)
+        {
+            if (_localSamples.Count == 0 || _localSamples[^1].SampledAtUtc != sample.SampledAtUtc)
+            {
+                _localSamples.Add(sample);
+                if (_localSamples.Count > 60)
+                {
+                    _localSamples.RemoveAt(0);
+                }
+            }
+        }
+
+        ApplyTelemetryPayload(local.LatestSample, local.Volumes, local.LatestProcessSnapshot, _localSamples, isOffline: false);
     }
 
     private async Task LoadAssignedWorkstationsAsync()
@@ -304,7 +376,7 @@ public sealed partial class ResourcesViewModel : ObservableObject
             if (!result.IsSuccess || result.Value is null)
             {
                 Volumes.Clear();
-                Processes.Clear();
+                _allProcesses.Clear();
                 CpuMetricText = TelemetryPresentation.UnavailableOfflineText;
                 MemoryMetricText = TelemetryPresentation.UnavailableOfflineText;
                 GpuMetricText = TelemetryPresentation.UnavailableOfflineText;
@@ -312,7 +384,8 @@ public sealed partial class ResourcesViewModel : ObservableObject
                 SampleTimestampLocalText = result.ErrorMessage ?? "Unable to load workstation telemetry.";
                 ProcessSnapshotHeaderText = "Running Processes";
                 EmptyVolumesVisibility = Visibility.Visible;
-                EmptyProcessesVisibility = Visibility.Visible;
+                UpdateChartsFromSeries(Array.Empty<MetricSampleDto>(), isOffline: true);
+                ApplyProcessFilterAndSort();
                 return;
             }
 
@@ -323,6 +396,7 @@ public sealed partial class ResourcesViewModel : ObservableObject
                 telemetry.LatestSample,
                 telemetry.Volumes,
                 telemetry.LatestProcessSnapshot,
+                telemetry.RecentSamples,
                 isOffline);
         }
         finally
@@ -335,6 +409,7 @@ public sealed partial class ResourcesViewModel : ObservableObject
         MetricSampleDto? latest,
         IReadOnlyList<VolumeSnapshotDto> volumes,
         ProcessSnapshotDto? processSnapshot,
+        IReadOnlyList<MetricSampleDto> historySamples,
         bool isOffline)
     {
         CpuMetricText = TelemetryPresentation.FormatPercentMetric(latest?.CpuPercent, isOffline);
@@ -343,10 +418,12 @@ public sealed partial class ResourcesViewModel : ObservableObject
         DiskMetricText = TelemetryPresentation.FormatPercentMetric(latest?.DiskActivePercent, isOffline);
 
         SampleTimestampLocalText = isOffline
-            ? "Workstation is offline (live metrics unavailable)"
+            ? "Workstation is offline (live metrics unavailable — never zero-filled)"
             : latest is not null
                 ? $"Sampled {latest.SampledAtUtc.ToLocalTime():g}"
                 : "No metric sample recorded yet";
+
+        UpdateChartsFromSeries(historySamples, isOffline);
 
         Volumes.Clear();
         foreach (var vol in volumes)
@@ -354,15 +431,13 @@ public sealed partial class ResourcesViewModel : ObservableObject
             Volumes.Add(new VolumeItemViewModel(vol));
         }
 
-        Processes.Clear();
+        _allProcesses.Clear();
         if (processSnapshot is not null)
         {
             ProcessSnapshotHeaderText = $"Running Processes (sampled {processSnapshot.SampledAtUtc.ToLocalTime():g})";
-            foreach (var proc in processSnapshot.Processes
-                         .OrderByDescending(p => p.WorkingSetBytes)
-                         .ThenBy(p => p.Pid))
+            foreach (var proc in processSnapshot.Processes)
             {
-                Processes.Add(new ProcessItemViewModel(proc));
+                _allProcesses.Add(new ProcessItemViewModel(proc));
             }
         }
         else
@@ -371,6 +446,54 @@ public sealed partial class ResourcesViewModel : ObservableObject
         }
 
         EmptyVolumesVisibility = Volumes.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        ApplyProcessFilterAndSort();
+    }
+
+    private void ApplyProcessFilterAndSort()
+    {
+        var q = ProcessSearchQuery?.Trim() ?? string.Empty;
+        IEnumerable<ProcessItemViewModel> list = _allProcesses;
+        if (!string.IsNullOrEmpty(q))
+        {
+            list = list.Where(p =>
+                p.ImageName.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                p.PidDisplay.Contains(q, StringComparison.OrdinalIgnoreCase));
+        }
+
+        list = SelectedProcessSortIndex switch
+        {
+            1 => list.OrderByDescending(p => p.CpuPercent ?? -1).ThenBy(p => p.ImageName, StringComparer.OrdinalIgnoreCase),
+            2 => list.OrderBy(p => p.ImageName, StringComparer.OrdinalIgnoreCase).ThenBy(p => p.Pid),
+            3 => list.OrderBy(p => p.Pid),
+            _ => list.OrderByDescending(p => p.WorkingSetBytes).ThenBy(p => p.Pid)
+        };
+
+        Processes.Clear();
+        foreach (var item in list)
+        {
+            Processes.Add(item);
+        }
+
         EmptyProcessesVisibility = Processes.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void UpdateChartsFromSeries(IReadOnlyList<MetricSampleDto> samples, bool isOffline)
+    {
+        if (isOffline || samples is null || samples.Count == 0)
+        {
+            CpuSparkValues = Array.Empty<double?>();
+            RamSparkValues = Array.Empty<double?>();
+            GpuSparkValues = Array.Empty<double?>();
+            DiskSparkValues = Array.Empty<double?>();
+            ChartRangeSummaryText = isOffline ? "Offline (live series paused)" : "No live samples captured yet";
+            return;
+        }
+
+        var ordered = samples.OrderBy(s => s.SampledAtUtc).TakeLast(60).ToArray();
+        CpuSparkValues = ordered.Select(s => TelemetrySanitizer.ClampPercent(s.CpuPercent)).ToArray();
+        RamSparkValues = ordered.Select(s => TelemetrySanitizer.ClampPercent(s.MemoryUsedPercent)).ToArray();
+        GpuSparkValues = ordered.Select(s => TelemetrySanitizer.ClampPercent(s.GpuPercent)).ToArray();
+        DiskSparkValues = ordered.Select(s => TelemetrySanitizer.ClampPercent(s.DiskActivePercent)).ToArray();
+        ChartRangeSummaryText = $"{ordered[0].SampledAtUtc.ToLocalTime():t} to {ordered[^1].SampledAtUtc.ToLocalTime():t} ({ordered.Length} samples)";
     }
 }

@@ -1,6 +1,7 @@
 using System.Collections.Specialized;
 using System.ComponentModel;
 using Cordon.Shared.Windows;
+using Hive.App.Services;
 using Hive.App.ViewModels;
 using Hive.Domain.Laboratory;
 using Microsoft.UI;
@@ -32,6 +33,7 @@ public sealed partial class LaboratoryPage : Page
     public LaboratoryPage()
     {
         InitializeComponent();
+        DataContext = ViewModel;
         Loaded += LaboratoryPage_Loaded;
         Unloaded += LaboratoryPage_Unloaded;
     }
@@ -78,6 +80,45 @@ public sealed partial class LaboratoryPage : Page
             case nameof(LaboratoryViewModel.BackgroundImageBytes):
                 _ = UpdateBackgroundImageAsync(ViewModel.BackgroundImageBytes);
                 break;
+            case nameof(LaboratoryViewModel.ShowResourcesOverlay):
+            case nameof(LaboratoryViewModel.ShowOperationsOverlay):
+                RebuildMarkers();
+                break;
+        }
+    }
+
+    private async void CancelEditModeButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (ViewModel.HasUnsavedChanges)
+        {
+            var confirmed = await WorkstationDialogHelper.ConfirmActionDialogAsync(
+                XamlRoot,
+                "Discard Unsaved Layout Changes",
+                "You have pending marker edits that have not been saved. Discard changes and return to View Mode?",
+                "Discard Changes");
+            if (!confirmed)
+            {
+                return;
+            }
+        }
+
+        await ViewModel.CancelEditModeAsync();
+    }
+
+    private void MapViewportScrollViewer_PointerWheelChanged(object sender, PointerRoutedEventArgs e)
+    {
+        var ctrlDown = InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Control)
+            .HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
+        if (!ctrlDown)
+        {
+            return;
+        }
+
+        var delta = e.GetCurrentPoint(MapWorkspaceGrid).Properties.MouseWheelDelta;
+        if (delta != 0)
+        {
+            ViewModel.Zoom = LaboratoryMapGeometry.ClampZoom(ViewModel.Zoom + (delta > 0 ? 0.15 : -0.15));
+            e.Handled = true;
         }
     }
 
@@ -236,9 +277,18 @@ public sealed partial class LaboratoryPage : Page
             Foreground = new SolidColorBrush(Color.FromArgb(230, 240, 240, 240))
         };
 
+        var overlayText = new TextBlock
+        {
+            Text = placement.OverlayBadgeText,
+            FontSize = 9,
+            Visibility = placement.HasOverlayVisibility,
+            Foreground = new SolidColorBrush(Color.FromArgb(235, 220, 245, 255))
+        };
+
         var textStack = new StackPanel { Spacing = 1 };
         textStack.Children.Add(titleText);
         textStack.Children.Add(badgeText);
+        textStack.Children.Add(overlayText);
 
         var row = new StackPanel
         {
@@ -262,9 +312,10 @@ public sealed partial class LaboratoryPage : Page
         marker.Child = row;
 
         AutomationProperties.SetName(marker, placement.AccessibilityName);
+        var tooltipOverlay = string.IsNullOrWhiteSpace(placement.OverlayBadgeText) ? string.Empty : $"\n{placement.OverlayBadgeText}";
         ToolTipService.SetToolTip(
             marker,
-            $"{placement.DisplayTitle}\n{placement.LiveStateSummaryText}\n{placement.StaleBadgeText}\n{placement.CoordinatesText}");
+            $"{placement.DisplayTitle}\n{placement.LiveStateSummaryText}{tooltipOverlay}\n{placement.StaleBadgeText}\n{placement.CoordinatesText}");
 
         marker.PointerPressed += Marker_PointerPressed;
         marker.PointerMoved += Marker_PointerMoved;
@@ -318,7 +369,7 @@ public sealed partial class LaboratoryPage : Page
         ViewModel.SelectedPlacement = placement;
         marker.Focus(FocusState.Pointer);
 
-        if (!ViewModel.CanEditLaboratoryMap)
+        if (!ViewModel.IsEditingActive)
         {
             return;
         }
@@ -372,7 +423,7 @@ public sealed partial class LaboratoryPage : Page
 
     private void MapWorkspaceGrid_KeyDown(object sender, KeyRoutedEventArgs e)
     {
-        if (!ViewModel.CanEditLaboratoryMap || ViewModel.SelectedPlacement is null)
+        if (!ViewModel.IsEditingActive || ViewModel.SelectedPlacement is null)
         {
             return;
         }

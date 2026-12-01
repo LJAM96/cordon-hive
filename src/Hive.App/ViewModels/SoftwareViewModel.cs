@@ -99,12 +99,19 @@ public sealed class ProductComplianceItemViewModel
         SiteId = dto.SiteId;
 
         var status = CompliancePresentation.ParseStatus(dto.ComplianceStatus);
+        Status = status;
         StatusText = CompliancePresentation.GetStatusText(status);
         StatusGlyph = CompliancePresentation.GetStatusGlyph(status);
 
         ObservedVersionDisplay = string.IsNullOrWhiteSpace(dto.ObservedVersionRaw) ? "Not detected" : dto.ObservedVersionRaw;
         ApprovedVersionDisplay = string.IsNullOrWhiteSpace(dto.ApprovedVersionRaw) ? "None approved" : dto.ApprovedVersionRaw;
         VersionsSummaryText = $"Observed: {ObservedVersionDisplay}  |  Approved: {ApprovedVersionDisplay}";
+        ValidationRefDisplay = string.IsNullOrWhiteSpace(dto.ValidationReference)
+            ? string.Empty
+            : $"Validation Ref: {dto.ValidationReference}";
+        ValidationRefVisibility = string.IsNullOrWhiteSpace(dto.ValidationReference)
+            ? Visibility.Collapsed
+            : Visibility.Visible;
         Reason = string.IsNullOrWhiteSpace(dto.Reason) ? "No evaluation details." : dto.Reason;
 
         ExemptionExpiryLocalText = dto.ExemptionExpiresAtUtc is { } exp
@@ -120,11 +127,14 @@ public sealed class ProductComplianceItemViewModel
     public string ProductName { get; }
     public string Hostname { get; }
     public string SiteId { get; }
+    public ComplianceStatus Status { get; }
     public string StatusText { get; }
     public string StatusGlyph { get; }
     public string ObservedVersionDisplay { get; }
     public string ApprovedVersionDisplay { get; }
     public string VersionsSummaryText { get; }
+    public string ValidationRefDisplay { get; }
+    public Visibility ValidationRefVisibility { get; }
     public string Reason { get; }
     public string ExemptionExpiryLocalText { get; }
     public Visibility ExemptionExpiryVisibility { get; }
@@ -189,6 +199,7 @@ public sealed class SoftwareReleaseItemViewModel
         VersionRaw = dto.VersionRaw;
         ApprovalState = dto.ApprovalState;
         IsDraft = string.Equals(dto.ApprovalState, nameof(ReleaseApprovalState.Draft), StringComparison.OrdinalIgnoreCase);
+        IsWithdrawn = string.Equals(dto.ApprovalState, nameof(ReleaseApprovalState.Withdrawn), StringComparison.OrdinalIgnoreCase);
         IsSelfAuthored = !string.IsNullOrWhiteSpace(currentUserSid) &&
                          string.Equals(dto.CreatedBySid, currentUserSid, StringComparison.OrdinalIgnoreCase);
 
@@ -218,6 +229,7 @@ public sealed class SoftwareReleaseItemViewModel
     public string VersionRaw { get; }
     public string ApprovalState { get; }
     public bool IsDraft { get; }
+    public bool IsWithdrawn { get; }
     public bool IsSelfAuthored { get; }
     public string StatusText { get; }
     public string StatusGlyph { get; }
@@ -276,14 +288,26 @@ public sealed class SoftwareExemptionItemViewModel
     public string StatusAccessibilityName { get; }
 }
 
-public sealed partial class SoftwareViewModel : ObservableObject
+public sealed partial class SoftwareViewModel : ObservableObject, IAuthStateResettable
 {
     private readonly HiveApiClient _apiClient;
     private readonly MainViewModel _mainViewModel;
+    private readonly List<DeviceComplianceItemViewModel> _allDevices = [];
+    private readonly List<SoftwareReleaseItemViewModel> _allReleases = [];
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsNotBusy))]
+    [NotifyPropertyChangedFor(nameof(LoadingVisibility))]
+    [NotifyPropertyChangedFor(nameof(CanApproveReleaseButton))]
+    [NotifyPropertyChangedFor(nameof(CanWithdrawReleaseButton))]
+    [NotifyPropertyChangedFor(nameof(CanRevokeExemptionButton))]
     public partial bool IsBusy { get; set; }
+
+    [ObservableProperty]
+    public partial string SearchText { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string SelectedComplianceFilter { get; set; } = "All";
 
     [ObservableProperty]
     public partial string RoleScopeSummaryText { get; set; } = "Checking permissions...";
@@ -349,12 +373,40 @@ public sealed partial class SoftwareViewModel : ObservableObject
     public partial DeviceComplianceItemViewModel? SelectedDevice { get; set; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanApproveReleaseButton))]
+    [NotifyPropertyChangedFor(nameof(CanWithdrawReleaseButton))]
     public partial SoftwareReleaseItemViewModel? SelectedRelease { get; set; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanRevokeExemptionButton))]
     public partial SoftwareExemptionItemViewModel? SelectedExemption { get; set; }
 
     public bool IsNotBusy => !IsBusy;
+
+    public Visibility LoadingVisibility => IsBusy ? Visibility.Visible : Visibility.Collapsed;
+
+    public bool ReduceMotion => AppThemeService.IsReducedMotionEffective(App.Settings);
+
+    public bool CanApproveReleaseButton => CanApproveSelectedRelease();
+
+    public bool CanWithdrawReleaseButton => CanWithdrawSelectedRelease();
+
+    public bool CanRevokeExemptionButton => CanRevokeSelectedExemption();
+
+    public IReadOnlyList<string> ComplianceFilterOptions { get; } = new[]
+    {
+        "All",
+        "Non-Compliant",
+        "Compliant",
+        "UpdateRequired",
+        "AheadUnapproved",
+        "NotInstalled",
+        "Exempt",
+        "PendingReboot",
+        "Unknown"
+    };
+
+    public void ClearSensitiveState() => ApplyUnauthenticatedState();
 
     public ObservableCollection<DeviceComplianceItemViewModel> Devices { get; } = [];
     public ObservableCollection<ProductComplianceItemViewModel> ProductComplianceRows { get; } = [];
@@ -373,6 +425,16 @@ public sealed partial class SoftwareViewModel : ObservableObject
     {
         ApproveSelectedReleaseCommand.NotifyCanExecuteChanged();
         RevokeSelectedExemptionCommand.NotifyCanExecuteChanged();
+    }
+
+    partial void OnSearchTextChanged(string value)
+    {
+        ApplyFilters();
+    }
+
+    partial void OnSelectedComplianceFilterChanged(string value)
+    {
+        ApplyFilters();
     }
 
     partial void OnSelectedDeviceChanged(DeviceComplianceItemViewModel? value)
@@ -516,7 +578,10 @@ public sealed partial class SoftwareViewModel : ObservableObject
     }
 
     [RelayCommand(CanExecute = nameof(CanApproveSelectedRelease))]
-    private async Task ApproveSelectedReleaseAsync()
+    private Task ApproveSelectedReleaseAsync() =>
+        ApproveSelectedReleaseWithReasonAsync("Approved via Cordon Hive UI");
+
+    public async Task ApproveSelectedReleaseWithReasonAsync(string reason)
     {
         if (SelectedRelease is null)
         {
@@ -529,12 +594,18 @@ public sealed partial class SoftwareViewModel : ObservableObject
             return;
         }
 
+        if (string.IsNullOrWhiteSpace(reason))
+        {
+            SetFeedback(InfoBarSeverity.Warning, "Reason Required", "An approval rationale is required.");
+            return;
+        }
+
         IsBusy = true;
         try
         {
             var result = await _apiClient.ApproveSoftwareReleaseAsync(
                 SelectedRelease.ReleaseId,
-                new ApproveSoftwareReleaseRequest("Approved via Cordon Hive UI"));
+                new ApproveSoftwareReleaseRequest(reason.Trim()));
 
             if (!result.IsSuccess || result.Value is null)
             {
@@ -558,10 +629,59 @@ public sealed partial class SoftwareViewModel : ObservableObject
         }
     }
 
+    public async Task WithdrawSelectedReleaseWithReasonAsync(string reason)
+    {
+        if (SelectedRelease is null)
+        {
+            return;
+        }
+
+        if (!CanManageCatalogue)
+        {
+            SetFeedback(InfoBarSeverity.Error, "Permission Denied", "Only SoftwareAdmin or Administrator roles can withdraw releases.");
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(reason))
+        {
+            SetFeedback(InfoBarSeverity.Warning, "Reason Required", "A withdrawal reason is required.");
+            return;
+        }
+
+        IsBusy = true;
+        try
+        {
+            var result = await _apiClient.WithdrawSoftwareReleaseAsync(SelectedRelease.ReleaseId, reason.Trim());
+            if (!result.IsSuccess || result.Value is null)
+            {
+                SetFeedback(
+                    InfoBarSeverity.Error,
+                    "Withdraw Release Failed",
+                    result.ErrorMessage ?? "Unable to withdraw software release.");
+                return;
+            }
+
+            await LoadAsync();
+            SetFeedback(
+                InfoBarSeverity.Success,
+                "Release Withdrawn",
+                $"Withdrew {result.Value.VersionRaw} ({result.Value.ValidationReference}).");
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
     private bool CanApproveSelectedRelease() =>
         !IsBusy &&
         CanApproveReleases &&
         SelectedRelease is { IsDraft: true };
+
+    private bool CanWithdrawSelectedRelease() =>
+        !IsBusy &&
+        CanManageCatalogue &&
+        SelectedRelease is { IsWithdrawn: false };
 
     public async Task<string?> AddExemptionAsync(
         Guid? deviceId,
@@ -611,10 +731,19 @@ public sealed partial class SoftwareViewModel : ObservableObject
     }
 
     [RelayCommand(CanExecute = nameof(CanRevokeSelectedExemption))]
-    private async Task RevokeSelectedExemptionAsync()
+    private Task RevokeSelectedExemptionAsync() =>
+        RevokeSelectedExemptionWithReasonAsync("Revoked via Cordon Hive UI");
+
+    public async Task RevokeSelectedExemptionWithReasonAsync(string reason)
     {
         if (SelectedExemption is null || !CanManageExemptions)
         {
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(reason))
+        {
+            SetFeedback(InfoBarSeverity.Warning, "Reason Required", "A revocation reason is required.");
             return;
         }
 
@@ -623,7 +752,7 @@ public sealed partial class SoftwareViewModel : ObservableObject
         {
             var result = await _apiClient.RevokeSoftwareExemptionAsync(
                 SelectedExemption.ExemptionId,
-                new RevokeSoftwareExemptionRequest("Revoked via Cordon Hive UI"));
+                new RevokeSoftwareExemptionRequest(reason.Trim()));
 
             if (!result.IsSuccess)
             {
@@ -722,21 +851,15 @@ public sealed partial class SoftwareViewModel : ObservableObject
         }
 
         var selectedDeviceId = SelectedDevice?.DeviceId;
-        Devices.Clear();
+        _allDevices.Clear();
         var deviceNames = new Dictionary<Guid, string>();
-        DeviceComplianceItemViewModel? restoredDevice = null;
 
         if (complianceTask.Result.IsSuccess && complianceTask.Result.Value is not null)
         {
             foreach (var device in complianceTask.Result.Value.OrderBy(d => d.Hostname, StringComparer.OrdinalIgnoreCase))
             {
                 deviceNames[device.DeviceId] = $"{device.Hostname} ({device.SiteId})";
-                var vm = new DeviceComplianceItemViewModel(device);
-                Devices.Add(vm);
-                if (selectedDeviceId == device.DeviceId)
-                {
-                    restoredDevice = vm;
-                }
+                _allDevices.Add(new DeviceComplianceItemViewModel(device));
             }
         }
         else if (!complianceTask.Result.IsSuccess && complianceTask.Result.ErrorMessage is { } compErr)
@@ -744,13 +867,8 @@ public sealed partial class SoftwareViewModel : ObservableObject
             errors.Add($"Compliance: {compErr}");
         }
 
-        EmptyDevicesVisibility = Devices.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        SelectedDevice = restoredDevice ?? Devices.FirstOrDefault();
-        ApplySelectedDeviceCompliance(SelectedDevice);
-
         var selectedReleaseId = SelectedRelease?.ReleaseId;
-        Releases.Clear();
-        SoftwareReleaseItemViewModel? restoredRelease = null;
+        _allReleases.Clear();
         if (releasesTask.Result.IsSuccess && releasesTask.Result.Value is not null)
         {
             foreach (var release in releasesTask.Result.Value
@@ -759,12 +877,7 @@ public sealed partial class SoftwareViewModel : ObservableObject
                 var productName = productNames.TryGetValue(release.ProductId, out var name)
                     ? name
                     : release.ProductId.ToString("D");
-                var vm = new SoftwareReleaseItemViewModel(release, productName, actor.UserSid);
-                Releases.Add(vm);
-                if (selectedReleaseId == release.ReleaseId)
-                {
-                    restoredRelease = vm;
-                }
+                _allReleases.Add(new SoftwareReleaseItemViewModel(release, productName, actor.UserSid));
             }
         }
         else if (!releasesTask.Result.IsSuccess && releasesTask.Result.ErrorMessage is { } relErr)
@@ -772,8 +885,7 @@ public sealed partial class SoftwareViewModel : ObservableObject
             errors.Add($"Releases: {relErr}");
         }
 
-        EmptyReleasesVisibility = Releases.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        SelectedRelease = restoredRelease;
+        ApplyFilters(selectedDeviceId, selectedReleaseId);
 
         var selectedExemptionId = SelectedExemption?.ExemptionId;
         Exemptions.Clear();
@@ -819,6 +931,7 @@ public sealed partial class SoftwareViewModel : ObservableObject
     private async Task LoadExaminerComplianceViewAsync()
     {
         Products.Clear();
+        _allReleases.Clear();
         Releases.Clear();
         Exemptions.Clear();
         EmptyReleasesVisibility = Visibility.Visible;
@@ -827,6 +940,7 @@ public sealed partial class SoftwareViewModel : ObservableObject
         var myWorkstationsResult = await _apiClient.GetMyWorkstationsAsync();
         if (!myWorkstationsResult.IsSuccess || myWorkstationsResult.Value is null)
         {
+            _allDevices.Clear();
             Devices.Clear();
             EmptyDevicesVisibility = Visibility.Visible;
             ApplySelectedDeviceCompliance(null);
@@ -844,20 +958,14 @@ public sealed partial class SoftwareViewModel : ObservableObject
         await Task.WhenAll(complianceTasks);
 
         var selectedDeviceId = SelectedDevice?.DeviceId;
-        Devices.Clear();
-        DeviceComplianceItemViewModel? restoredDevice = null;
+        _allDevices.Clear();
         var errors = new List<string>();
 
         foreach (var task in complianceTasks)
         {
             if (task.Result.IsSuccess && task.Result.Value is not null)
             {
-                var vm = new DeviceComplianceItemViewModel(task.Result.Value);
-                Devices.Add(vm);
-                if (selectedDeviceId == vm.DeviceId)
-                {
-                    restoredDevice = vm;
-                }
+                _allDevices.Add(new DeviceComplianceItemViewModel(task.Result.Value));
             }
             else if (!task.Result.IsSuccess && task.Result.ErrorMessage is { } err)
             {
@@ -865,9 +973,7 @@ public sealed partial class SoftwareViewModel : ObservableObject
             }
         }
 
-        EmptyDevicesVisibility = Devices.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        SelectedDevice = restoredDevice ?? Devices.FirstOrDefault();
-        ApplySelectedDeviceCompliance(SelectedDevice);
+        ApplyFilters(selectedDeviceId, null);
 
         if (errors.Count > 0)
         {
@@ -882,6 +988,88 @@ public sealed partial class SoftwareViewModel : ObservableObject
         }
     }
 
+    private void ApplyFilters(Guid? preferredDeviceId = null, Guid? preferredReleaseId = null)
+    {
+        var query = SearchText.Trim();
+        var deviceTargetId = preferredDeviceId ?? SelectedDevice?.DeviceId;
+        var releaseTargetId = preferredReleaseId ?? SelectedRelease?.ReleaseId;
+
+        Devices.Clear();
+        DeviceComplianceItemViewModel? restoredDevice = null;
+        foreach (var device in _allDevices)
+        {
+            var matchesCompliance = SelectedComplianceFilter == "All" ||
+                                    device.Dto.Products.Any(p => MatchesComplianceFilter(CompliancePresentation.ParseStatus(p.ComplianceStatus)));
+            if (!matchesCompliance)
+            {
+                continue;
+            }
+
+            if (!string.IsNullOrWhiteSpace(query))
+            {
+                var matchesDevice = device.Hostname.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+                                    device.SiteId.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+                                    device.Dto.Products.Any(p =>
+                                        p.ProductName.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+                                        (p.ValidationReference?.Contains(query, StringComparison.OrdinalIgnoreCase) ?? false)) ||
+                                    device.Dto.UnmanagedDiscovered.Any(u =>
+                                        (u.DisplayName?.Contains(query, StringComparison.OrdinalIgnoreCase) ?? false) ||
+                                        (u.Publisher?.Contains(query, StringComparison.OrdinalIgnoreCase) ?? false));
+                if (!matchesDevice)
+                {
+                    continue;
+                }
+            }
+
+            Devices.Add(device);
+            if (deviceTargetId == device.DeviceId)
+            {
+                restoredDevice = device;
+            }
+        }
+
+        EmptyDevicesVisibility = Devices.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        SelectedDevice = restoredDevice ?? Devices.FirstOrDefault();
+        ApplySelectedDeviceCompliance(SelectedDevice);
+
+        Releases.Clear();
+        SoftwareReleaseItemViewModel? restoredRelease = null;
+        foreach (var release in _allReleases)
+        {
+            if (!string.IsNullOrWhiteSpace(query) &&
+                !release.ProductName.Contains(query, StringComparison.OrdinalIgnoreCase) &&
+                !release.VersionRaw.Contains(query, StringComparison.OrdinalIgnoreCase) &&
+                !release.MetadataText.Contains(query, StringComparison.OrdinalIgnoreCase) &&
+                !release.ApprovalState.Contains(query, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            Releases.Add(release);
+            if (releaseTargetId == release.ReleaseId)
+            {
+                restoredRelease = release;
+            }
+        }
+
+        EmptyReleasesVisibility = Releases.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        SelectedRelease = restoredRelease;
+    }
+
+    private bool MatchesComplianceFilter(ComplianceStatus status) => SelectedComplianceFilter switch
+    {
+        "All" => true,
+        "Non-Compliant" => status is not ComplianceStatus.Compliant and not ComplianceStatus.Exempt,
+        "Compliant" => status == ComplianceStatus.Compliant,
+        "UpdateRequired" => status == ComplianceStatus.UpdateRequired,
+        "AheadUnapproved" => status == ComplianceStatus.AheadUnapproved,
+        "NotInstalled" => status == ComplianceStatus.NotInstalled,
+        "Exempt" => status == ComplianceStatus.Exempt,
+        "PendingReboot" => status == ComplianceStatus.PendingReboot,
+        "Unknown" => status == ComplianceStatus.Unknown,
+        _ => true
+    };
+
     private void ApplySelectedDeviceCompliance(DeviceComplianceItemViewModel? device)
     {
         ProductComplianceRows.Clear();
@@ -895,16 +1083,40 @@ public sealed partial class SoftwareViewModel : ObservableObject
             return;
         }
 
+        var query = SearchText.Trim();
         SelectedDeviceHeaderText = $"{device.Hostname} ({device.SiteId}) — {device.LastInventoryLocalText}";
 
         foreach (var item in device.Dto.Products.OrderBy(p => p.ProductName, StringComparer.OrdinalIgnoreCase))
         {
-            ProductComplianceRows.Add(new ProductComplianceItemViewModel(item));
+            var vm = new ProductComplianceItemViewModel(item);
+            if (!MatchesComplianceFilter(vm.Status))
+            {
+                continue;
+            }
+
+            if (!string.IsNullOrWhiteSpace(query) &&
+                !vm.ProductName.Contains(query, StringComparison.OrdinalIgnoreCase) &&
+                !vm.ValidationRefDisplay.Contains(query, StringComparison.OrdinalIgnoreCase) &&
+                !vm.Reason.Contains(query, StringComparison.OrdinalIgnoreCase) &&
+                !vm.Hostname.Contains(query, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            ProductComplianceRows.Add(vm);
         }
 
         foreach (var item in device.Dto.UnmanagedDiscovered.OrderBy(i => i.DisplayName, StringComparer.OrdinalIgnoreCase))
         {
-            DiscoveredSoftware.Add(new DiscoveredSoftwareItemViewModel(item));
+            var vm = new DiscoveredSoftwareItemViewModel(item);
+            if (!string.IsNullOrWhiteSpace(query) &&
+                !vm.DisplayName.Contains(query, StringComparison.OrdinalIgnoreCase) &&
+                !vm.PublisherDisplay.Contains(query, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            DiscoveredSoftware.Add(vm);
         }
 
         EmptyComplianceVisibility = ProductComplianceRows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -923,6 +1135,8 @@ public sealed partial class SoftwareViewModel : ObservableObject
         ManageExemptionsVisibility = Visibility.Collapsed;
         RoleScopeSummaryText = "Not signed in";
 
+        _allDevices.Clear();
+        _allReleases.Clear();
         Devices.Clear();
         ProductComplianceRows.Clear();
         DiscoveredSoftware.Clear();

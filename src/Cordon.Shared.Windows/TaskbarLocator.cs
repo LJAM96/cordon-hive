@@ -85,6 +85,28 @@ public static class TaskbarLocator
         return new TaskbarSnapshot(monitor, taskbarBounds, edge, isAutoHide);
     }
 
+    public static bool IsFullscreenOrBusy()
+    {
+        try
+        {
+            const int QunsBusy = 2;
+            const int QunsRunningD3dFullScreen = 3;
+            const int QunsPresentationMode = 4;
+            const int QunsQuietTime = 7;
+
+            if (NativeMethods.SHQueryUserNotificationState(out var state) == 0)
+            {
+                return state is QunsBusy or QunsRunningD3dFullScreen or QunsPresentationMode or QunsQuietTime;
+            }
+        }
+        catch
+        {
+            // Ignore shell query errors in locked, headless, or non-interactive sessions.
+        }
+
+        return false;
+    }
+
     private static MonitorWorkArea CaptureMonitorForTaskbar(PixelRect? taskbarBounds)
     {
         var monitorBounds = PixelRect.Empty;
@@ -254,5 +276,8 @@ public static class TaskbarLocator
 
         [DllImport("shcore.dll", ExactSpelling = true)]
         internal static extern int GetDpiForMonitor(IntPtr hmonitor, int dpiType, out uint dpiX, out uint dpiY);
+
+        [DllImport("shell32.dll", ExactSpelling = true)]
+        internal static extern int SHQueryUserNotificationState(out int pquns);
     }
 }

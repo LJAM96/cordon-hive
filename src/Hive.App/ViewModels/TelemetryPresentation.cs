@@ -1,6 +1,7 @@
 using Hive.Contracts;
 using Hive.Domain.Devices;
 using Hive.Domain.Telemetry;
+using Microsoft.UI.Xaml;
 
 namespace Hive.App.ViewModels;
 
@@ -38,6 +39,38 @@ public static class TelemetryPresentation
         lastSeenUtc is { } seen
             ? seen.ToLocalTime().ToString("g")
             : "Never";
+
+    public static string FormatRelativeAge(DateTimeOffset? utc)
+    {
+        if (utc is not { } ts)
+        {
+            return "Never";
+        }
+
+        var age = DateTimeOffset.UtcNow - ts;
+        if (age < TimeSpan.Zero || age < TimeSpan.FromMinutes(1))
+        {
+            return "Just now";
+        }
+
+        if (age < TimeSpan.FromHours(1))
+        {
+            return $"{(int)age.TotalMinutes}m ago";
+        }
+
+        if (age < TimeSpan.FromDays(1))
+        {
+            return $"{(int)age.TotalHours}h ago";
+        }
+
+        return ts.ToLocalTime().ToString("g");
+    }
+
+    public static string FormatPercent(double? rawPercent)
+    {
+        var clamped = TelemetrySanitizer.ClampPercent(rawPercent);
+        return clamped is { } val ? $"{val:0.0}%" : "—";
+    }
 
     public static string FormatPercentMetric(double? rawPercent, bool isOffline)
     {
@@ -159,7 +192,7 @@ public sealed class VolumeItemViewModel
 
 public sealed class ProcessItemViewModel
 {
-    public ProcessItemViewModel(ProcessEntryDto dto)
+    public ProcessItemViewModel(ProcessEntryDto dto, bool isProtected = false)
     {
         ImageName = TelemetrySanitizer.SanitizeImageName(dto.ImageName);
         Pid = Math.Max(0, dto.Pid);
@@ -168,6 +201,10 @@ public sealed class ProcessItemViewModel
         StartTimeLocalText = dto.StartTimeUtc is { } started
             ? started.ToLocalTime().ToString("g")
             : "Unknown";
+        IsProtected = isProtected;
+        ProtectedBadgeVisibility = isProtected ? Visibility.Visible : Visibility.Collapsed;
+        AccessibilityName = $"{ImageName}, {PidDisplay}, {WorkingSetMibText}, {CpuPercentText}" +
+                            (isProtected ? ", Protected forensic process" : string.Empty);
     }
 
     public string ImageName { get; }
@@ -175,6 +212,9 @@ public sealed class ProcessItemViewModel
     public long WorkingSetBytes { get; }
     public double? CpuPercent { get; }
     public string StartTimeLocalText { get; }
+    public bool IsProtected { get; }
+    public Visibility ProtectedBadgeVisibility { get; }
+    public string AccessibilityName { get; }
 
     public string PidDisplay => $"PID {Pid}";
     public string WorkingSetMibText => $"{WorkingSetBytes / (1024.0 * 1024.0):0.0} MiB";

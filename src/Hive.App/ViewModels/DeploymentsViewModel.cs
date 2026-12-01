@@ -75,6 +75,10 @@ public sealed class DeploymentTargetItemViewModel
         DeviceId = dto.DeviceId;
         Hostname = dto.Hostname;
         State = dto.State;
+        StateDisplay = string.IsNullOrWhiteSpace(dto.State) ||
+                       string.Equals(dto.State, "Unknown", StringComparison.OrdinalIgnoreCase)
+            ? "Unknown (No Stage Reported)"
+            : dto.State;
         AttemptCount = dto.AttemptCount;
         LastReasonCode = dto.LastReasonCode;
         LastMessage = dto.LastMessage;
@@ -97,7 +101,7 @@ public sealed class DeploymentTargetItemViewModel
             nameof(DeploymentState.Cancelled) => "\uE711",
             _ => "\uE823"
         };
-        AccessibilityName = $"{Hostname}: {State}, {ReasonSummaryText}";
+        AccessibilityName = $"{Hostname}: {StateDisplay}, {ReasonSummaryText}";
     }
 
     public Guid TargetId { get; }
@@ -105,6 +109,7 @@ public sealed class DeploymentTargetItemViewModel
     public Guid DeviceId { get; }
     public string Hostname { get; }
     public string State { get; }
+    public string StateDisplay { get; }
     public int AttemptCount { get; }
     public string? LastReasonCode { get; }
     public string? LastMessage { get; }
@@ -146,11 +151,29 @@ public sealed class DeploymentJobItemViewModel
         var verifiedCount = dto.Targets.Count(t => string.Equals(t.State, nameof(DeploymentState.Verified), StringComparison.OrdinalIgnoreCase));
         var deferredCount = dto.Targets.Count(t => string.Equals(t.State, nameof(DeploymentState.Deferred), StringComparison.OrdinalIgnoreCase));
         var failedCount = dto.Targets.Count(t => string.Equals(t.State, nameof(DeploymentState.Failed), StringComparison.OrdinalIgnoreCase));
+        var unknownCount = dto.Targets.Count(t =>
+            string.IsNullOrWhiteSpace(t.State) ||
+            string.Equals(t.State, "Unknown", StringComparison.OrdinalIgnoreCase));
         CanCancelNotStarted = dto.Targets.Any(t => CancellableStates.Contains(t.State));
+
+        TotalTargetsCount = dto.Targets.Count;
+        VerifiedCount = verifiedCount;
+        UnknownCount = unknownCount;
+        ProgressPercent = TotalTargetsCount > 0
+            ? Math.Clamp(verifiedCount * 100.0 / TotalTargetsCount, 0.0, 100.0)
+            : 0.0;
+        ProgressLabel = TotalTargetsCount > 0
+            ? $"{verifiedCount}/{TotalTargetsCount} verified ({ProgressPercent:F0}%)"
+            : "0 targets";
+        UnknownStageVisibility = unknownCount > 0 ? Visibility.Visible : Visibility.Collapsed;
+        UnknownStageText = unknownCount > 0
+            ? $"Unknown stage on {unknownCount} target(s) — awaiting workstation telemetry"
+            : string.Empty;
 
         TitleText = $"{dto.ProductName} {dto.Version}";
         MetadataText = $"Site: {dto.SiteId} · Policy: {dto.Policy} · Created by {dto.CreatedBySid} ({dto.CreatedUtc.ToLocalTime():g})";
-        TargetSummaryText = $"{dto.Targets.Count} target(s): {verifiedCount} verified · {deferredCount} deferred · {failedCount} failed";
+        TargetSummaryText = $"{dto.Targets.Count} target(s): {verifiedCount} verified · {deferredCount} deferred · {failedCount} failed" +
+                            (unknownCount > 0 ? $" · {unknownCount} unknown" : string.Empty);
         AccessibilityName = $"{TitleText} ({dto.Policy}) for site {dto.SiteId}, {TargetSummaryText}";
     }
 
@@ -165,22 +188,41 @@ public sealed class DeploymentJobItemViewModel
     public DateTimeOffset CreatedUtc { get; }
     public IReadOnlyList<DeploymentTargetItemViewModel> Targets { get; }
     public bool CanCancelNotStarted { get; }
+    public int TotalTargetsCount { get; }
+    public int VerifiedCount { get; }
+    public int UnknownCount { get; }
+    public double ProgressPercent { get; }
+    public string ProgressLabel { get; }
+    public Visibility UnknownStageVisibility { get; }
+    public string UnknownStageText { get; }
     public string TitleText { get; }
     public string MetadataText { get; }
     public string TargetSummaryText { get; }
     public string AccessibilityName { get; }
 }
 
-public sealed partial class DeploymentsViewModel : ObservableObject
+public sealed partial class DeploymentsViewModel : ObservableObject, IAuthStateResettable
 {
     private readonly HiveApiClient _apiClient;
     private readonly MainViewModel _mainViewModel;
+    private readonly List<DeploymentJobItemViewModel> _allJobs = [];
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsNotBusy))]
+    [NotifyPropertyChangedFor(nameof(LoadingVisibility))]
+    [NotifyPropertyChangedFor(nameof(CanCancelJobButton))]
     [NotifyCanExecuteChangedFor(nameof(CreateDeploymentCommand))]
     [NotifyCanExecuteChangedFor(nameof(CancelSelectedJobCommand))]
     public partial bool IsBusy { get; set; }
+
+    [ObservableProperty]
+    public partial string JobSearchText { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string SelectedSiteFilter { get; set; } = "All";
+
+    [ObservableProperty]
+    public partial string SelectedStatusFilter { get; set; } = "All";
 
     [ObservableProperty]
     public partial string RoleScopeSummaryText { get; set; } = "Checking permissions...";
@@ -246,6 +288,7 @@ public sealed partial class DeploymentsViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(CancelSelectedJobCommand))]
+    [NotifyPropertyChangedFor(nameof(CanCancelJobButton))]
     public partial DeploymentJobItemViewModel? SelectedJob { get; set; }
 
     [ObservableProperty]
@@ -253,7 +296,26 @@ public sealed partial class DeploymentsViewModel : ObservableObject
 
     public bool IsNotBusy => !IsBusy;
 
+    public Visibility LoadingVisibility => IsBusy ? Visibility.Visible : Visibility.Collapsed;
+
+    public bool ReduceMotion => AppThemeService.IsReducedMotionEffective(App.Settings);
+
+    public bool CanCancelJobButton => CanCancelSelectedJob();
+
     public bool CanCreateDeployment => EvaluateCanCreateDeployment();
+
+    public IReadOnlyList<string> StatusFilterOptions { get; } = new[]
+    {
+        "All",
+        "In Progress",
+        "Verified",
+        "Deferred",
+        "Failed",
+        "Cancelled",
+        "Unknown"
+    };
+
+    public ObservableCollection<string> SiteFilterOptions { get; } = ["All"];
 
     public IReadOnlyList<string> Policies { get; } = new string[]
     {
@@ -267,6 +329,8 @@ public sealed partial class DeploymentsViewModel : ObservableObject
     public ObservableCollection<DeploymentWorkstationOptionViewModel> Workstations { get; } = [];
     public ObservableCollection<DeploymentJobItemViewModel> DeploymentJobs { get; } = [];
     public ObservableCollection<DeploymentTargetItemViewModel> SelectedJobTargets { get; } = [];
+
+    public void ClearSensitiveState() => ApplyUnauthenticatedState();
 
     public DeploymentsViewModel(HiveApiClient apiClient, MainViewModel mainViewModel)
     {
@@ -282,6 +346,22 @@ public sealed partial class DeploymentsViewModel : ObservableObject
     partial void OnCanManageDeploymentsChanged(bool value)
     {
         OnPropertyChanged(nameof(CanCreateDeployment));
+        OnPropertyChanged(nameof(CanCancelJobButton));
+    }
+
+    partial void OnJobSearchTextChanged(string value)
+    {
+        ApplyJobFilters();
+    }
+
+    partial void OnSelectedSiteFilterChanged(string value)
+    {
+        ApplyJobFilters();
+    }
+
+    partial void OnSelectedStatusFilterChanged(string value)
+    {
+        ApplyJobFilters();
     }
 
     partial void OnSelectedReleaseChanged(ApprovedReleaseChoiceViewModel? value)
@@ -396,18 +476,14 @@ public sealed partial class DeploymentsViewModel : ObservableObject
             UpdateTargetPreview();
 
             var prevJobId = SelectedJob?.JobId;
-            DeploymentJobs.Clear();
-            DeploymentJobItemViewModel? restoredJob = null;
+            _allJobs.Clear();
+            var sites = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "All" };
             if (deploymentsTask.Result.IsSuccess && deploymentsTask.Result.Value is not null)
             {
                 foreach (var job in deploymentsTask.Result.Value.OrderByDescending(j => j.CreatedUtc))
                 {
-                    var vm = new DeploymentJobItemViewModel(job);
-                    DeploymentJobs.Add(vm);
-                    if (prevJobId == job.JobId)
-                    {
-                        restoredJob = vm;
-                    }
+                    sites.Add(job.SiteId);
+                    _allJobs.Add(new DeploymentJobItemViewModel(job));
                 }
             }
             else if (!deploymentsTask.Result.IsSuccess && deploymentsTask.Result.ErrorMessage is { } depErr)
@@ -415,9 +491,15 @@ public sealed partial class DeploymentsViewModel : ObservableObject
                 errors.Add($"Deployments: {depErr}");
             }
 
-            EmptyJobsVisibility = DeploymentJobs.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-            SelectedJob = restoredJob ?? DeploymentJobs.FirstOrDefault();
-            ApplySelectedJob(SelectedJob);
+            var prevSite = SelectedSiteFilter;
+            SiteFilterOptions.Clear();
+            foreach (var site in sites.OrderBy(s => s == "All" ? string.Empty : s, StringComparer.OrdinalIgnoreCase))
+            {
+                SiteFilterOptions.Add(site);
+            }
+
+            SelectedSiteFilter = SiteFilterOptions.Contains(prevSite) ? prevSite : "All";
+            ApplyJobFilters(prevJobId);
 
             LastRefreshedLocalText = $"Updated {DateTimeOffset.Now:g}";
             if (errors.Count > 0)
@@ -616,6 +698,66 @@ public sealed partial class DeploymentsViewModel : ObservableObject
         CreateDeploymentCommand.NotifyCanExecuteChanged();
     }
 
+    private void ApplyJobFilters(Guid? preferredJobId = null)
+    {
+        var query = JobSearchText.Trim();
+        var siteFilter = SelectedSiteFilter;
+        var statusFilter = SelectedStatusFilter;
+        var targetId = preferredJobId ?? SelectedJob?.JobId;
+
+        DeploymentJobs.Clear();
+        DeploymentJobItemViewModel? restored = null;
+        foreach (var job in _allJobs)
+        {
+            if (!string.Equals(siteFilter, "All", StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(job.SiteId, siteFilter, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            if (!MatchesStatusFilter(job, statusFilter))
+            {
+                continue;
+            }
+
+            if (!string.IsNullOrWhiteSpace(query) &&
+                !job.TitleText.Contains(query, StringComparison.OrdinalIgnoreCase) &&
+                !job.MetadataText.Contains(query, StringComparison.OrdinalIgnoreCase) &&
+                !job.Targets.Any(t => t.Hostname.Contains(query, StringComparison.OrdinalIgnoreCase)))
+            {
+                continue;
+            }
+
+            DeploymentJobs.Add(job);
+            if (targetId == job.JobId)
+            {
+                restored = job;
+            }
+        }
+
+        EmptyJobsVisibility = DeploymentJobs.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        SelectedJob = restored ?? DeploymentJobs.FirstOrDefault();
+        ApplySelectedJob(SelectedJob);
+    }
+
+    private static bool MatchesStatusFilter(DeploymentJobItemViewModel job, string statusFilter) => statusFilter switch
+    {
+        "All" => true,
+        "In Progress" => job.Targets.Any(t =>
+            string.Equals(t.State, nameof(DeploymentState.Pending), StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(t.State, nameof(DeploymentState.Staged), StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(t.State, nameof(DeploymentState.Downloading), StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(t.State, nameof(DeploymentState.Installing), StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(t.State, nameof(DeploymentState.Verifying), StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(t.State, nameof(DeploymentState.PendingReboot), StringComparison.OrdinalIgnoreCase)),
+        "Verified" => job.Targets.Count > 0 && job.VerifiedCount == job.TotalTargetsCount,
+        "Deferred" => job.Targets.Any(t => string.Equals(t.State, nameof(DeploymentState.Deferred), StringComparison.OrdinalIgnoreCase)),
+        "Failed" => job.Targets.Any(t => string.Equals(t.State, nameof(DeploymentState.Failed), StringComparison.OrdinalIgnoreCase)),
+        "Cancelled" => job.Targets.Any(t => string.Equals(t.State, nameof(DeploymentState.Cancelled), StringComparison.OrdinalIgnoreCase)),
+        "Unknown" => job.UnknownCount > 0,
+        _ => true
+    };
+
     private void ApplySelectedJob(DeploymentJobItemViewModel? job)
     {
         SelectedJobTargets.Clear();
@@ -681,8 +823,10 @@ public sealed partial class DeploymentsViewModel : ObservableObject
         RoleScopeSummaryText = "Not signed in";
         ApprovedReleases.Clear();
         Workstations.Clear();
+        _allJobs.Clear();
         DeploymentJobs.Clear();
         SelectedJobTargets.Clear();
+        SelectedJob = null;
         EmptyReleasesVisibility = Visibility.Visible;
         EmptyWorkstationsVisibility = Visibility.Visible;
         EmptyJobsVisibility = Visibility.Visible;

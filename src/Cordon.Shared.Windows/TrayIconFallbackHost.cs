@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Runtime.InteropServices;
 
 namespace Cordon.Shared.Windows;
@@ -8,6 +9,10 @@ namespace Cordon.Shared.Windows;
 /// </summary>
 public sealed class TrayIconFallbackHost : IWidgetHost
 {
+    public const uint WmLeftButtonUp = 0x0202;
+    public const uint WmLeftButtonDoubleClick = 0x0203;
+    public const uint WmRightButtonUp = 0x0205;
+
     private const int MaxTooltipLength = 127;
     private const uint TrayIconId = 1;
     private const uint TrayCallbackMessage = 0x8001; // WM_APP + 1
@@ -26,7 +31,9 @@ public sealed class TrayIconFallbackHost : IWidgetHost
     private const string WindowClassName = "CordonHiveTrayFallbackHostWindow";
 
     private static readonly WndProcDelegate WindowProc = StaticWndProc;
+    private static readonly ConcurrentDictionary<IntPtr, TrayIconFallbackHost> ActiveHosts = new();
     private static readonly object ClassRegistrationLock = new();
+    private static uint _taskbarCreatedMessage;
     private static bool _classRegistered;
 
     private readonly NotificationBadgeState _badgeState = new();
@@ -34,6 +41,8 @@ public sealed class TrayIconFallbackHost : IWidgetHost
     private IntPtr _hIcon;
     private bool _iconAdded;
     private bool _disposed;
+
+    public event EventHandler? OpenNotificationsRequested;
 
     public TrayIconFallbackHost()
     {
@@ -138,6 +147,12 @@ public sealed class TrayIconFallbackHost : IWidgetHost
 
             if (_hwnd != IntPtr.Zero)
             {
+                ActiveHosts[_hwnd] = this;
+                if (_taskbarCreatedMessage == 0)
+                {
+                    _taskbarCreatedMessage = NativeMethods.RegisterWindowMessageW("TaskbarCreated");
+                }
+
                 var tip = FormatTooltip(_badgeState.UnresolvedCount, _badgeState.ShowWarningIndicator);
                 var data = CreateNotifyIconData(tip);
                 _iconAdded = NativeMethods.Shell_NotifyIconW(NimAdd, ref data);
@@ -149,6 +164,22 @@ public sealed class TrayIconFallbackHost : IWidgetHost
         }
     }
 
+    public bool HandleTrayCallback(uint mouseMessage)
+    {
+        if (_disposed)
+        {
+            return false;
+        }
+
+        if (mouseMessage is WmLeftButtonUp or WmLeftButtonDoubleClick or WmRightButtonUp)
+        {
+            OpenNotificationsRequested?.Invoke(this, EventArgs.Empty);
+            return true;
+        }
+
+        return false;
+    }
+
     private void DisposeCore()
     {
         if (_disposed)
@@ -158,6 +189,11 @@ public sealed class TrayIconFallbackHost : IWidgetHost
 
         _disposed = true;
         _badgeState.IsFlyoutOpen = false;
+
+        if (_hwnd != IntPtr.Zero)
+        {
+            ActiveHosts.TryRemove(_hwnd, out _);
+        }
 
         if (_iconAdded && _hwnd != IntPtr.Zero)
         {
@@ -249,8 +285,27 @@ public sealed class TrayIconFallbackHost : IWidgetHost
         }
     }
 
-    private static IntPtr StaticWndProc(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam) =>
-        NativeMethods.DefWindowProcW(hWnd, msg, wParam, lParam);
+    private static IntPtr StaticWndProc(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam)
+    {
+        if (msg == TrayCallbackMessage && ActiveHosts.TryGetValue(hWnd, out var host))
+        {
+            var mouseMessage = unchecked((uint)(lParam.ToInt64() & 0xFFFF));
+            if (host.HandleTrayCallback(mouseMessage))
+            {
+                return IntPtr.Zero;
+            }
+        }
+        else if (_taskbarCreatedMessage != 0 &&
+                 msg == _taskbarCreatedMessage &&
+                 ActiveHosts.TryGetValue(hWnd, out var createdHost) &&
+                 !createdHost._disposed)
+        {
+            createdHost._iconAdded = false;
+            createdHost.UpdateBadge(createdHost._badgeState.UnresolvedCount, createdHost._badgeState.ShowWarningIndicator);
+        }
+
+        return NativeMethods.DefWindowProcW(hWnd, msg, wParam, lParam);
+    }
 
     internal delegate IntPtr WndProcDelegate(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
 
@@ -332,5 +387,8 @@ public sealed class TrayIconFallbackHost : IWidgetHost
         [DllImport("shell32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
         internal static extern bool Shell_NotifyIconW(uint dwMessage, ref NOTIFYICONDATAW lpData);
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+        internal static extern uint RegisterWindowMessageW(string lpString);
     }
 }
