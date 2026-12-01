@@ -17,6 +17,9 @@ Proposed mapping; exact control APIs and package versions must be validated in a
 | StatusIndicator | Owned template, semantic theme resources, label + icon; separate connectivity/protection/compliance enums |
 | ResourceChart | LiveCharts2 adapter; nullable time series, gaps for absent samples, units, text/table alternative, bounded point count |
 | DataTable | TableView wrapper or view-specific styles; stable IDs, selection, column preferences, filters, explicit data scope |
+| CompactResourceCell | Nullable percentage, progress bar, unit/adapter/volume, freshness and accessible text; no offline zero-fill |
+| WorkstationActionCell | RDP/Wake/recheck according to connectivity and capability; disabled reason; no row selection side effect |
+| WorkstationDetailTabs | Native TabView candidate or equivalent non-closeable in-page tabs; stable header, back restores table, subscriptions disposed; [spec](ADMIN_WORKSTATION_UI.md) |
 | DetailPane | Native SplitView or adaptive navigation; no duplicate action state |
 | SettingsSection | Toolkit SettingsCard/SettingsExpander; command availability and error state |
 | EmptyState / ConnectivityBanner | Native InfoBar and owned skeleton/empty/error templates |

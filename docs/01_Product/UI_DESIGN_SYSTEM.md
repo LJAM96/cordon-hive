@@ -27,6 +27,10 @@ Title bar: Hive identity, authorised site selector, search, connection/freshness
 
 Examiner: My overview, Resources, Software Centre (existing Software until E7), Updates, My requests, Notifications, permitted Laboratory and Settings. Show protection and actionable items prominently. No global fleet metrics outside scope.
 
+## Administrator workstation workspace
+
+Workstations is the primary operational fleet page for administrators. Use a compact sortable resource table with contextual RDP/Wake, then a dedicated machine detail route with persistent identity/protection header and Performance, Break glass credentials, Software, Running programs, Support tickets and Notifications tabs. See [administrator workstation management](ADMIN_WORKSTATION_UI.md) for column semantics, action guards and accessibility. Existing role/capability gates remain in force.
+
 ## Reusable ownership
 Start a proposed Cordon.UI library and optional synthetic Cordon.UI.Gallery in this repository; no independent publishing commitment. Theme dictionaries for colours, typography, spacing and controls. Components stay independent of Hive API/domain: pass immutable UI models and commands. Hive-specific pages, capability decisions and protected-workload rules remain in Hive.App/server. Do not fork toolkit controls unnecessarily; copy only reviewed sources with license notices. [Component registry](UI_COMPONENT_REGISTRY.md) describes ownership. [Prototype](../06_Design/hive-ui-prototype.html) is a static browser design aid, never an application dependency.
 

@@ -6,9 +6,9 @@ Proposed U0–U7 parallel workstream, not a replacement or renumbering of P/E/R 
 |---|---|---|
 | U0 | Review package versions, licenses, actual XAML and viewmodels; native Windows spike of five resources | Reviewed dependency matrix; restore/build; sample TableView, charts, theme and accessibility |
 | U1 | Theme dictionaries, Cordon.UI components and synthetic gallery; migration-safe shell | Light/dark/high contrast, keyboard, scaling, no changes to authority |
-| U2 | Overview, workstation table/details, local resources | Nullable freshness and live chart performance; preserve all existing actions |
-| U3 | Assets, Support, Laboratory viewing/editing, users/assignment | Existing forms and workflows preserved; conflict/offline handling |
-| U4 | Software inventory, deployments, notifications, updates; E7 Software Centre as contracts become available | Existing validation and workload guards, widget regressions tested |
+| U2 | Overview, compact all-enrolled workstation table, contextual RDP/Wake, tabbed machine detail shell, Performance and existing credential/process/power/hardware sections; local resources | Nullable freshness and chart performance; stable table state, role gates, preserve existing actions; [admin spec](../01_Product/ADMIN_WORKSTATION_UI.md) |
+| U3 | Assets, Support (including machine-scoped ticket tab), Laboratory viewing/editing, users/assignment | Existing forms and workflows preserved; conflict/offline handling |
+| U4 | Machine Software tab with controlled Force update, device-scoped notification composer/history, software inventory, deployments, notifications, updates; E7 Software Centre as contracts become available | Existing validation and workload guards, widget regressions tested |
 | U5 | Quality, Operations, benchmarks and Network USB | E8/E9/E10/E14 individually gated; no fake enabled actions |
 | U6 | Governance/settings/audit, usability, accessibility and performance | [UI acceptance criteria](../04_Operations/UI_ACCEPTANCE_CRITERIA.md); scoped exports, local CI |
 | U7 | Pilot and deployment validation | P7 and applicable gates, IT/security/quality/operations approval, rollback |
