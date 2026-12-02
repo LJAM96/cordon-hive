@@ -19,8 +19,37 @@ pub enum IpcPipeError {
     UnauthorizedCaller,
 }
 
+/// Upper bound on group SIDs captured from a caller token (matches the server's default cap).
+pub const MAX_CALLER_GROUP_SIDS: usize = 1024;
+
+/// OS-verified identity of the process connected to the local user pipe, derived exclusively from
+/// `ImpersonateNamedPipeClient` (never from client-supplied payloads).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct CallerIdentity {
+    pub sid: String,
+    /// Enabled group SIDs from the caller token (deny-only and logon-session SIDs excluded).
+    pub group_sids: Vec<String>,
+    /// `DOMAIN\user` when the SID can be resolved locally.
+    pub account_name: Option<String>,
+}
+
+impl CallerIdentity {
+    pub fn from_sid(sid: impl Into<String>) -> Self {
+        Self {
+            sid: sid.into(),
+            ..Self::default()
+        }
+    }
+}
+
 pub trait IpcRequestHandler: Send + Sync {
     fn handle(&self, request: IpcEnvelope, caller_sid: &str) -> IpcEnvelope;
+
+    /// Called by the pipe server with the full OS-derived caller identity. Handlers that only need the
+    /// SID keep this default, which forwards to [`IpcRequestHandler::handle`].
+    fn handle_with_identity(&self, request: IpcEnvelope, caller: &CallerIdentity) -> IpcEnvelope {
+        self.handle(request, &caller.sid)
+    }
 }
 
 pub fn make_error_envelope(correlation_id: &str, code: &str, message: &str) -> IpcEnvelope {
@@ -53,8 +82,9 @@ mod win32_pipe {
         SDDL_REVISION_1,
     };
     use windows_sys::Win32::Security::{
-        GetTokenInformation, PSECURITY_DESCRIPTOR, RevertToSelf, SECURITY_ATTRIBUTES, TOKEN_QUERY,
-        TOKEN_USER, TokenUser,
+        GetTokenInformation, LookupAccountSidW, PSECURITY_DESCRIPTOR, RevertToSelf,
+        SECURITY_ATTRIBUTES, SID_AND_ATTRIBUTES, TOKEN_GROUPS, TOKEN_INFORMATION_CLASS,
+        TOKEN_QUERY, TOKEN_USER, TokenGroups, TokenUser,
     };
     use windows_sys::Win32::Storage::FileSystem::{
         CreateFileW, FILE_ATTRIBUTE_NORMAL, FILE_GENERIC_READ, FILE_GENERIC_WRITE,
@@ -249,19 +279,19 @@ mod win32_pipe {
 
     fn handle_pipe_client(owned: OwnedHandle, handler: &dyn IpcRequestHandler) {
         let mut file = File::from(owned);
-        let mut cached_sid: Option<String> = None;
+        let mut cached_identity: Option<CallerIdentity> = None;
 
         loop {
             match read_envelope(&mut file) {
                 Ok(None) => break,
                 Ok(Some(req)) => {
                     // Win32 ImpersonateNamedPipeClient requires at least one read on the pipe handle first.
-                    let caller_sid = match &cached_sid {
-                        Some(sid) => sid.clone(),
-                        None => match query_impersonated_caller_sid(file.as_raw_handle()) {
-                            Ok(sid) => {
-                                cached_sid = Some(sid.clone());
-                                sid
+                    let caller = match &cached_identity {
+                        Some(identity) => identity.clone(),
+                        None => match query_impersonated_caller_identity(file.as_raw_handle()) {
+                            Ok(identity) => {
+                                cached_identity = Some(identity.clone());
+                                identity
                             }
                             Err(_) => {
                                 let _ = write_envelope(
@@ -279,7 +309,7 @@ mod win32_pipe {
                         },
                     };
 
-                    let resp = handler.handle(req, &caller_sid);
+                    let resp = handler.handle_with_identity(req, &caller);
                     if write_envelope(&mut file, &resp).is_err() {
                         break;
                     }
@@ -302,17 +332,103 @@ mod win32_pipe {
         unsafe { DisconnectNamedPipe(file.as_raw_handle()) };
     }
 
-    fn query_impersonated_caller_sid(
+    type RawSid = *mut core::ffi::c_void;
+
+    const SE_GROUP_ENABLED_FLAG: u32 = 0x0000_0004;
+    const SE_GROUP_USE_FOR_DENY_ONLY_FLAG: u32 = 0x0000_0010;
+    const SE_GROUP_LOGON_ID_FLAG: u32 = 0xC000_0000;
+
+    /// Reads a token information class into an 8-byte aligned buffer (TOKEN_* structs hold pointers).
+    fn read_token_information(
+        token: windows_sys::Win32::Foundation::HANDLE,
+        class: TOKEN_INFORMATION_CLASS,
+    ) -> Option<Vec<u64>> {
+        let mut needed: u32 = 0;
+        // SAFETY: Size probe; a zero-length buffer is valid and only `needed` is written.
+        unsafe { GetTokenInformation(token, class, ptr::null_mut(), 0, &mut needed) };
+        if needed == 0 {
+            return None;
+        }
+        let mut buf = vec![0u64; (needed as usize).div_ceil(8)];
+        let capacity = (buf.len() * 8) as u32;
+        // SAFETY: `buf` provides `capacity >= needed` writable, 8-byte aligned bytes.
+        if unsafe {
+            GetTokenInformation(token, class, buf.as_mut_ptr().cast(), capacity, &mut needed)
+        } == 0
+        {
+            return None;
+        }
+        Some(buf)
+    }
+
+    /// Converts a binary SID into its `S-1-…` string form.
+    ///
+    /// # Safety
+    /// `sid` must point to a valid SID that stays alive for the duration of the call.
+    unsafe fn sid_to_string(sid: RawSid) -> Option<String> {
+        let mut sid_w: *mut u16 = ptr::null_mut();
+        // SAFETY: Caller guarantees `sid` is valid; output is LocalAlloc'd and freed by the guard.
+        if unsafe { ConvertSidToStringSidW(sid, &mut sid_w) } == 0 || sid_w.is_null() {
+            return None;
+        }
+        let _sid_guard = LocalAllocGuard(sid_w.cast());
+        let mut len = 0usize;
+        // SAFETY: `sid_w` is NUL-terminated and live until `_sid_guard` drops.
+        unsafe {
+            while len < 256 && *sid_w.add(len) != 0 {
+                len += 1;
+            }
+            Some(String::from_utf16_lossy(std::slice::from_raw_parts(
+                sid_w, len,
+            )))
+        }
+    }
+
+    /// Resolves `DOMAIN\user` for display; best effort (uses the local LSA cache for logged-on users).
+    ///
+    /// # Safety
+    /// `sid` must point to a valid SID that stays alive for the duration of the call.
+    unsafe fn lookup_account_name(sid: RawSid) -> Option<String> {
+        let mut name = [0u16; 256];
+        let mut domain = [0u16; 256];
+        let mut name_len = name.len() as u32;
+        let mut domain_len = domain.len() as u32;
+        let mut sid_use = 0;
+        // SAFETY: Buffers and lengths are valid; `sid` is valid per the caller contract.
+        let ok = unsafe {
+            LookupAccountSidW(
+                ptr::null(),
+                sid,
+                name.as_mut_ptr(),
+                &mut name_len,
+                domain.as_mut_ptr(),
+                &mut domain_len,
+                &mut sid_use,
+            )
+        };
+        if ok == 0 || name_len == 0 {
+            return None;
+        }
+        let user = String::from_utf16_lossy(&name[..name_len as usize]);
+        let domain = String::from_utf16_lossy(&domain[..domain_len as usize]);
+        Some(if domain.is_empty() {
+            user
+        } else {
+            format!("{domain}\\{user}")
+        })
+    }
+
+    fn query_impersonated_caller_identity(
         pipe_handle: windows_sys::Win32::Foundation::HANDLE,
-    ) -> Result<String, IpcPipeError> {
-        // SAFETY: Impersonates connected named pipe client to obtain OS-verified caller SID.
+    ) -> Result<CallerIdentity, IpcPipeError> {
+        // SAFETY: Impersonates connected named pipe client to obtain OS-verified caller identity.
         if unsafe { ImpersonateNamedPipeClient(pipe_handle) } == 0 {
             return Err(IpcPipeError::UnauthorizedCaller);
         }
-        let _imp_guard = ImpersonationGuard(true);
+        let imp_guard = ImpersonationGuard(true);
 
         let mut token = ptr::null_mut();
-        // SAFETY: Opens impersonation token on current thread.
+        // SAFETY: Opens impersonation token on current thread (OpenAsSelf = TRUE).
         if unsafe { OpenThreadToken(GetCurrentThread(), TOKEN_QUERY, 1, &mut token) } == 0
             || token.is_null()
         {
@@ -321,49 +437,56 @@ mod win32_pipe {
         // SAFETY: Valid token handle opened above.
         let _token_guard = unsafe { OwnedHandle::from_raw_handle(token) };
 
-        let mut needed: u32 = 0;
-        // SAFETY: Size probe for TokenUser buffer.
-        unsafe { GetTokenInformation(token, TokenUser, ptr::null_mut(), 0, &mut needed) };
-        if needed == 0 {
-            return Err(IpcPipeError::UnauthorizedCaller);
-        }
+        // Token queries are done; revert so SID lookups run as the service account, not the caller.
+        drop(imp_guard);
 
-        let mut buf = vec![0u8; needed as usize];
-        // SAFETY: `buf` holds at least `needed` bytes.
-        if unsafe {
-            GetTokenInformation(
-                token,
-                TokenUser,
-                buf.as_mut_ptr().cast(),
-                needed,
-                &mut needed,
-            )
-        } == 0
-        {
-            return Err(IpcPipeError::UnauthorizedCaller);
-        }
+        let user_buf =
+            read_token_information(token, TokenUser).ok_or(IpcPipeError::UnauthorizedCaller)?;
+        // SAFETY: Buffer is 8-byte aligned and starts with a TOKEN_USER initialized by Win32.
+        let user_sid_ptr = unsafe { (*(user_buf.as_ptr().cast::<TOKEN_USER>())).User.Sid };
+        // SAFETY: SID points inside `user_buf`, which outlives this call.
+        let sid = unsafe { sid_to_string(user_sid_ptr) }.ok_or(IpcPipeError::UnauthorizedCaller)?;
+        // SAFETY: As above.
+        let account_name = unsafe { lookup_account_name(user_sid_ptr) };
 
-        // SAFETY: Buffer starts with a valid aligned TOKEN_USER struct initialized by Win32.
-        let token_user = unsafe { &*(buf.as_ptr().cast::<TOKEN_USER>()) };
-        let mut sid_w: *mut u16 = ptr::null_mut();
-        // SAFETY: Converts binary PSID into a NUL-terminated UTF-16 string allocated via LocalAlloc.
-        if unsafe { ConvertSidToStringSidW(token_user.User.Sid, &mut sid_w) } == 0
-            || sid_w.is_null()
-        {
-            return Err(IpcPipeError::UnauthorizedCaller);
-        }
-        let _sid_guard = LocalAllocGuard(sid_w.cast());
+        let mut group_sids = Vec::new();
+        if let Some(groups_buf) = read_token_information(token, TokenGroups) {
+            let buf_bytes = groups_buf.len() * 8;
+            let groups_ptr = groups_buf.as_ptr().cast::<TOKEN_GROUPS>();
+            // SAFETY: Buffer is aligned and starts with TOKEN_GROUPS initialized by Win32.
+            let count = unsafe { (*groups_ptr).GroupCount } as usize;
+            // SAFETY: Address of the flexible `Groups` array within the same allocation.
+            let first =
+                unsafe { std::ptr::addr_of!((*groups_ptr).Groups) }.cast::<SID_AND_ATTRIBUTES>();
+            let header = (first as usize) - (groups_ptr as usize);
+            let max_fit =
+                buf_bytes.saturating_sub(header) / std::mem::size_of::<SID_AND_ATTRIBUTES>();
 
-        let mut len = 0usize;
-        // SAFETY: `sid_w` is NUL-terminated and live until `_sid_guard` drops.
-        unsafe {
-            while len < 256 && *sid_w.add(len) != 0 {
-                len += 1;
+            for i in 0..count.min(max_fit) {
+                if group_sids.len() >= MAX_CALLER_GROUP_SIDS {
+                    break;
+                }
+                // SAFETY: `i < max_fit` keeps the read inside `groups_buf`.
+                let entry = unsafe { &*first.add(i) };
+                let attrs = entry.Attributes;
+                if attrs & SE_GROUP_ENABLED_FLAG == 0
+                    || attrs & SE_GROUP_USE_FOR_DENY_ONLY_FLAG != 0
+                    || attrs & SE_GROUP_LOGON_ID_FLAG == SE_GROUP_LOGON_ID_FLAG
+                {
+                    continue;
+                }
+                // SAFETY: Entry SID points inside `groups_buf`.
+                if let Some(group_sid) = unsafe { sid_to_string(entry.Sid) } {
+                    group_sids.push(group_sid);
+                }
             }
-            Ok(String::from_utf16_lossy(std::slice::from_raw_parts(
-                sid_w, len,
-            )))
         }
+
+        Ok(CallerIdentity {
+            sid,
+            group_sids,
+            account_name,
+        })
     }
 
     pub struct NamedPipeClient;

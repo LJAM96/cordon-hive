@@ -184,11 +184,24 @@ async fn run_agent_runtime_internal<S, T>(
     let ipc_stop = Arc::new(AtomicBool::new(false));
     let ipc_task = if !config.user_pipe_name.trim().is_empty() {
         let pipe_name = config.user_pipe_name.clone();
-        let handler = Arc::new(AgentIpcHandler::new(
+        let mut handler = AgentIpcHandler::new(
             Arc::clone(&store),
             Arc::clone(&runtime_state),
             config.heartbeat_interval_seconds,
-        ));
+        );
+        if enable_network_sync && !config.api_base_url.trim().is_empty() {
+            // Agent-vouched sign-in: the pipe handler calls the server with this device's certificate.
+            let session_transport = Arc::clone(&transport);
+            let session_url = config.api_base_url.trim().to_string();
+            let requester_url = session_url.clone();
+            handler = handler.with_user_session_requester(
+                session_url,
+                Arc::new(move |thumbprint, request| {
+                    session_transport.request_user_session(&requester_url, thumbprint, request)
+                }),
+            );
+        }
+        let handler = Arc::new(handler);
         let stop_flag = Arc::clone(&ipc_stop);
         Some(tokio::task::spawn_blocking(move || {
             let _ = NamedPipeServer::run(&pipe_name, handler, stop_flag);

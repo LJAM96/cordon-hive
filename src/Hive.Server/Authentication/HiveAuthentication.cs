@@ -42,6 +42,61 @@ public sealed class AdRoleMappingOptions
     public string[] AllSitesGroups { get; init; } = Array.Empty<string>();
 }
 
+public sealed record AdRoleMappingResult(
+    IReadOnlySet<HiveRole> Roles,
+    IReadOnlySet<string> SiteIds,
+    bool AllSitesAccess)
+{
+    public bool HasAnyRole => Roles.Count > 0;
+}
+
+/// <summary>
+/// Maps a Windows identity onto Hive roles and site scopes. Mapping entries are SIDs (or names) that
+/// may identify either a group or an individual user: the caller's own SID is matched alongside its
+/// group SIDs, so a single developer account can be granted a role without a dedicated AD group.
+/// </summary>
+public static class AdRoleMapper
+{
+    public static AdRoleMappingResult Map(
+        AdRoleMappingOptions options,
+        string? userSid,
+        IEnumerable<string> groupValues)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(groupValues);
+
+        var identities = new HashSet<string>(
+            groupValues.Where(v => !string.IsNullOrWhiteSpace(v)).Select(v => v.Trim()),
+            StringComparer.OrdinalIgnoreCase);
+        if (!string.IsNullOrWhiteSpace(userSid))
+        {
+            identities.Add(userSid.Trim());
+        }
+
+        var roles = new HashSet<HiveRole>();
+        foreach (var (roleName, members) in options.RoleGroupMappings)
+        {
+            if (Enum.TryParse<HiveRole>(roleName, ignoreCase: true, out var role) &&
+                members.Any(identities.Contains))
+            {
+                roles.Add(role);
+            }
+        }
+
+        var sites = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (siteId, members) in options.SiteGroupMappings)
+        {
+            if (!string.IsNullOrWhiteSpace(siteId) && members.Any(identities.Contains))
+            {
+                sites.Add(siteId.Trim());
+            }
+        }
+
+        var allSites = options.AllSitesGroups.Any(identities.Contains);
+        return new AdRoleMappingResult(roles, sites, allSites);
+    }
+}
+
 /// <summary>
 /// Maps Windows / AD group claims from Negotiate authentication onto Hive roles and site scopes.
 /// </summary>
@@ -85,26 +140,19 @@ public sealed class AdRoleMappingClaimsTransformation : IClaimsTransformation
             .Select(c => c.Value)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
-        var opts = _options.CurrentValue;
+        var mapping = AdRoleMapper.Map(_options.CurrentValue, userSid, groupValues);
 
-        foreach (var (roleName, groups) in opts.RoleGroupMappings)
+        foreach (var role in mapping.Roles)
         {
-            if (Enum.TryParse<HiveRole>(roleName, ignoreCase: true, out var role) &&
-                groups.Any(groupValues.Contains))
-            {
-                mappedIdentity.AddClaim(new Claim(HiveClaimTypes.Role, role.ToString()));
-            }
+            mappedIdentity.AddClaim(new Claim(HiveClaimTypes.Role, role.ToString()));
         }
 
-        foreach (var (siteId, groups) in opts.SiteGroupMappings)
+        foreach (var siteId in mapping.SiteIds)
         {
-            if (!string.IsNullOrWhiteSpace(siteId) && groups.Any(groupValues.Contains))
-            {
-                mappedIdentity.AddClaim(new Claim(HiveClaimTypes.Site, siteId));
-            }
+            mappedIdentity.AddClaim(new Claim(HiveClaimTypes.Site, siteId));
         }
 
-        if (opts.AllSitesGroups.Any(groupValues.Contains))
+        if (mapping.AllSitesAccess)
         {
             mappedIdentity.AddClaim(new Claim(HiveClaimTypes.AllSites, "true"));
         }

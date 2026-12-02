@@ -85,6 +85,7 @@ public sealed partial class MainViewModel : ObservableObject
     private readonly HiveApiClient _apiClient;
     private readonly AppSettings _settings;
     private readonly HiveSignalRService _signalR;
+    private readonly LocalAgentIpcClient? _localAgent;
     private readonly List<IAuthStateResettable> _resettables = new();
     private readonly HashSet<string> _allowedPageKeys = new(StringComparer.Ordinal)
     {
@@ -190,11 +191,16 @@ public sealed partial class MainViewModel : ObservableObject
     public event EventHandler<string?>? SiteScopeChanged;
     public event EventHandler<IReadOnlyList<string>>? RealtimeStateHintsReceived;
 
-    public MainViewModel(HiveApiClient apiClient, AppSettings settings, HiveSignalRService signalR)
+    public MainViewModel(
+        HiveApiClient apiClient,
+        AppSettings settings,
+        HiveSignalRService signalR,
+        LocalAgentIpcClient? localAgent = null)
     {
         _apiClient = apiClient;
         _settings = settings;
         _signalR = signalR;
+        _localAgent = localAgent;
         _signalR.ConnectionStatusChanged += (_, _) => UpdateConnectionIndicator();
         _signalR.StateHintsCoalesced += (_, hints) => RealtimeStateHintsReceived?.Invoke(this, hints);
 
@@ -320,6 +326,8 @@ public sealed partial class MainViewModel : ObservableObject
         IsBannerOpen = true;
         UpdateConnectionIndicator();
 
+        var agentSignInFailure = await TryAgentVouchedSignInAsync();
+
         var result = await _apiClient.GetMeAsync();
         LastCheckedLocalText = DateTimeOffset.Now.ToString("g");
         HasStoredSession = _apiClient.HasStoredSession;
@@ -345,7 +353,9 @@ public sealed partial class MainViewModel : ObservableObject
                 MustChangePasswordBanner = false;
                 BannerState = ConnectivityBannerState.AuthError;
                 BannerTitle = "Sign-In Required";
-                BannerMessage = result.ErrorMessage ?? "Authentication required (401). Sign in with your Cordon Hive account.";
+                BannerMessage = agentSignInFailure is not null
+                    ? $"Automatic Windows sign-in was unavailable: {agentSignInFailure} Sign in with a Cordon Hive account instead."
+                    : result.ErrorMessage ?? "Authentication required (401). Sign in with your Cordon Hive account.";
                 break;
             case ApiErrorKind.Forbidden:
                 RequiresSignIn = false;
@@ -364,6 +374,32 @@ public sealed partial class MainViewModel : ObservableObject
 
         IsBannerOpen = true;
         UpdateConnectionIndicator();
+    }
+
+    /// <summary>
+    /// Zero-touch sign-in through the local agent: the agent vouches for this process's Windows user to the
+    /// server using its device certificate. Runs on every launch so AD group changes apply at next sign-in.
+    /// Returns null on success (or when no agent is installed), otherwise a short reason for the banner.
+    /// </summary>
+    private async Task<string?> TryAgentVouchedSignInAsync()
+    {
+        if (_localAgent is null)
+        {
+            return null;
+        }
+
+        var vouch = await _localAgent.RequestUserSessionAsync();
+        if (!vouch.IsAvailable || vouch.Value is null)
+        {
+            // No agent on this PC (e.g. an admin workstation) is normal: fall back silently.
+            return vouch.StatusMessage.Contains("not running", StringComparison.OrdinalIgnoreCase)
+                ? null
+                : vouch.StatusMessage;
+        }
+
+        _settings.TryApplyAgentProvidedBaseUrl(vouch.Value.ApiBaseUrl);
+        _apiClient.AdoptVouchedSession(vouch.Value.Session);
+        return null;
     }
 
     public async Task<string?> SignInAsync(string username, string password)

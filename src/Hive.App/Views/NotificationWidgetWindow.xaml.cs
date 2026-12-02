@@ -14,8 +14,9 @@ public sealed record WidgetPreviewItem(string Title, string MetaText);
 
 public sealed partial class NotificationWidgetWindow : Window, IWidgetHost
 {
-    private const double CollapsedWidthDip = 82.0;
-    private const double CollapsedHeightDip = 34.0;
+    // Square glyph button (Cordon Alert style) that fits inside a standard 48 DIP taskbar.
+    private const double CollapsedWidthDip = 40.0;
+    private const double CollapsedHeightDip = 40.0;
     private const double ExpandedWidthDip = 320.0;
     private const double ExpandedHeightDip = 264.0;
     private const double FlyoutGapDip = 4.0;
@@ -28,10 +29,15 @@ public sealed partial class NotificationWidgetWindow : Window, IWidgetHost
     private readonly DispatcherTimer _autoCollapseTimer;
     private readonly DispatcherTimer _singleTapTimer;
     private readonly DispatcherTimer _placementWatchdogTimer;
+    private readonly DispatcherTimer _zOrderTimer;
+    private ForegroundChangeWatcher? _foregroundWatcher;
+    private bool? _taskbarIsLight;
     private readonly ExperimentalTaskbarDockController _dockController = new(experimentalDockingEnabled: false);
     private TrayIconFallbackHost? _trayFallback;
     private TaskbarSnapshot? _lastSnapshot;
     private PixelRect _collapsedBounds = PixelRect.Empty;
+    private PixelRect _windowBounds = PixelRect.Empty;
+    private PixelRect _bellRegion = PixelRect.Empty;
     private bool _usingTrayFallback;
     private bool _hasShown;
     private bool _hideWhenZero;
@@ -44,7 +50,6 @@ public sealed partial class NotificationWidgetWindow : Window, IWidgetHost
     public TaskbarDockMode CurrentDockMode => _dockController.CurrentMode;
 
     public event EventHandler? OpenNotificationsRequested;
-    public event EventHandler? ExitApplicationRequested;
 
     public NotificationWidgetWindow()
     {
@@ -68,7 +73,19 @@ public sealed partial class NotificationWidgetWindow : Window, IWidgetHost
         };
         _placementWatchdogTimer.Tick += PlacementWatchdogTimer_Tick;
 
+        // Interacting with the taskbar raises it over topmost overlays. Explorer re-raises the taskbar slightly
+        // after activation, so re-assert on foreground changes (immediately and twice more shortly after) and poll
+        // every 250 ms, acting only when a taskbar window is actually above us (Cordon Alert behaviour).
+        _zOrderTimer = new DispatcherTimer
+        {
+            Interval = TimeSpan.FromMilliseconds(250)
+        };
+        _zOrderTimer.Tick += ZOrderTimer_Tick;
+
+        _dockController.PreferredAlignment = DockAlignment.Start;
+
         ConfigureAppWindow();
+        ApplyGlyphTheme();
         ApplyVisualBadgeState();
 
         Activated += NotificationWidgetWindow_Activated;
@@ -157,6 +174,17 @@ public sealed partial class NotificationWidgetWindow : Window, IWidgetHost
             _placementWatchdogTimer.Start();
         }
 
+        if (!_zOrderTimer.IsEnabled)
+        {
+            _zOrderTimer.Start();
+        }
+
+        if (_foregroundWatcher is null)
+        {
+            _foregroundWatcher = new ForegroundChangeWatcher();
+            _foregroundWatcher.ForegroundChanged += ForegroundWatcher_ForegroundChanged;
+        }
+
         RefreshPlacement();
     }
 
@@ -178,7 +206,7 @@ public sealed partial class NotificationWidgetWindow : Window, IWidgetHost
             var snapshot = TaskbarLocator.CapturePrimary();
             _lastSnapshot = snapshot;
 
-            var collapsedW = Math.Max(48, DockGeometryCalculator.DipsToPixels(CollapsedWidthDip, snapshot.Monitor.DpiScale));
+            var collapsedW = Math.Max(28, DockGeometryCalculator.DipsToPixels(CollapsedWidthDip, snapshot.Monitor.DpiScale));
             var collapsedH = Math.Max(28, DockGeometryCalculator.DipsToPixels(CollapsedHeightDip, snapshot.Monitor.DpiScale));
 
             var isFullscreenOrBusy = TaskbarLocator.IsFullscreenOrBusy();
@@ -204,8 +232,26 @@ public sealed partial class NotificationWidgetWindow : Window, IWidgetHost
             }
 
             DeactivateTrayFallback();
-            PositionAppWindow(BadgeState.IsFlyoutOpen ? ComputeExpandedRect(snapshot, decision.Bounds) : decision.Bounds);
+
+            // Always size the window for the open flyout; clip to the bell while collapsed (no resize on click).
+            var windowBounds = ComputeExpandedRect(snapshot, decision.Bounds);
+            if (windowBounds != _windowBounds)
+            {
+                PositionAppWindow(windowBounds);
+                _windowBounds = windowBounds;
+            }
+
+            LayoutBellAndFlyout(snapshot, decision.Bounds, windowBounds);
             AppWindow.Show(false);
+
+            var hwnd = WindowNative.GetWindowHandle(this);
+            // WinUI re-applies its frame/corner settings when the window is shown; keep it a plain borderless popup.
+            TaskbarZOrder.ApplyBorderlessPopupStyle(hwnd);
+            // Owned by the taskbar: Windows keeps an owned window above its owner and raises them together, so
+            // clicking the taskbar never covers the widget, not even for a frame (Cordon Alert docks for the same reason).
+            TaskbarZOrder.EnsureOwnedByTaskbar(hwnd);
+            ApplyBellRegion();
+            ReassertZOrder();
         }
         catch
         {
@@ -230,12 +276,7 @@ public sealed partial class NotificationWidgetWindow : Window, IWidgetHost
 
         BadgeState.IsFlyoutOpen = true;
         FlyoutPanel.Visibility = Visibility.Visible;
-
-        if (_lastSnapshot is { } snapshot && !_collapsedBounds.IsEmpty)
-        {
-            var expanded = ComputeExpandedRect(snapshot, _collapsedBounds);
-            PositionAppWindow(expanded);
-        }
+        ApplyBellRegion();
 
         ResetAutoCollapseTimer();
     }
@@ -257,10 +298,7 @@ public sealed partial class NotificationWidgetWindow : Window, IWidgetHost
             return;
         }
 
-        if (!_collapsedBounds.IsEmpty)
-        {
-            PositionAppWindow(_collapsedBounds);
-        }
+        ApplyBellRegion();
     }
 
     public void Dispose()
@@ -303,6 +341,7 @@ public sealed partial class NotificationWidgetWindow : Window, IWidgetHost
             }
 
             ApplyNoActivateExtendedStyle();
+            TaskbarZOrder.ApplyBorderlessPopupStyle(WindowNative.GetWindowHandle(this));
         }
         catch
         {
@@ -350,25 +389,15 @@ public sealed partial class NotificationWidgetWindow : Window, IWidgetHost
         var gap = Math.Max(2, DockGeometryCalculator.DipsToPixels(FlyoutGapDip, snapshot.Monitor.DpiScale));
 
         var monitor = snapshot.Monitor.MonitorBounds;
-        var x = collapsed.Right - expandedW;
+
+        // Open the flyout away from the nearest screen edge so the glyph button stays exactly where it was:
+        // docked at the left of the taskbar the panel grows rightwards, otherwise leftwards.
+        var growRight = collapsed.X + collapsed.Width / 2 < monitor.X + monitor.Width / 2;
+        var x = growRight ? collapsed.X : collapsed.Right - expandedW;
+        expandedH += gap;
         var y = snapshot.Edge == TaskbarEdge.Top
             ? collapsed.Y
             : collapsed.Bottom - expandedH;
-
-        if (snapshot.Edge == TaskbarEdge.Top)
-        {
-            Grid.SetRow(WidgetPillButton, 0);
-            Grid.SetRow(FlyoutPanel, 1);
-            FlyoutPanel.Margin = new Thickness(0, gap, 0, 0);
-            WidgetPillButton.VerticalAlignment = VerticalAlignment.Top;
-        }
-        else
-        {
-            Grid.SetRow(FlyoutPanel, 0);
-            Grid.SetRow(WidgetPillButton, 1);
-            FlyoutPanel.Margin = new Thickness(0, 0, 0, gap);
-            WidgetPillButton.VerticalAlignment = VerticalAlignment.Bottom;
-        }
 
         var clampedW = Math.Min(expandedW, Math.Max(1, monitor.Width));
         var clampedH = Math.Min(expandedH, Math.Max(1, monitor.Height));
@@ -380,6 +409,42 @@ public sealed partial class NotificationWidgetWindow : Window, IWidgetHost
             Math.Clamp(y, monitor.Y, maxY),
             clampedW,
             clampedH);
+    }
+
+    /// <summary>Places the bell exactly over its docked spot inside the (expanded-size) window and leaves room for it.</summary>
+    private void LayoutBellAndFlyout(TaskbarSnapshot snapshot, PixelRect collapsed, PixelRect window)
+    {
+        var dpi = snapshot.Monitor.DpiScale > 0 ? snapshot.Monitor.DpiScale : 1.0;
+        var gap = Math.Max(2, DockGeometryCalculator.DipsToPixels(FlyoutGapDip, dpi));
+        var offsetX = collapsed.X - window.X;
+        var offsetY = collapsed.Y - window.Y;
+        _bellRegion = new PixelRect(offsetX, offsetY, collapsed.Width, collapsed.Height);
+
+        WidgetPillButton.Margin = new Thickness(offsetX / dpi, offsetY / dpi, 0, 0);
+        FlyoutPanel.Margin = snapshot.Edge == TaskbarEdge.Top
+            ? new Thickness(0, (collapsed.Bottom - window.Y + gap) / dpi, 0, 0)
+            : new Thickness(0, 0, 0, (window.Bottom - collapsed.Y + gap) / dpi);
+    }
+
+    /// <summary>Collapsed: clip the window (rendering and hit-testing) to the bell. Open: show everything.</summary>
+    private void ApplyBellRegion()
+    {
+        try
+        {
+            var hwnd = WindowNative.GetWindowHandle(this);
+            if (BadgeState.IsFlyoutOpen || _bellRegion.IsEmpty)
+            {
+                TaskbarZOrder.ClearWindowRegion(hwnd);
+            }
+            else
+            {
+                TaskbarZOrder.SetWindowRegion(hwnd, _bellRegion.X, _bellRegion.Y, _bellRegion.Width, _bellRegion.Height);
+            }
+        }
+        catch
+        {
+            // Region clipping is best effort.
+        }
     }
 
     private void HideOverlayForSuppression()
@@ -505,6 +570,64 @@ public sealed partial class NotificationWidgetWindow : Window, IWidgetHost
         }
     }
 
+    private int _zOrderTicks;
+
+    private void ZOrderTimer_Tick(object? sender, object e)
+    {
+        if (++_zOrderTicks % 4 == 0)
+        {
+            ApplyGlyphTheme();
+        }
+
+        if (!_disposed && TaskbarZOrder.IsCoveredByTaskbar(WindowNative.GetWindowHandle(this)))
+        {
+            ReassertZOrder();
+        }
+    }
+
+    private void ForegroundWatcher_ForegroundChanged(object? sender, IntPtr foreground)
+    {
+        ReassertZOrder();
+        _ = ReassertAfterAsync(100);
+        _ = ReassertAfterAsync(400);
+    }
+
+    private async Task ReassertAfterAsync(int delayMs)
+    {
+        await Task.Delay(delayMs);
+        DispatcherQueue.TryEnqueue(ReassertZOrder);
+    }
+
+    private void ReassertZOrder()
+    {
+        if (_disposed || !_hasShown || _usingTrayFallback)
+        {
+            return;
+        }
+
+        try
+        {
+            TaskbarZOrder.Reassert(WindowNative.GetWindowHandle(this));
+        }
+        catch
+        {
+            // Z-order hardening is best effort.
+        }
+    }
+
+    /// <summary>The glyph sits on the taskbar, so follow the shell (taskbar) theme rather than the app theme.</summary>
+    private void ApplyGlyphTheme()
+    {
+        var isLight = TaskbarTheme.IsLight();
+        if (_taskbarIsLight == isLight)
+        {
+            return;
+        }
+
+        _taskbarIsLight = isLight;
+        BellGlyph.Fill = new Microsoft.UI.Xaml.Media.SolidColorBrush(isLight ? Microsoft.UI.Colors.Black : Microsoft.UI.Colors.White);
+    }
+
     private void WidgetPillButton_Click(object sender, RoutedEventArgs e)
     {
         _singleTapTimer.Stop();
@@ -537,12 +660,6 @@ public sealed partial class NotificationWidgetWindow : Window, IWidgetHost
     {
         HideFlyout();
         OpenNotificationsRequested?.Invoke(this, EventArgs.Empty);
-    }
-
-    private void ExitApplicationButton_Click(object sender, RoutedEventArgs e)
-    {
-        HideFlyout();
-        ExitApplicationRequested?.Invoke(this, EventArgs.Empty);
     }
 
     private void RootGrid_PointerEntered(object sender, PointerRoutedEventArgs e)
@@ -579,6 +696,16 @@ public sealed partial class NotificationWidgetWindow : Window, IWidgetHost
 
         _placementWatchdogTimer.Stop();
         _placementWatchdogTimer.Tick -= PlacementWatchdogTimer_Tick;
+
+        _zOrderTimer.Stop();
+        _zOrderTimer.Tick -= ZOrderTimer_Tick;
+
+        if (_foregroundWatcher is not null)
+        {
+            _foregroundWatcher.ForegroundChanged -= ForegroundWatcher_ForegroundChanged;
+            _foregroundWatcher.Dispose();
+            _foregroundWatcher = null;
+        }
     }
 
     private static class NativeMethods

@@ -1,0 +1,126 @@
+# Cordon Hive — single-host LAB deployment (plain Docker Compose, no swarm).
+#
+# Differences from docker-stack.yml (production):
+#   * Runs its own PostgreSQL container on an internal-only network (no host port published).
+#   * Uses file-based Compose secrets from ${HIVE_SECRETS_DIR} instead of swarm secrets.
+#   * Enables agent-vouched sign-in: enrolled agents vouch for the logged-in Windows user, so domain
+#     users are signed in with zero prompts even though this server has no AD identity. Only enable
+#     where every enrolled device's local administrators are trusted. See docs/02_Architecture/IDENTITY_SECURITY.md.
+#
+# Usage (on the host, from this directory):
+#   cp lab.env.example lab.env   # then fill in values
+#   docker compose -f docker-compose.lab.yml --env-file lab.env up -d
+#
+# Secrets directory layout (directory 0700, files 0444; the container runs as uid 1654):
+#   db_password, jwt_signing_key, bootstrap_admin_password, vault_master_key, tls_cert, tls_key, internal_ca
+
+name: cordon-hive
+
+services:
+  hive-postgres:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: cordon_hive
+      POSTGRES_USER: hive_app
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_password
+    secrets:
+      - db_password
+    volumes:
+      - hive_pgdata:/var/lib/postgresql/data
+    networks:
+      - hive_internal
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U hive_app -d cordon_hive"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  hive-server:
+    image: ${HIVE_IMAGE:-cordon-hive-server:local}
+    restart: unless-stopped
+    depends_on:
+      hive-postgres:
+        condition: service_healthy
+    ports:
+      - "${HIVE_PUBLISHED_PORT:-5001}:8443"
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ASPNETCORE_URLS: "https://+:8443;http://+:8080"
+      Storage__Provider: "PostgreSQL"
+      Authentication__UserMode: "LocalJwt"
+      BootstrapAdmin__Username: "${HIVE_BOOTSTRAP_ADMIN_USER:-hive-admin}"
+      Tls__CertificatePath: "/run/secrets/tls_cert"
+      Tls__PrivateKeyPath: "/run/secrets/tls_key"
+      ArtifactStorage__RootPath: "/var/lib/hive/artifacts"
+      PackageStorage__RootPath: "/var/lib/hive/artifacts"
+      SSL_CERT_FILE: "/run/secrets/internal_ca"
+      # Connection string is assembled from the DB password secret by the entrypoint below.
+      HIVE_DB_HOST: hive-postgres
+      # Agent-vouched sign-in + AD SID -> role mapping (values come from lab.env).
+      Authentication__AgentVouchedSignIn__Enabled: "${HIVE_AGENT_VOUCHED_SIGNIN:-false}"
+      AdRoleMapping__RoleGroupMappings__Administrator__0: "${HIVE_ADMIN_SID_0:-}"
+      AdRoleMapping__RoleGroupMappings__Administrator__1: "${HIVE_ADMIN_SID_1:-}"
+      AdRoleMapping__RoleGroupMappings__Examiner__0: "${HIVE_EXAMINER_SID_0:-}"
+      AdRoleMapping__AllSitesGroups__0: "${HIVE_ALL_SITES_SID_0:-}"
+      AdRoleMapping__AllSitesGroups__1: "${HIVE_ALL_SITES_SID_1:-}"
+      AdRoleMapping__AllSitesGroups__2: "${HIVE_ALL_SITES_SID_2:-}"
+    entrypoint:
+      - /bin/sh
+      - -c
+      - >-
+        export ConnectionStrings__HivePostgres="Host=$${HIVE_DB_HOST};Port=5432;Database=cordon_hive;Username=hive_app;Password=$$(cat /run/secrets/db_password)";
+        exec dotnet /app/Hive.Server.dll
+    secrets:
+      - db_password
+      - source: jwt_signing_key
+        target: hive_jwt_signing_key
+      - source: bootstrap_admin_password
+        target: hive_bootstrap_admin_password
+      - source: vault_master_key
+        target: hive_vault_master_key
+      - tls_cert
+      - tls_key
+      - internal_ca
+    volumes:
+      - hive_artifacts:/var/lib/hive/artifacts
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - hive_internal
+      - hive_lan
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8080/health/ready || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+secrets:
+  db_password:
+    file: ${HIVE_SECRETS_DIR}/db_password
+  jwt_signing_key:
+    file: ${HIVE_SECRETS_DIR}/jwt_signing_key
+  bootstrap_admin_password:
+    file: ${HIVE_SECRETS_DIR}/bootstrap_admin_password
+  vault_master_key:
+    file: ${HIVE_SECRETS_DIR}/vault_master_key
+  tls_cert:
+    file: ${HIVE_SECRETS_DIR}/tls_cert
+  tls_key:
+    file: ${HIVE_SECRETS_DIR}/tls_key
+  internal_ca:
+    file: ${HIVE_SECRETS_DIR}/internal_ca
+
+volumes:
+  hive_pgdata:
+  hive_artifacts:
+
+networks:
+  hive_internal:
+    internal: true
+  hive_lan:

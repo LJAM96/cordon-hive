@@ -34,6 +34,12 @@ if (!string.IsNullOrWhiteSpace(tlsCertPath) &&
         {
             httpsOptions.ServerCertificate = X509Certificate2.CreateFromPemFile(tlsCertPath, tlsKeyPath);
             httpsOptions.ClientCertificateMode = ClientCertificateMode.AllowCertificate;
+            // Device certificates are generated on the endpoint (self-signed, non-exportable key) and trusted by
+            // the thumbprint pinned at enrollment (one-time token + proof of possession). Kestrel's default
+            // handshake validation requires a CA chain and would abort the TLS connection for those devices
+            // (WinHTTP 12044), so defer validation to the DeviceCert authentication handler, which still
+            // validates the certificate and requires an Active enrolled device for the exact thumbprint.
+            httpsOptions.AllowAnyClientCertificate();
         });
     });
 }
@@ -44,6 +50,8 @@ builder.Services.AddSignalR();
 
 builder.Services.Configure<AdRoleMappingOptions>(
     builder.Configuration.GetSection(AdRoleMappingOptions.SectionName));
+builder.Services.Configure<AgentVouchedSignInOptions>(
+    builder.Configuration.GetSection(AgentVouchedSignInOptions.SectionName));
 builder.Services.Configure<JwtAuthOptions>(
     builder.Configuration.GetSection(JwtAuthOptions.SectionName));
 builder.Services.Configure<PackageStorageOptions>(

@@ -50,6 +50,9 @@ public sealed partial class MainWindow : Window
             Modifiers = Windows.System.VirtualKeyModifiers.Control
         };
         settingsAccelerator.Invoked += SettingsAccelerator_Invoked;
+        // VK 188 (OEM comma) has no WinUI display string; letting WinUI build the accelerator
+        // tooltip ("Ctrl+,") fails inside GetResourceStringIdFromVirtualKey and fail-fasts the app.
+        RootNavigationView.KeyboardAcceleratorPlacementMode = KeyboardAcceleratorPlacementMode.Hidden;
         RootNavigationView.KeyboardAccelerators.Add(settingsAccelerator);
     }
 

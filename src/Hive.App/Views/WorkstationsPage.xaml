@@ -279,6 +279,10 @@
                             DoubleTapped="WorkstationsListView_DoubleTapped"
                             KeyDown="WorkstationsListView_KeyDown"
                             AutomationProperties.Name="Workstations Fleet Table">
+                            <!-- No add/remove animations: lists are reconciled on background refreshes. -->
+                            <ListView.ItemContainerTransitions>
+                                <TransitionCollection />
+                            </ListView.ItemContainerTransitions>
                             <ListView.ItemContainerStyle>
                                 <Style TargetType="ListViewItem">
                                     <Setter Property="HorizontalContentAlignment" Value="Stretch" />

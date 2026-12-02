@@ -51,11 +51,11 @@ mod win32_http {
 
     use hive_protocol::constants::{API_PREFIX, CORRELATION_ID_HEADER};
     use hive_protocol::dto::{
-        AgentWakePermitsResponse, EnrollDeviceRequest, EnrollDeviceResponse,
-        HealthEventBatchRequest, HealthEventBatchResponse, HeartbeatRequest, HeartbeatResponse,
-        InventorySnapshotRequest, InventorySnapshotResponse, MetricsBatchRequest,
-        MetricsBatchResponse, OsObservationRequest, ProblemDetailsDto, ReportWakeAttemptRequest,
-        WakeRequestDto,
+        AgentUserSessionRequest, AgentWakePermitsResponse, EnrollDeviceRequest,
+        EnrollDeviceResponse, HealthEventBatchRequest, HealthEventBatchResponse, HeartbeatRequest,
+        HeartbeatResponse, InventorySnapshotRequest, InventorySnapshotResponse,
+        MetricsBatchRequest, MetricsBatchResponse, OsObservationRequest, ProblemDetailsDto,
+        ReportWakeAttemptRequest, WakeRequestDto,
     };
     use serde::Serialize;
     use serde::de::DeserializeOwned;
@@ -215,28 +215,34 @@ mod win32_http {
             }
             let _req_guard = HInternetGuard(request);
 
-            // Keep `cert_ctx` alive until after WinHttpSendRequest completes.
-            let _cert_guard = if let Some(tp) = cert_thumbprint.filter(|s| !s.trim().is_empty()) {
-                let cert_ctx = find_client_certificate(tp)?;
-                let ok = unsafe {
-                    WinHttpSetOption(
-                        request,
-                        WINHTTP_OPTION_CLIENT_CERT_CONTEXT,
-                        cert_ctx.ctx.cast(),
-                        size_of::<windows_sys::Win32::Security::Cryptography::CERT_CONTEXT>()
-                            as u32,
-                    )
-                };
-                if ok == 0 {
-                    return Err(TransportError::Configuration(format!(
-                        "WinHttpSetOption client certificate failed ({})",
-                        std::io::Error::last_os_error()
-                    )));
-                }
-                Some(cert_ctx)
-            } else {
-                None
+            // Keep `cert_ctx` alive until after the response has been received.
+            let cert_ctx = match cert_thumbprint.filter(|s| !s.trim().is_empty()) {
+                Some(tp) => Some(find_client_certificate(tp)?),
+                None => None,
             };
+            let apply_client_cert =
+                |ctx: &crate::pki::ClientCertContext| -> Result<(), TransportError> {
+                    // SAFETY: Valid request handle; WinHTTP copies/references the CERT_CONTEXT, which outlives the request.
+                    let ok = unsafe {
+                        WinHttpSetOption(
+                            request,
+                            WINHTTP_OPTION_CLIENT_CERT_CONTEXT,
+                            ctx.ctx.cast(),
+                            size_of::<windows_sys::Win32::Security::Cryptography::CERT_CONTEXT>()
+                                as u32,
+                        )
+                    };
+                    if ok == 0 {
+                        return Err(TransportError::Configuration(format!(
+                            "WinHttpSetOption client certificate failed ({})",
+                            std::io::Error::last_os_error()
+                        )));
+                    }
+                    Ok(())
+                };
+            if let Some(ctx) = cert_ctx.as_ref() {
+                apply_client_cert(ctx)?;
+            }
 
             let corr_id = Uuid::new_v4().simple().to_string();
             let headers = if has_body {
@@ -252,31 +258,73 @@ mod win32_http {
                 (payload.as_ptr().cast_mut().cast(), payload.len() as u32)
             };
 
-            // SAFETY: Sends request with optional UTF-8 JSON buffer; payload length fits u32.
-            let sent = unsafe {
-                WinHttpSendRequest(
-                    request,
-                    headers_w.as_ptr(),
-                    headers_w.len() as u32,
-                    opt_ptr,
-                    opt_len,
-                    opt_len,
-                    0,
-                )
-            };
-            if sent == 0 {
-                return Err(TransportError::Transient(format!(
-                    "WinHttpSendRequest failed ({})",
-                    std::io::Error::last_os_error()
-                )));
-            }
+            // ERROR_WINHTTP_CLIENT_AUTH_CERT_NEEDED: WinHTTP never silently proceeds when the server requests a
+            // client certificate. With no certificate configured we explicitly continue without one
+            // (WINHTTP_NO_CLIENT_CERT_CONTEXT) and resend on the same handle, per the documented flow.
+            const ERROR_WINHTTP_CLIENT_AUTH_CERT_NEEDED: i32 = 12044;
+            let mut cert_retry_used = false;
+            loop {
+                // SAFETY: Sends request with optional UTF-8 JSON buffer; payload length fits u32.
+                let sent = unsafe {
+                    WinHttpSendRequest(
+                        request,
+                        headers_w.as_ptr(),
+                        headers_w.len() as u32,
+                        opt_ptr,
+                        opt_len,
+                        opt_len,
+                        0,
+                    )
+                };
+                // SAFETY: Valid request handle after a successful WinHttpSendRequest.
+                let failure = if sent == 0 {
+                    Some(("WinHttpSendRequest", std::io::Error::last_os_error()))
+                } else if unsafe { WinHttpReceiveResponse(request, ptr::null_mut()) } == 0 {
+                    Some(("WinHttpReceiveResponse", std::io::Error::last_os_error()))
+                } else {
+                    None
+                };
 
-            // SAFETY: Valid request handle after WinHttpSendRequest.
-            if unsafe { WinHttpReceiveResponse(request, ptr::null_mut()) } == 0 {
-                return Err(TransportError::Transient(format!(
-                    "WinHttpReceiveResponse failed ({})",
-                    std::io::Error::last_os_error()
-                )));
+                match failure {
+                    None => break,
+                    Some((_, err))
+                        if err.raw_os_error() == Some(ERROR_WINHTTP_CLIENT_AUTH_CERT_NEEDED)
+                            && !cert_retry_used =>
+                    {
+                        cert_retry_used = true;
+                        match cert_ctx.as_ref() {
+                            Some(ctx) => apply_client_cert(ctx)?,
+                            None => {
+                                // SAFETY: Valid request handle; NULL/0 is WINHTTP_NO_CLIENT_CERT_CONTEXT.
+                                let ok = unsafe {
+                                    WinHttpSetOption(
+                                        request,
+                                        WINHTTP_OPTION_CLIENT_CERT_CONTEXT,
+                                        ptr::null_mut(),
+                                        0,
+                                    )
+                                };
+                                if ok == 0 {
+                                    return Err(TransportError::Configuration(format!(
+                                        "WinHttpSetOption(no client certificate) failed ({})",
+                                        std::io::Error::last_os_error()
+                                    )));
+                                }
+                            }
+                        }
+                    }
+                    Some((call, err))
+                        if err.raw_os_error() == Some(ERROR_WINHTTP_CLIENT_AUTH_CERT_NEEDED) =>
+                    {
+                        // Server demanded a certificate we could not present: a configuration problem, not transient.
+                        return Err(TransportError::Configuration(format!(
+                            "{call} failed: server requires a client certificate that was not accepted ({err})"
+                        )));
+                    }
+                    Some((call, err)) => {
+                        return Err(TransportError::Transient(format!("{call} failed ({err})")));
+                    }
+                }
             }
 
             let mut status_code: u32 = 0;
@@ -387,9 +435,17 @@ mod win32_http {
             &self,
             api_base_url: &str,
             request: &EnrollDeviceRequest,
-            _thumbprint_hint: Option<&str>,
+            thumbprint_hint: Option<&str>,
         ) -> Result<EnrollDeviceResponse, TransportError> {
-            self.send_json(api_base_url, "POST", "devices/enroll", None, Some(request))
+            // Present the device certificate being enrolled: the server requests client certificates on every
+            // TLS handshake, and this is the same certificate the PoP signature and pinned thumbprint refer to.
+            self.send_json(
+                api_base_url,
+                "POST",
+                "devices/enroll",
+                thumbprint_hint,
+                Some(request),
+            )
         }
 
         fn send_heartbeat(
@@ -488,6 +544,21 @@ mod win32_http {
                 "agent/health-events",
                 cert_thumbprint,
                 Some(batch),
+            )
+        }
+
+        fn request_user_session(
+            &self,
+            api_base_url: &str,
+            cert_thumbprint: Option<&str>,
+            request: &AgentUserSessionRequest,
+        ) -> Result<serde_json::Value, TransportError> {
+            self.send_json(
+                api_base_url,
+                "POST",
+                "agent/user-sessions",
+                cert_thumbprint,
+                Some(request),
             )
         }
     }

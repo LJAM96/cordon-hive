@@ -296,7 +296,11 @@ public sealed partial class DeploymentsViewModel : ObservableObject, IAuthStateR
 
     public bool IsNotBusy => !IsBusy;
 
-    public Visibility LoadingVisibility => IsBusy ? Visibility.Visible : Visibility.Collapsed;
+    // Skeleton only until the first load completes; later refreshes keep the current content on screen
+    // instead of inserting the skeleton above it (which shifted the layout and read as flashing).
+    private bool _hasCompletedInitialLoad;
+    private bool IsInitialLoad => IsBusy && !_hasCompletedInitialLoad;
+    public Visibility LoadingVisibility => IsInitialLoad ? Visibility.Visible : Visibility.Collapsed;
 
     public bool ReduceMotion => AppThemeService.IsReducedMotionEffective(App.Settings);
 
@@ -340,6 +344,11 @@ public sealed partial class DeploymentsViewModel : ObservableObject, IAuthStateR
 
     partial void OnIsBusyChanged(bool value)
     {
+        if (!value)
+        {
+            _hasCompletedInitialLoad = true;
+        }
+
         OnPropertyChanged(nameof(CanCreateDeployment));
     }
 

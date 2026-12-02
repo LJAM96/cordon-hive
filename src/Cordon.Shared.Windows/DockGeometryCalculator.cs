@@ -1,5 +1,12 @@
 namespace Cordon.Shared.Windows;
 
+/// <summary>Which end of the taskbar an overlay prefers: Start = left (horizontal) / top (vertical), End = right / bottom.</summary>
+public enum DockAlignment
+{
+    End,
+    Start
+}
+
 /// <summary>
 /// Pure, framework-neutral taskbar overlay placement and DPI conversion helpers.
 /// </summary>
@@ -26,7 +33,8 @@ public static class DockGeometryCalculator
         int overlayWidthPx,
         int overlayHeightPx,
         bool isAutoHide,
-        IReadOnlyList<PixelRect>? reservedRegions = null)
+        IReadOnlyList<PixelRect>? reservedRegions = null,
+        DockAlignment alignment = DockAlignment.End)
     {
         ArgumentNullException.ThrowIfNull(monitor);
         if (overlayWidthPx <= 0)
@@ -66,7 +74,7 @@ public static class DockGeometryCalculator
         {
             var taskbar = rawTaskbar.Intersect(bounds);
             if (!taskbar.IsEmpty &&
-                TryPlaceInsideTaskbar(taskbar, bounds, edge, overlayWidthPx, overlayHeightPx, margin, reserved, out var insideRect))
+                TryPlaceInsideTaskbar(taskbar, bounds, edge, overlayWidthPx, overlayHeightPx, margin, reserved, alignment, out var insideRect))
             {
                 return new DockPlacementResult(
                     insideRect,
@@ -82,7 +90,7 @@ public static class DockGeometryCalculator
             ? tb.Intersect(bounds)
             : PixelRect.Empty;
 
-        if (TryPlaceAdjacentToEdge(workArea, bounds, nonAutoHideTaskbar, edge, overlayWidthPx, overlayHeightPx, margin, reserved, out var adjacentRect))
+        if (TryPlaceAdjacentToEdge(workArea, bounds, nonAutoHideTaskbar, edge, overlayWidthPx, overlayHeightPx, margin, reserved, alignment, out var adjacentRect))
         {
             var reason = isAutoHide
                 ? "Auto-hide taskbar: placed adjacent to work area edge."
@@ -100,7 +108,7 @@ public static class DockGeometryCalculator
 
         var fallback = ClampToBounds(
             new PixelRect(
-                workArea.Right - overlayWidthPx - margin,
+                alignment == DockAlignment.Start ? workArea.X + margin : workArea.Right - overlayWidthPx - margin,
                 workArea.Bottom - overlayHeightPx - margin,
                 overlayWidthPx,
                 overlayHeightPx),
@@ -121,6 +129,7 @@ public static class DockGeometryCalculator
         int height,
         int margin,
         IReadOnlyList<PixelRect> reserved,
+        DockAlignment alignment,
         out PixelRect placed)
     {
         if (width > taskbar.Width || height > taskbar.Height)
@@ -132,7 +141,7 @@ public static class DockGeometryCalculator
         if (edge is TaskbarEdge.Bottom or TaskbarEdge.Top)
         {
             var y = taskbar.Y + (taskbar.Height - height) / 2;
-            foreach (var x in GetHorizontalCandidates(taskbar, width, margin, reserved))
+            foreach (var x in GetHorizontalCandidates(taskbar, width, margin, reserved, alignment))
             {
                 var candidate = new PixelRect(x, y, width, height);
                 if (taskbar.Contains(candidate) &&
@@ -147,7 +156,7 @@ public static class DockGeometryCalculator
         else
         {
             var x = taskbar.X + (taskbar.Width - width) / 2;
-            foreach (var y in GetVerticalCandidates(taskbar, height, margin, reserved))
+            foreach (var y in GetVerticalCandidates(taskbar, height, margin, reserved, alignment))
             {
                 var candidate = new PixelRect(x, y, width, height);
                 if (taskbar.Contains(candidate) &&
@@ -173,6 +182,7 @@ public static class DockGeometryCalculator
         int height,
         int margin,
         IReadOnlyList<PixelRect> reserved,
+        DockAlignment alignment,
         out PixelRect placed)
     {
         if (edge is TaskbarEdge.Bottom or TaskbarEdge.Top)
@@ -181,7 +191,7 @@ public static class DockGeometryCalculator
                 ? workArea.Bottom - height - margin
                 : workArea.Y + margin;
 
-            foreach (var x in GetHorizontalCandidates(workArea, width, margin, reserved))
+            foreach (var x in GetHorizontalCandidates(workArea, width, margin, reserved, alignment))
             {
                 var candidate = new PixelRect(x, y, width, height);
                 if (IsValidAdjacentCandidate(candidate, monitorBounds, excludedTaskbar, reserved))
@@ -193,7 +203,7 @@ public static class DockGeometryCalculator
 
             // Retry without outer margin if work area is tight
             var tightY = edge == TaskbarEdge.Bottom ? workArea.Bottom - height : workArea.Y;
-            foreach (var x in GetHorizontalCandidates(workArea, width, 0, reserved))
+            foreach (var x in GetHorizontalCandidates(workArea, width, 0, reserved, alignment))
             {
                 var candidate = new PixelRect(x, tightY, width, height);
                 if (IsValidAdjacentCandidate(candidate, monitorBounds, excludedTaskbar, reserved))
@@ -209,7 +219,7 @@ public static class DockGeometryCalculator
                 ? workArea.X + margin
                 : workArea.Right - width - margin;
 
-            foreach (var y in GetVerticalCandidates(workArea, height, margin, reserved))
+            foreach (var y in GetVerticalCandidates(workArea, height, margin, reserved, alignment))
             {
                 var candidate = new PixelRect(x, y, width, height);
                 if (IsValidAdjacentCandidate(candidate, monitorBounds, excludedTaskbar, reserved))
@@ -220,7 +230,7 @@ public static class DockGeometryCalculator
             }
 
             var tightX = edge == TaskbarEdge.Left ? workArea.X : workArea.Right - width;
-            foreach (var y in GetVerticalCandidates(workArea, height, 0, reserved))
+            foreach (var y in GetVerticalCandidates(workArea, height, 0, reserved, alignment))
             {
                 var candidate = new PixelRect(tightX, y, width, height);
                 if (IsValidAdjacentCandidate(candidate, monitorBounds, excludedTaskbar, reserved))
@@ -250,10 +260,36 @@ public static class DockGeometryCalculator
         PixelRect container,
         int width,
         int margin,
-        IReadOnlyList<PixelRect> reserved)
+        IReadOnlyList<PixelRect> reserved,
+        DockAlignment alignment)
     {
         var rightMost = container.Right - width - margin;
         var leftMost = container.X + margin;
+
+        if (alignment == DockAlignment.Start)
+        {
+            yield return leftMost;
+            yield return container.X;
+
+            foreach (var r in reserved.OrderBy(r => r.X))
+            {
+                yield return r.Right + margin;
+                yield return r.Right;
+                yield return r.X - width - margin;
+                yield return r.X - width;
+            }
+
+            yield return rightMost;
+            yield return container.Right - width;
+
+            var startStep = Math.Max(8, width / 2);
+            for (var x = leftMost + startStep; x <= rightMost; x += startStep)
+            {
+                yield return x;
+            }
+
+            yield break;
+        }
 
         yield return rightMost;
         yield return container.Right - width;
@@ -282,10 +318,36 @@ public static class DockGeometryCalculator
         PixelRect container,
         int height,
         int margin,
-        IReadOnlyList<PixelRect> reserved)
+        IReadOnlyList<PixelRect> reserved,
+        DockAlignment alignment)
     {
         var bottomMost = container.Bottom - height - margin;
         var topMost = container.Y + margin;
+
+        if (alignment == DockAlignment.Start)
+        {
+            yield return topMost;
+            yield return container.Y;
+
+            foreach (var r in reserved.OrderBy(r => r.Y))
+            {
+                yield return r.Bottom + margin;
+                yield return r.Bottom;
+                yield return r.Y - height - margin;
+                yield return r.Y - height;
+            }
+
+            yield return bottomMost;
+            yield return container.Bottom - height;
+
+            var startStep = Math.Max(8, height / 2);
+            for (var y = topMost + startStep; y <= bottomMost; y += startStep)
+            {
+                yield return y;
+            }
+
+            yield break;
+        }
 
         yield return bottomMost;
         yield return container.Bottom - height;

@@ -115,6 +115,13 @@ public sealed class HiveApiClient : IDisposable
         return result;
     }
 
+    /// <summary>Adopts a session issued through agent-vouched sign-in (same storage path as password login).</summary>
+    public void AdoptVouchedSession(LoginResponse session)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        StoreSessionTokens(session.AccessToken, session.RefreshToken, session.RefreshTokenExpiresAtUtc);
+    }
+
     public Task<ApiResult<LoginResponse>> RefreshAsync(CancellationToken ct = default) =>
         RefreshCoreAsync(expectedAccessToken: null, ct);
 

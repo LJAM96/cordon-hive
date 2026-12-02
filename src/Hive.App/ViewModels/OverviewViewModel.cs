@@ -1,3 +1,4 @@
+using Cordon.Shared.Windows;
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -126,10 +127,13 @@ public sealed partial class OverviewViewModel : ObservableObject, IAuthStateRese
 
     public bool ReduceMotion => AppThemeService.IsReducedMotionEffective(_settings);
 
-    public Visibility LoadingVisibility => IsLoading ? Visibility.Visible : Visibility.Collapsed;
-    public Visibility SupervisorVisibility => !IsLoading && IsSupervisorView ? Visibility.Visible : Visibility.Collapsed;
-    public Visibility ExaminerVisibility => !IsLoading && IsExaminerView ? Visibility.Visible : Visibility.Collapsed;
-    public Visibility UnauthenticatedEmptyVisibility => !IsLoading && !IsSupervisorView && !IsExaminerView ? Visibility.Visible : Visibility.Collapsed;
+    // The skeleton is for the first load only. Background refreshes (realtime hints fire on every agent heartbeat)
+    // update the existing dashboard in place instead of collapsing it, which read as constant flashing.
+    private bool IsInitialLoad => IsLoading && !HasLoadedOnce;
+    public Visibility LoadingVisibility => IsInitialLoad ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility SupervisorVisibility => !IsInitialLoad && IsSupervisorView ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility ExaminerVisibility => !IsInitialLoad && IsExaminerView ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility UnauthenticatedEmptyVisibility => !IsInitialLoad && !IsSupervisorView && !IsExaminerView ? Visibility.Visible : Visibility.Collapsed;
     public Visibility EmptyAttentionVisibility => AttentionItems.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
 
     public ObservableCollection<OverviewAttentionItem> AttentionItems { get; } = [];
@@ -336,12 +340,12 @@ public sealed partial class OverviewViewModel : ObservableObject, IAuthStateRese
             TrendRangeLabel = "No online workstations reporting";
         }
 
-        // Requires Attention Queue
-        AttentionItems.Clear();
+        // Requires Attention Queue (reconciled in place so unchanged rows are not re-created on every refresh)
+        var attention = new List<OverviewAttentionItem>();
         foreach (var d in warnDevices.OrderByDescending(x => x.FullestVolumeUsedPercent).Take(4))
         {
             var isCrit = d.FullestVolumeUsedPercent >= critPct;
-            AttentionItems.Add(new OverviewAttentionItem(
+            attention.Add(new OverviewAttentionItem(
                 isCrit ? "Critical" : "Warning",
                 "\uEDA2",
                 isCrit ? UiTone.Critical : UiTone.Warning,
@@ -353,7 +357,7 @@ public sealed partial class OverviewViewModel : ObservableObject, IAuthStateRese
 
         foreach (var d in devices.Where(x => string.Equals(x.ConnectivityState, "Stale", StringComparison.OrdinalIgnoreCase)).Take(3))
         {
-            AttentionItems.Add(new OverviewAttentionItem(
+            attention.Add(new OverviewAttentionItem(
                 "Stale",
                 "\uE7BA",
                 UiTone.Warning,
@@ -365,7 +369,7 @@ public sealed partial class OverviewViewModel : ObservableObject, IAuthStateRese
 
         if (unresolved > 0)
         {
-            AttentionItems.Add(new OverviewAttentionItem(
+            attention.Add(new OverviewAttentionItem(
                 "Action",
                 "\uEA8F",
                 UiTone.Accent,
@@ -376,7 +380,7 @@ public sealed partial class OverviewViewModel : ObservableObject, IAuthStateRese
 
         if (highTickets > 0)
         {
-            AttentionItems.Add(new OverviewAttentionItem(
+            attention.Add(new OverviewAttentionItem(
                 "Support",
                 "\uE8F2",
                 UiTone.Critical,
@@ -384,6 +388,8 @@ public sealed partial class OverviewViewModel : ObservableObject, IAuthStateRese
                 "Open Support queue to triage",
                 MainViewModel.PageKeys.Support));
         }
+
+        AttentionItems.ReconcileTo(attention);
 
         StatusBannerText = devicesTask.Result.IsSuccess
             ? string.Empty
@@ -457,10 +463,10 @@ public sealed partial class OverviewViewModel : ObservableObject, IAuthStateRese
             : 0;
         ExaminerActionsValue = $"{unresolved} alerts · {openTickets} tickets";
 
-        AttentionItems.Clear();
+        var attention = new List<OverviewAttentionItem>();
         if (unresolved > 0)
         {
-            AttentionItems.Add(new OverviewAttentionItem(
+            attention.Add(new OverviewAttentionItem(
                 "Action",
                 "\uEA8F",
                 UiTone.Accent,
@@ -471,7 +477,7 @@ public sealed partial class OverviewViewModel : ObservableObject, IAuthStateRese
 
         if (ipc.IsAvailable && ipc.Value is { PendingQueueCount: > 0 } ipcQueue)
         {
-            AttentionItems.Add(new OverviewAttentionItem(
+            attention.Add(new OverviewAttentionItem(
                 "Queue",
                 "\uE896",
                 UiTone.Warning,
@@ -479,6 +485,8 @@ public sealed partial class OverviewViewModel : ObservableObject, IAuthStateRese
                 "Drains automatically when LAN server connectivity resumes",
                 MainViewModel.PageKeys.Resources));
         }
+
+        AttentionItems.ReconcileTo(attention);
     }
 
     private void NotifyVisibilities()

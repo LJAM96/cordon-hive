@@ -8,6 +8,7 @@ using Hive.Domain.Identity;
 using Hive.Infrastructure.Repositories;
 using Hive.Server.Authentication;
 using Hive.Server.Middleware;
+using Microsoft.Extensions.Options;
 
 namespace Hive.Server.Endpoints;
 
@@ -23,6 +24,9 @@ public static class AuthAndUserEndpoints
 
         api.MapPost("/auth/refresh", Refresh)
             .AllowAnonymous();
+
+        api.MapPost("/agent/user-sessions", CreateAgentVouchedSession)
+            .RequireAuthorization(HiveAuthPolicies.DeviceOnly);
 
         api.MapPost("/auth/logout", Logout)
             .RequireAuthorization(HiveAuthPolicies.UserOnly);
@@ -186,6 +190,178 @@ public static class AuthAndUserEndpoints
                     ? null
                     : JsonSerializer.Serialize(new { clientLabel = request.ClientLabel.Trim() })),
             cancellationToken);
+
+        return Results.Ok(response);
+    }
+
+    /// <summary>
+    /// Agent-vouched sign-in: an enrolled device vouches for the Windows user on its local pipe. Roles come
+    /// exclusively from <see cref="AdRoleMappingOptions"/>; a just-in-time <c>ad:&lt;SID&gt;</c> account is
+    /// created or re-synced on every call so group changes take effect at the next sign-in.
+    /// </summary>
+    private static async Task<IResult> CreateAgentVouchedSession(
+        AgentUserSessionRequest request,
+        HttpContext context,
+        IUserAccountRepository userRepository,
+        IAuditRepository auditRepository,
+        JwtTokenService jwtTokenService,
+        IOptionsMonitor<AgentVouchedSignInOptions> vouchOptions,
+        IOptionsMonitor<AdRoleMappingOptions> roleMappingOptions,
+        TimeProvider timeProvider,
+        CancellationToken cancellationToken)
+    {
+        var options = vouchOptions.CurrentValue;
+        if (!options.Enabled)
+        {
+            return HiveApiEndpoints.Problem(
+                StatusCodes.Status404NotFound,
+                "Agent-vouched sign-in disabled",
+                "Agent-vouched sign-in is not enabled on this server.");
+        }
+
+        var deviceId = context.User.FindFirstValue(HiveClaimTypes.DeviceId) ?? "unknown";
+        var deviceHostname = context.User.FindFirstValue(ClaimTypes.Name) ?? "unknown";
+        var nowUtc = timeProvider.GetUtcNow();
+        var correlationId = CorrelationIdMiddleware.GetCorrelationId(context);
+
+        if (!AgentVouchedAccounts.IsValidAccountSid(request.UserSid))
+        {
+            return HiveApiEndpoints.ValidationProblem("UserSid must be a Windows account SID (S-1-5-21-...).");
+        }
+
+        var userSid = request.UserSid.Trim().ToUpperInvariant();
+        var groupSids = (request.GroupSids ?? Array.Empty<string>())
+            .Where(g => !string.IsNullOrWhiteSpace(g))
+            .Select(g => g.Trim().ToUpperInvariant())
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+
+        if (groupSids.Length > Math.Max(1, options.MaxGroupSids))
+        {
+            return HiveApiEndpoints.ValidationProblem($"At most {options.MaxGroupSids} group SIDs are accepted.");
+        }
+
+        if (groupSids.Any(g => !AgentVouchedAccounts.IsValidGroupSid(g)))
+        {
+            return HiveApiEndpoints.ValidationProblem("GroupSids must contain only Windows SIDs.");
+        }
+
+        var mapping = AdRoleMapper.Map(roleMappingOptions.CurrentValue, userSid, groupSids);
+        var username = AgentVouchedAccounts.UsernameFor(userSid);
+        var displayName = AgentVouchedAccounts.ResolveDisplayName(request.AccountName, userSid);
+        var existing = await userRepository.GetByUsernameAsync(username, cancellationToken);
+
+        async Task AuditAsync(string action, string outcome, string targetId, object details) =>
+            await auditRepository.AppendAsync(
+                AuditEvent.Create(
+                    "Device",
+                    deviceId,
+                    action,
+                    "UserAccount",
+                    targetId,
+                    outcome,
+                    null,
+                    correlationId,
+                    nowUtc,
+                    JsonSerializer.Serialize(details)),
+                cancellationToken);
+
+        if (!mapping.HasAnyRole)
+        {
+            if (existing is not null)
+            {
+                // Removed from every mapped group: strip roles and kill outstanding sessions immediately.
+                await userRepository.UpdateAsync(
+                    existing.UserId, displayName, new HashSet<HiveRole>(), new HashSet<string>(), false,
+                    null, null, null, nowUtc, cancellationToken);
+                await userRepository.RevokeAllUserRefreshTokensAsync(existing.UserId, nowUtc, cancellationToken);
+            }
+
+            await AuditAsync(
+                "UserVouchedSignInDenied",
+                "Failure",
+                existing?.UserId.ToString("D") ?? "unknown",
+                new { reason = "NoMappedRoles", userSid, deviceHostname, groupCount = groupSids.Length });
+
+            return HiveApiEndpoints.ForbiddenProblem("No Hive role is mapped to this Windows account or its groups.");
+        }
+
+        UserAccount? user;
+        if (existing is null)
+        {
+            var candidate = new UserAccount(
+                Guid.NewGuid(),
+                username,
+                UserAccount.NormalizeUsername(username),
+                displayName,
+                AgentVouchedAccounts.ExternalPasswordHashSentinel,
+                mapping.Roles,
+                mapping.SiteIds,
+                mapping.AllSitesAccess,
+                IsActive: true,
+                MustChangePassword: false,
+                FailedLoginCount: 0,
+                LockedUntilUtc: null,
+                CreatedAtUtc: nowUtc,
+                UpdatedAtUtc: nowUtc);
+
+            // A concurrent first sign-in may win the insert; fall back to re-syncing the winner's row.
+            user = await userRepository.CreateAsync(candidate, cancellationToken)
+                ? candidate
+                : await userRepository.GetByUsernameAsync(username, cancellationToken);
+            existing = ReferenceEquals(user, candidate) ? null : user;
+        }
+        else
+        {
+            user = existing;
+        }
+
+        if (user is null)
+        {
+            return HiveApiEndpoints.Problem(
+                StatusCodes.Status500InternalServerError,
+                "Provisioning failed",
+                "The vouched user account could not be provisioned.");
+        }
+
+        if (existing is not null)
+        {
+            if (!existing.IsActive)
+            {
+                await AuditAsync(
+                    "UserVouchedSignInDenied",
+                    "Failure",
+                    existing.UserId.ToString("D"),
+                    new { reason = "AccountDisabled", userSid, deviceHostname });
+                return HiveApiEndpoints.ForbiddenProblem("This Hive account has been disabled by an administrator.");
+            }
+
+            user = await userRepository.UpdateAsync(
+                existing.UserId, displayName, mapping.Roles, mapping.SiteIds, mapping.AllSitesAccess,
+                null, null, null, nowUtc, cancellationToken) ?? existing;
+        }
+
+        await userRepository.RecordLoginSuccessAsync(user.UserId, nowUtc, cancellationToken);
+
+        var response = await IssueSessionTokensAsync(
+            user,
+            $"agent-vouched:{deviceHostname}",
+            nowUtc,
+            userRepository,
+            jwtTokenService,
+            cancellationToken);
+
+        await AuditAsync(
+            "UserVouchedSignInSucceeded",
+            "Success",
+            user.UserId.ToString("D"),
+            new
+            {
+                userSid,
+                deviceHostname,
+                roles = user.Roles.Select(r => r.ToString()).OrderBy(r => r, StringComparer.Ordinal).ToArray(),
+                allSitesAccess = user.AllSitesAccess
+            });
 
         return Results.Ok(response);
     }
@@ -380,6 +556,12 @@ public static class AuthAndUserEndpoints
         if (string.IsNullOrWhiteSpace(request.Username) || string.IsNullOrWhiteSpace(request.DisplayName))
         {
             return HiveApiEndpoints.ValidationProblem("Username and DisplayName are required.");
+        }
+
+        if (AgentVouchedAccounts.IsReservedUsername(request.Username))
+        {
+            return HiveApiEndpoints.ValidationProblem(
+                $"Usernames starting with '{AgentVouchedAccounts.UsernamePrefix}' are reserved for Windows (agent-vouched) accounts.");
         }
 
         var (isValidPassword, passwordError) = PasswordPolicy.Validate(request.InitialPassword);

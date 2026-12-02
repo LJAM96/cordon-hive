@@ -14,6 +14,27 @@ public sealed class AppSettings
     };
 
     public string BaseUrl { get; private set; } = DefaultBaseUrl;
+
+    /// <summary>True when the URL came from appsettings.json, user settings, or the Settings page.</summary>
+    public bool IsBaseUrlExplicitlyConfigured { get; private set; }
+
+    /// <summary>
+    /// Zero-touch provisioning: when no URL was configured explicitly, use the server URL the local agent is
+    /// enrolled against. Session-only (never persisted), so re-enrolling the agent elsewhere just works.
+    /// </summary>
+    public bool TryApplyAgentProvidedBaseUrl(string? agentBaseUrl)
+    {
+        if (IsBaseUrlExplicitlyConfigured ||
+            string.IsNullOrWhiteSpace(agentBaseUrl) ||
+            !Uri.TryCreate(agentBaseUrl.Trim(), UriKind.Absolute, out var uri) ||
+            uri.Scheme != Uri.UriSchemeHttps)
+        {
+            return false;
+        }
+
+        BaseUrl = uri.ToString().TrimEnd('/');
+        return true;
+    }
     public int RequestTimeoutSeconds { get; private set; } = DefaultTimeoutSeconds;
     public bool EnableExperimentalTaskbarDocking { get; set; } = false;
     public UiPreferencesSnapshot UiPreferences { get; set; } = new();
@@ -48,6 +69,7 @@ public sealed class AppSettings
         }
 
         BaseUrl = uri.ToString().TrimEnd('/');
+        IsBaseUrlExplicitlyConfigured = true;
         validationError = null;
         return true;
     }
@@ -76,7 +98,8 @@ public sealed class AppSettings
 
             var payload = new PersistedAppSettings(
                 new PersistedHiveServerSection(
-                    BaseUrl,
+                    // Never persist an agent-provided URL; it must keep tracking the agent's enrollment.
+                    IsBaseUrlExplicitlyConfigured ? BaseUrl : null,
                     RequestTimeoutSeconds,
                     EnableExperimentalTaskbarDocking),
                 EnableExperimentalTaskbarDocking,
@@ -118,9 +141,13 @@ public sealed class AppSettings
             if (doc.RootElement.TryGetProperty("HiveServer", out var serverSection))
             {
                 if (serverSection.TryGetProperty("BaseUrl", out var urlProp) &&
-                    urlProp.ValueKind == JsonValueKind.String)
+                    urlProp.ValueKind == JsonValueKind.String &&
+                    settings.TrySetBaseUrl(urlProp.GetString(), out _) &&
+                    string.Equals(settings.BaseUrl, DefaultBaseUrl, StringComparison.OrdinalIgnoreCase))
                 {
-                    settings.TrySetBaseUrl(urlProp.GetString(), out _);
+                    // Earlier builds persisted the built-in default on every save; it is not an explicit choice
+                    // and must not block agent-provided server URLs.
+                    settings.IsBaseUrlExplicitlyConfigured = false;
                 }
 
                 if (serverSection.TryGetProperty("RequestTimeoutSeconds", out var timeoutProp) &&
@@ -155,7 +182,7 @@ public sealed class AppSettings
     }
 
     private sealed record PersistedHiveServerSection(
-        string BaseUrl,
+        string? BaseUrl,
         int RequestTimeoutSeconds,
         bool EnableExperimentalTaskbarDocking);
 

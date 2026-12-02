@@ -140,6 +140,10 @@
                                 SelectionMode="None"
                                 IsItemClickEnabled="True"
                                 ItemClick="AttentionList_ItemClick">
+                                <!-- No add/remove animations: lists are reconciled on background refreshes. -->
+                                <ListView.ItemContainerTransitions>
+                                    <TransitionCollection />
+                                </ListView.ItemContainerTransitions>
                                 <ListView.ItemTemplate>
                                     <DataTemplate x:DataType="vm:OverviewAttentionItem">
                                         <Border Padding="8,6" CornerRadius="6" Margin="0,2" Background="{ThemeResource HiveSurfaceSubtleBrush}">

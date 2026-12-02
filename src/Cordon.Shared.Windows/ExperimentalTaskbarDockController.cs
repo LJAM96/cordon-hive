@@ -26,6 +26,9 @@ public sealed class ExperimentalTaskbarDockController
 
     public bool IsExperimentalDockingEnabled { get; private set; }
 
+    /// <summary>Preferred end of the taskbar for the overlay (default: end, next to the notification area).</summary>
+    public DockAlignment PreferredAlignment { get; set; } = DockAlignment.End;
+
     public TaskbarDockMode CurrentMode { get; private set; } = TaskbarDockMode.OverlayFallback;
 
     public TaskbarDockDecision? LastDecision { get; private set; }
@@ -81,7 +84,9 @@ public sealed class ExperimentalTaskbarDockController
                 snapshot.Edge,
                 widthPx,
                 heightPx,
-                snapshot.IsAutoHide);
+                snapshot.IsAutoHide,
+                reservedRegions: null,
+                PreferredAlignment);
 
             TaskbarDockMode mode;
             if (IsExperimentalDockingEnabled &&

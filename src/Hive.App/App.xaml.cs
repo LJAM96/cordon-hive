@@ -19,7 +19,7 @@ public partial class App : Application
     public static UserNotificationCache NotificationCache { get; } = new();
     public static UserSupportDraftStore SupportDraftStore { get; } = new();
     public static AppToastNotifier ToastNotifier { get; } = new();
-    public static MainViewModel MainViewModel { get; } = new(ApiClient, Settings, SignalRService);
+    public static MainViewModel MainViewModel { get; } = new(ApiClient, Settings, SignalRService, LocalAgentIpcClient);
     public static OverviewViewModel OverviewViewModel { get; } = new(ApiClient, LocalAgentIpcClient, MainViewModel, Settings);
     public static UsersViewModel UsersViewModel { get; } = new(ApiClient, MainViewModel, Settings);
     public static WorkstationsViewModel WorkstationsViewModel { get; } = new(ApiClient, MainViewModel, Settings);
@@ -41,7 +41,9 @@ public partial class App : Application
 
     public App()
     {
+        AppDomain.CurrentDomain.UnhandledException += CurrentDomain_UnhandledException;
         InitializeComponent();
+        UnhandledException += App_UnhandledException;
 
         RegisterResettable(OverviewViewModel);
         RegisterResettable(UsersViewModel);
@@ -67,6 +69,34 @@ public partial class App : Application
         MainViewModel.RealtimeStateHintsReceived += (_, _) => HandleRealtimeHints();
     }
 
+    private static void App_UnhandledException(object sender, Microsoft.UI.Xaml.UnhandledExceptionEventArgs e)
+    {
+        WriteCrashLog("WinUI UnhandledException", e.Message, e.Exception);
+    }
+
+    private static void CurrentDomain_UnhandledException(object sender, System.UnhandledExceptionEventArgs e)
+    {
+        WriteCrashLog("AppDomain UnhandledException", (e.ExceptionObject as Exception)?.Message, e.ExceptionObject as Exception);
+    }
+
+    private static void WriteCrashLog(string source, string? message, Exception? exception)
+    {
+        try
+        {
+            var dir = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "CordonHive");
+            Directory.CreateDirectory(dir);
+            var logPath = Path.Combine(dir, "last-crash.log");
+            var content = $"[{DateTimeOffset.UtcNow:O}] {source}\nMessage: {message}\nHResult: 0x{exception?.HResult ?? 0:X8}\nType: {exception?.GetType().FullName}\n{exception}\n";
+            File.WriteAllText(logPath, content);
+        }
+        catch
+        {
+            // Ignore crash logger I/O errors.
+        }
+    }
+
     private static void RegisterResettable(object viewModel)
     {
         if (viewModel is IAuthStateResettable resettable)
@@ -77,19 +107,34 @@ public partial class App : Application
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
-        ToastNotifier.Initialize();
-        ToastNotifier.NotificationActivated += ToastNotifier_NotificationActivated;
+        try
+        {
+            ToastNotifier.Initialize();
+            ToastNotifier.NotificationActivated += ToastNotifier_NotificationActivated;
 
-        var mainWindow = new MainWindow(MainViewModel);
-        _mainWindow = mainWindow;
-        MainWindowInstance = mainWindow;
-        AppThemeService.ApplyToWindow(mainWindow, Settings.UiPreferences.ThemePreference);
-        mainWindow.ApplyBackdropFallback();
-        mainWindow.AppWindow.Closing += MainWindow_AppWindowClosing;
-        mainWindow.Closed += MainWindow_Closed;
-        _mainWindow.Activate();
+            var mainWindow = new MainWindow(MainViewModel);
+            _mainWindow = mainWindow;
+            MainWindowInstance = mainWindow;
+            AppThemeService.ApplyToWindow(mainWindow, Settings.UiPreferences.ThemePreference);
+            mainWindow.ApplyBackdropFallback();
+            mainWindow.AppWindow.Closing += MainWindow_AppWindowClosing;
+            mainWindow.Closed += MainWindow_Closed;
+            _mainWindow.Activate();
 
-        EnsureNotificationWidgetVisible();
+            try
+            {
+                EnsureNotificationWidgetVisible();
+            }
+            catch (Exception ex)
+            {
+                WriteCrashLog("EnsureNotificationWidgetVisible", ex.Message, ex);
+            }
+        }
+        catch (Exception ex)
+        {
+            WriteCrashLog("OnLaunched", ex.Message, ex);
+            throw;
+        }
     }
 
     public static void ApplyThemePreferences()
@@ -168,7 +213,6 @@ public partial class App : Application
         var widget = new NotificationWidgetWindow();
         widget.SetExperimentalDockingEnabled(Settings.EnableExperimentalTaskbarDocking);
         widget.OpenNotificationsRequested += (_, _) => ActivateMainWindowToNotifications();
-        widget.ExitApplicationRequested += (_, _) => ExitApplication();
         widget.Closed += (_, _) =>
         {
             if (ReferenceEquals(_widgetWindow, widget))

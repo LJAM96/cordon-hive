@@ -77,7 +77,19 @@ public sealed partial class OperationsViewModel : ObservableObject, IAuthStateRe
     public partial bool IsBusy { get; set; }
 
     public bool IsNotBusy => !IsBusy;
-    public Visibility LoadingVisibility => IsBusy ? Visibility.Visible : Visibility.Collapsed;
+    // Skeleton only until the first load completes; later refreshes keep the current content on screen
+    // instead of inserting the skeleton above it (which shifted the layout and read as flashing).
+    private bool _hasCompletedInitialLoad;
+    private bool IsInitialLoad => IsBusy && !_hasCompletedInitialLoad;
+    public Visibility LoadingVisibility => IsInitialLoad ? Visibility.Visible : Visibility.Collapsed;
+
+    partial void OnIsBusyChanged(bool value)
+    {
+        if (!value)
+        {
+            _hasCompletedInitialLoad = true;
+        }
+    }
     public bool ReduceMotion => AppThemeService.IsReducedMotionEffective(App.Settings);
 
     [ObservableProperty]
@@ -110,8 +122,8 @@ public sealed partial class OperationsViewModel : ObservableObject, IAuthStateRe
     [ObservableProperty]
     public partial Visibility ReleaseLockControlsVisibility { get; set; } = Visibility.Collapsed;
 
-    public Visibility EmptyActiveVisibility => !IsBusy && ActiveOperations.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-    public Visibility EmptyHistoryVisibility => !IsBusy && HistoryOperations.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility EmptyActiveVisibility => !IsInitialLoad && ActiveOperations.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility EmptyHistoryVisibility => !IsInitialLoad && HistoryOperations.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
 
     public OperationsViewModel(HiveApiClient apiClient, MainViewModel mainViewModel)
     {

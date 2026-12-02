@@ -63,6 +63,22 @@ public sealed class LocalAgentIpcClient
             cancellationToken);
     }
 
+    /// <summary>
+    /// Agent-vouched sign-in. The agent identifies this process's Windows user through OS impersonation
+    /// (no payload is sent), vouches for it to the server with the device certificate, and returns the
+    /// issued session plus the server URL it is enrolled against.
+    /// </summary>
+    public Task<LocalIpcResult<IpcUserSessionResponse>> RequestUserSessionAsync(
+        CancellationToken cancellationToken = default) =>
+        SendRequestAsync<IpcUserSessionResponse>(
+            IpcMessageTypes.RequestUserSession,
+            "{}",
+            cancellationToken,
+            UserSessionOperationTimeoutMs);
+
+    // The agent makes a server round-trip (WinHTTP 15 s timeout) while servicing request_user_session.
+    private const int UserSessionOperationTimeoutMs = 20000;
+
     private Task<LocalIpcResult<T>> SendRequestAsync<T>(
         string messageType,
         CancellationToken cancellationToken) =>
@@ -71,12 +87,13 @@ public sealed class LocalAgentIpcClient
     private async Task<LocalIpcResult<T>> SendRequestAsync<T>(
         string messageType,
         string payloadJson,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        int operationTimeoutMs = OperationTimeoutMs)
     {
         try
         {
             using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            timeoutCts.CancelAfter(_connectTimeoutMs + OperationTimeoutMs);
+            timeoutCts.CancelAfter(_connectTimeoutMs + operationTimeoutMs);
 
             await using var pipe = new NamedPipeClientStream(
                 ".",

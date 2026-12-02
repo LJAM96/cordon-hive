@@ -10,8 +10,18 @@ public static class IpcMessageTypes
     public const string RequestEligibleUpdate = "request_eligible_update";
     public const string BrokerInstall = "broker_install";
     public const string GetResilienceStatus = "get_resilience_status";
+    public const string RequestUserSession = "request_user_session";
     public const string Error = "error";
 }
+
+/// <summary>
+/// Agent-vouched sign-in result returned over the local user pipe. The agent derives the caller
+/// identity (SID, groups, account name) from OS impersonation, forwards it to the server over its
+/// device-certificate channel, and relays the issued session back to the calling process only.
+/// </summary>
+public sealed record IpcUserSessionResponse(
+    string ApiBaseUrl,
+    LoginResponse Session);
 
 public sealed record IpcEnvelope(
     int Version,

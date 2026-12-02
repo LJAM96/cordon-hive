@@ -309,7 +309,9 @@ public sealed partial class NotificationsViewModel : ObservableObject, IAuthStat
 
     public bool IsNotBusy => !IsBusy;
 
-    public Visibility LoadingVisibility => IsBusy ? Visibility.Visible : Visibility.Collapsed;
+    // Skeleton only until the first sync completes; realtime-triggered re-syncs update the lists in place.
+    private bool _hasCompletedInitialLoad;
+    public Visibility LoadingVisibility => IsBusy && !_hasCompletedInitialLoad ? Visibility.Visible : Visibility.Collapsed;
 
     public bool ReduceMotion => AppThemeService.IsReducedMotionEffective(App.Settings);
 
@@ -453,6 +455,7 @@ public sealed partial class NotificationsViewModel : ObservableObject, IAuthStat
         }
         finally
         {
+            _hasCompletedInitialLoad = true;
             IsBusy = false;
         }
     }
@@ -762,14 +765,20 @@ public sealed partial class NotificationsViewModel : ObservableObject, IAuthStat
         var devicesTask = _apiClient.GetWorkstationsAsync();
         await Task.WhenAll(adminTask, usersTask, devicesTask);
 
-        PublishedNotifications.Clear();
         var adminResult = adminTask.Result;
         if (adminResult.IsSuccess && adminResult.Value is not null)
         {
-            foreach (var summary in adminResult.Value.OrderByDescending(s => s.CreatedAtUtc))
-            {
-                PublishedNotifications.Add(new AdminNotificationSummaryItemViewModel(summary, actor));
-            }
+            PublishedNotifications.ReconcileTo(
+                adminResult.Value
+                    .OrderByDescending(s => s.CreatedAtUtc)
+                    .Select(summary => new AdminNotificationSummaryItemViewModel(summary, actor))
+                    .ToList(),
+                n => n.NotificationId,
+                AdminNotificationSummaryComparer.Instance);
+        }
+        else
+        {
+            PublishedNotifications.Clear();
         }
 
         _cachedComposeUsers.Clear();
@@ -856,7 +865,7 @@ public sealed partial class NotificationsViewModel : ObservableObject, IAuthStat
         var query = InboxSearchText.Trim();
         var filter = SelectedInboxFilter;
 
-        Notifications.Clear();
+        var visible = new List<NotificationItemViewModel>(_allNotificationItems.Count);
         foreach (var item in _allNotificationItems)
         {
             if (string.Equals(filter, "Action Required", StringComparison.OrdinalIgnoreCase) && !item.IsUnresolved)
@@ -877,8 +886,12 @@ public sealed partial class NotificationsViewModel : ObservableObject, IAuthStat
                 continue;
             }
 
-            Notifications.Add(item);
+            visible.Add(item);
         }
+
+        // Reconcile in place: realtime hints re-sync the inbox on every agent heartbeat, and Clear()+Add()
+        // re-animated every row and dropped the current selection each time.
+        Notifications.ReconcileTo(visible, n => n.NotificationId, NotificationItemComparer.Instance);
 
         EmptyNotificationsVisibility = Notifications.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     }
@@ -975,4 +988,30 @@ public sealed partial class NotificationsViewModel : ObservableObject, IAuthStat
             new HashSet<string>(me.AllowedSiteIds, StringComparer.OrdinalIgnoreCase),
             me.AllSitesAccess);
     }
+}
+
+/// <summary>Treats inbox rows as unchanged when their server state and pending local actions are unchanged.</summary>
+internal sealed class NotificationItemComparer : IEqualityComparer<NotificationItemViewModel>
+{
+    public static NotificationItemComparer Instance { get; } = new();
+
+    public bool Equals(NotificationItemViewModel? x, NotificationItemViewModel? y) =>
+        ReferenceEquals(x, y) ||
+        (x is not null && y is not null &&
+         x.Dto == y.Dto &&
+         x.IsUnresolved == y.IsUnresolved &&
+         string.Equals(x.PendingSyncText, y.PendingSyncText, StringComparison.Ordinal));
+
+    public int GetHashCode(NotificationItemViewModel obj) => obj.NotificationId.GetHashCode();
+}
+
+/// <summary>Treats published-notification rows as unchanged when their server summary is unchanged.</summary>
+internal sealed class AdminNotificationSummaryComparer : IEqualityComparer<AdminNotificationSummaryItemViewModel>
+{
+    public static AdminNotificationSummaryComparer Instance { get; } = new();
+
+    public bool Equals(AdminNotificationSummaryItemViewModel? x, AdminNotificationSummaryItemViewModel? y) =>
+        ReferenceEquals(x, y) || (x is not null && y is not null && x.Dto == y.Dto);
+
+    public int GetHashCode(AdminNotificationSummaryItemViewModel obj) => obj.NotificationId.GetHashCode();
 }

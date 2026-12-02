@@ -6,6 +6,17 @@ The primary interactive user authentication mode for standalone LAN Linux hostin
 
 Enroll each agent through administrator-authorised one-time enrollment, unique device UUID and client certificate (validated by Kestrel mTLS against the internal CA trust bundle mounted into the Linux stack); prefer non-exportable TPM-backed key where available. Software key fallback requires documented approval, restrictive ACLs and rotation. Certificate binds to enrollment, not asset name. Renewal, revocation, replacement, lost device and duplicate identity workflows required. Never accept a device ID header as proof of identity.
 
+### Agent-vouched sign-in (optional, lab deployments)
+
+When the server has no AD identity (no domain join, SPN or keytab), Kerberos cannot validate domain users. `Authentication:AgentVouchedSignIn:Enabled=true` (off by default) lets an **enrolled device vouch for its logged-on Windows user** so domain users sign in with zero prompts:
+
+1. `Hive.App` sends `request_user_session` (empty payload) over the `CordonHive.Agent.User` pipe.
+2. The agent identifies the caller via `ImpersonateNamedPipeClient` + the thread token (user SID, enabled group SIDs, `DOMAIN\user`); nothing the client sends is trusted.
+3. The agent calls `POST /api/v1/agent/user-sessions` over device mTLS (`DeviceOnly` policy).
+4. The server maps the SIDs through `AdRoleMapping` (groups or individual user SIDs). No mapped role → `403` and any existing `ad:<SID>` account loses its roles and refresh tokens. Otherwise it creates or updates the JIT account `ad:<SID>` (roles, sites and display name re-synced every sign-in; no usable password) and returns a normal `LoginResponse`.
+
+**Trust model:** the server trusts the enrolled device's agent (SYSTEM service) to report the logged-on user truthfully. Anyone with local administrator rights on an enrolled device can impersonate any mapped user, including Administrators. Enable only where every enrolled device's local administrators are trusted; production should use Negotiate/OIDC instead. Sign-ins are audited as `UserVouchedSignInSucceeded` / `UserVouchedSignInDenied` with the vouching device. The `ad:` username prefix is reserved and cannot be used for local accounts.
+
 ## Permissions
 
 | Capability / optional AD group mapping (example) | Permission |

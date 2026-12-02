@@ -139,7 +139,19 @@ public sealed partial class ResourcesViewModel : ObservableObject, IAuthStateRes
     [ObservableProperty]
     public partial string ChartRangeSummaryText { get; set; } = "No samples recorded yet.";
 
-    public Visibility LoadingVisibility => IsLoading ? Visibility.Visible : Visibility.Collapsed;
+    // Skeleton only until the first load completes; later refreshes keep the current content on screen
+    // instead of inserting the skeleton above it (which shifted the layout and read as flashing).
+    private bool _hasCompletedInitialLoad;
+    private bool IsInitialLoad => IsLoading && !_hasCompletedInitialLoad;
+    public Visibility LoadingVisibility => IsInitialLoad ? Visibility.Visible : Visibility.Collapsed;
+
+    partial void OnIsLoadingChanged(bool value)
+    {
+        if (!value)
+        {
+            _hasCompletedInitialLoad = true;
+        }
+    }
     public bool ReduceMotion => AppThemeService.IsReducedMotionEffective(App.Settings);
 
     public ObservableCollection<VolumeItemViewModel> Volumes { get; } = [];

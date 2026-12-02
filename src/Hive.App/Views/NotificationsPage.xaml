@@ -122,6 +122,10 @@
                     ItemsSource="{x:Bind ViewModel.Notifications, Mode=OneWay}"
                     SelectionMode="None"
                     AutomationProperties.Name="My Notifications List">
+                    <!-- No add/remove animations: lists are reconciled on background refreshes. -->
+                    <ListView.ItemContainerTransitions>
+                        <TransitionCollection />
+                    </ListView.ItemContainerTransitions>
                     <ListView.ItemTemplate>
                         <DataTemplate x:DataType="vm:NotificationItemViewModel">
                             <Border
@@ -277,6 +281,10 @@
                     SelectionMode="None"
                     MaxHeight="280"
                     AutomationProperties.Name="Sent Notifications Summary Table">
+                    <!-- No add/remove animations: lists are reconciled on background refreshes. -->
+                    <ListView.ItemContainerTransitions>
+                        <TransitionCollection />
+                    </ListView.ItemContainerTransitions>
                     <ListView.ItemTemplate>
                         <DataTemplate x:DataType="vm:AdminNotificationSummaryItemViewModel">
                             <Border

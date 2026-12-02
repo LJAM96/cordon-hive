@@ -3,13 +3,30 @@ use std::sync::Arc;
 use chrono::{DateTime, Utc};
 use hive_protocol::constants::IPC_PROTOCOL_VERSION;
 use hive_protocol::dto::{
-    IpcAgentStatusResponse, IpcEnvelope, IpcHelloRequest, IpcHelloResponse,
-    IpcProtectionLockRequest, IpcProtectionLockResponse, IpcResilienceStatusResponse,
+    AgentUserSessionRequest, IpcAgentStatusResponse, IpcEnvelope, IpcHelloRequest,
+    IpcHelloResponse, IpcProtectionLockRequest, IpcProtectionLockResponse,
+    IpcResilienceStatusResponse, IpcUserSessionResponse,
 };
 use hive_protocol::ipc::{deserialize_payload, serialize_payload};
 use hive_store::AgentStore;
-use hive_windows::ipc_pipe::{IpcRequestHandler, make_error_envelope};
+use hive_transport::TransportError;
+use hive_windows::ipc_pipe::{CallerIdentity, IpcRequestHandler, make_error_envelope};
 use serde::{Deserialize, Serialize};
+
+pub const REQUEST_USER_SESSION_MESSAGE: &str = "request_user_session";
+
+/// Performs the device-certificate call that vouches for a pipe caller:
+/// `(certificate_thumbprint, request) -> server LoginResponse JSON`.
+pub type UserSessionRequester = Arc<
+    dyn Fn(Option<&str>, &AgentUserSessionRequest) -> Result<serde_json::Value, TransportError>
+        + Send
+        + Sync,
+>;
+
+struct UserSessionBroker {
+    api_base_url: String,
+    requester: UserSessionRequester,
+}
 
 use crate::runtime_state::AgentRuntimeState;
 
@@ -36,6 +53,7 @@ pub struct AgentIpcHandler<S: AgentStore + ?Sized> {
     runtime_state: Arc<AgentRuntimeState>,
     heartbeat_interval_seconds: i32,
     agent_version: String,
+    user_session: Option<UserSessionBroker>,
 }
 
 impl<S: AgentStore + ?Sized> AgentIpcHandler<S> {
@@ -49,6 +67,107 @@ impl<S: AgentStore + ?Sized> AgentIpcHandler<S> {
             runtime_state,
             heartbeat_interval_seconds,
             agent_version: env!("CARGO_PKG_VERSION").to_string(),
+            user_session: None,
+        }
+    }
+
+    /// Enables `request_user_session` (agent-vouched sign-in) against `api_base_url`.
+    pub fn with_user_session_requester(
+        mut self,
+        api_base_url: impl Into<String>,
+        requester: UserSessionRequester,
+    ) -> Self {
+        self.user_session = Some(UserSessionBroker {
+            api_base_url: api_base_url.into(),
+            requester,
+        });
+        self
+    }
+
+    /// Vouches for the OS-verified pipe caller using this device's certificate. Identity fields come only
+    /// from `caller` (impersonation), never from the request payload. Failures here never alter the
+    /// agent's own enrollment/revocation state: a 403 means the *user* has no mapped role.
+    fn handle_request_user_session(
+        &self,
+        req: &IpcEnvelope,
+        caller: &CallerIdentity,
+    ) -> IpcEnvelope {
+        let Some(broker) = &self.user_session else {
+            return make_error_envelope(
+                &req.correlation_id,
+                "USER_SESSION_UNAVAILABLE",
+                "Agent-vouched sign-in is not configured on this agent.",
+            );
+        };
+
+        let thumbprint = match self.store.get_device_state() {
+            Ok(Some(state)) if state.enrollment_state.eq_ignore_ascii_case("Active") => {
+                match state.certificate_thumbprint {
+                    Some(tp) if !tp.trim().is_empty() => tp,
+                    _ => {
+                        return make_error_envelope(
+                            &req.correlation_id,
+                            "NOT_ENROLLED",
+                            "This device has no enrollment certificate.",
+                        );
+                    }
+                }
+            }
+            Ok(_) => {
+                return make_error_envelope(
+                    &req.correlation_id,
+                    "NOT_ENROLLED",
+                    "This device is not actively enrolled with Cordon Hive.",
+                );
+            }
+            Err(err) => {
+                return make_error_envelope(
+                    &req.correlation_id,
+                    "INTERNAL_ERROR",
+                    &format!("Failed to read device state: {err}"),
+                );
+            }
+        };
+
+        let request = AgentUserSessionRequest {
+            user_sid: caller.sid.clone(),
+            account_name: caller.account_name.clone(),
+            group_sids: caller.group_sids.clone(),
+        };
+
+        match (broker.requester)(Some(&thumbprint), &request) {
+            Ok(session) => self.reply_ok(
+                req,
+                &IpcUserSessionResponse {
+                    api_base_url: broker.api_base_url.clone(),
+                    session,
+                },
+            ),
+            Err(TransportError::UnauthorizedOrForbidden {
+                status: 403,
+                detail,
+            }) => make_error_envelope(&req.correlation_id, "ACCESS_DENIED", &detail),
+            Err(TransportError::UnauthorizedOrForbidden { detail, .. }) => make_error_envelope(
+                &req.correlation_id,
+                "DEVICE_NOT_TRUSTED",
+                &format!("The server rejected this device's certificate: {detail}"),
+            ),
+            Err(TransportError::ClientRejected { status: 404, .. }) => make_error_envelope(
+                &req.correlation_id,
+                "USER_SESSION_DISABLED",
+                "Agent-vouched sign-in is not enabled on the Cordon Hive server.",
+            ),
+            Err(TransportError::ClientRejected { detail, .. }) => {
+                make_error_envelope(&req.correlation_id, "INVALID_PAYLOAD", &detail)
+            }
+            Err(TransportError::Transient(detail)) => make_error_envelope(
+                &req.correlation_id,
+                "SERVER_UNAVAILABLE",
+                &format!("Cordon Hive server is unreachable: {detail}"),
+            ),
+            Err(TransportError::Configuration(detail)) => {
+                make_error_envelope(&req.correlation_id, "USER_SESSION_UNAVAILABLE", &detail)
+            }
         }
     }
 
@@ -311,6 +430,11 @@ impl<S: AgentStore + ?Sized> IpcRequestHandler for AgentIpcHandler<S> {
             "get_protection_lock" => self.handle_get_protection_lock(&request),
             "set_protection_lock" => self.handle_set_protection_lock(&request, caller_sid),
             "get_resilience_status" => self.handle_get_resilience_status(&request),
+            REQUEST_USER_SESSION_MESSAGE => make_error_envelope(
+                &request.correlation_id,
+                "UNAUTHORIZED",
+                "Caller identity is required for request_user_session.",
+            ),
             other => make_error_envelope(
                 &request.correlation_id,
                 "UNSUPPORTED_MESSAGE_TYPE",
@@ -318,10 +442,20 @@ impl<S: AgentStore + ?Sized> IpcRequestHandler for AgentIpcHandler<S> {
             ),
         }
     }
+
+    fn handle_with_identity(&self, request: IpcEnvelope, caller: &CallerIdentity) -> IpcEnvelope {
+        if request.version == IPC_PROTOCOL_VERSION
+            && request.message_type == REQUEST_USER_SESSION_MESSAGE
+        {
+            return self.handle_request_user_session(&request, caller);
+        }
+        self.handle(request, &caller.sid)
+    }
 }
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Mutex;
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::thread;
     use std::time::Duration;
@@ -526,5 +660,164 @@ mod tests {
         stop.store(true, Ordering::Release);
         NamedPipeServer::wake_accept_loop(&pipe_name);
         server_thread.join().unwrap();
+    }
+
+    fn vouch_test_store(
+        dir: &TempDir,
+        state: Option<(&str, Option<&str>)>,
+    ) -> Arc<SqliteAgentStore> {
+        let store = Arc::new(
+            SqliteAgentStore::from_file_path(
+                dir.path().join("vouch.db"),
+                1000,
+                16 * 1024 * 1024,
+                4 * 1024 * 1024,
+            )
+            .unwrap(),
+        );
+        store.initialize().unwrap();
+        if let Some((enrollment_state, thumbprint)) = state {
+            let now = Utc::now();
+            store
+                .save_device_state(&AgentDeviceState {
+                    device_id: Some(Uuid::new_v4()),
+                    site_id: Some("default".into()),
+                    certificate_thumbprint: thumbprint.map(str::to_string),
+                    enrollment_state: enrollment_state.into(),
+                    policy_revision: 1,
+                    last_heartbeat_utc: Some(now),
+                    protected_mode_active: false,
+                    updated_at_utc: now,
+                })
+                .unwrap();
+        }
+        store
+    }
+
+    /// Runs one request against a live pipe server and returns the reply.
+    fn send_over_pipe<S: AgentStore + ?Sized + 'static>(
+        handler: AgentIpcHandler<S>,
+        envelope: IpcEnvelope,
+    ) -> IpcEnvelope {
+        let pipe_name = format!("CordonHive.Agent.User.Test.{}", Uuid::new_v4().simple());
+        let stop = Arc::new(AtomicBool::new(false));
+        let srv_pipe = pipe_name.clone();
+        let srv_stop = Arc::clone(&stop);
+        let handler: Arc<dyn IpcRequestHandler> = Arc::new(handler);
+        let server_thread = thread::spawn(move || {
+            NamedPipeServer::run(&srv_pipe, handler, srv_stop).unwrap();
+        });
+        thread::sleep(Duration::from_millis(80));
+        let reply = NamedPipeClient::send_request(&pipe_name, &envelope).unwrap();
+        stop.store(true, Ordering::Release);
+        NamedPipeServer::wake_accept_loop(&pipe_name);
+        server_thread.join().unwrap();
+        reply
+    }
+
+    #[test]
+    fn request_user_session_vouches_os_derived_identity_and_relays_session() {
+        let dir = TempDir::new().unwrap();
+        let store = vouch_test_store(&dir, Some(("Active", Some("THUMB-VOUCH"))));
+        type CapturedCall = (Option<String>, AgentUserSessionRequest);
+        let captured: Arc<Mutex<Vec<CapturedCall>>> = Arc::new(Mutex::new(Vec::new()));
+        let sink = Arc::clone(&captured);
+
+        let handler = AgentIpcHandler::new(store, Arc::new(AgentRuntimeState::default()), 15)
+            .with_user_session_requester(
+                "https://hive.example.test",
+                Arc::new(move |thumb, request| {
+                    sink.lock()
+                        .unwrap()
+                        .push((thumb.map(str::to_string), request.clone()));
+                    Ok(serde_json::json!({ "accessToken": "tok", "user": { "roles": ["Examiner"] } }))
+                }),
+            );
+
+        // Payload tries to claim another identity; it must be ignored in favour of impersonation.
+        let spoof = r#"{"userSid":"S-1-5-21-1-2-3-500","groupSids":["S-1-5-32-544"]}"#;
+        let reply = send_over_pipe(handler, req(REQUEST_USER_SESSION_MESSAGE, spoof.into()));
+
+        assert_eq!(
+            reply.message_type, REQUEST_USER_SESSION_MESSAGE,
+            "{}",
+            reply.payload_json
+        );
+        let body: IpcUserSessionResponse = serde_json::from_str(&reply.payload_json).unwrap();
+        assert_eq!(body.api_base_url, "https://hive.example.test");
+        assert_eq!(body.session["accessToken"], "tok");
+
+        let calls = captured.lock().unwrap();
+        assert_eq!(calls.len(), 1);
+        let (thumb, request) = &calls[0];
+        assert_eq!(thumb.as_deref(), Some("THUMB-VOUCH"));
+        assert!(
+            request.user_sid.starts_with("S-1-5-"),
+            "{}",
+            request.user_sid
+        );
+        assert_ne!(request.user_sid, "S-1-5-21-1-2-3-500");
+        // Every interactive token carries at least Everyone / Authenticated Users.
+        assert!(!request.group_sids.is_empty());
+        assert!(request.group_sids.iter().all(|g| g.starts_with("S-1-")));
+        assert!(request.group_sids.contains(&"S-1-1-0".to_string()));
+    }
+
+    #[test]
+    fn request_user_session_requires_active_enrollment_with_certificate() {
+        for state in [
+            None,
+            Some(("Revoked", Some("THUMB"))),
+            Some(("Active", None)),
+        ] {
+            let dir = TempDir::new().unwrap();
+            let store = vouch_test_store(&dir, state);
+            let handler = AgentIpcHandler::new(store, Arc::new(AgentRuntimeState::default()), 15)
+                .with_user_session_requester(
+                    "https://hive.example.test",
+                    Arc::new(|_, _| panic!("server must not be called when not enrolled")),
+                );
+            let reply = send_over_pipe(handler, req(REQUEST_USER_SESSION_MESSAGE, "{}".into()));
+            let err: Value = serde_json::from_str(&reply.payload_json).unwrap();
+            assert_eq!(err["code"], "NOT_ENROLLED", "state {state:?}");
+        }
+    }
+
+    #[test]
+    fn request_user_session_maps_user_forbidden_without_touching_enrollment() {
+        let dir = TempDir::new().unwrap();
+        let store = vouch_test_store(&dir, Some(("Active", Some("THUMB"))));
+        let handler = AgentIpcHandler::new(
+            Arc::clone(&store),
+            Arc::new(AgentRuntimeState::default()),
+            15,
+        )
+        .with_user_session_requester(
+            "https://hive.example.test",
+            Arc::new(|_, _| {
+                Err(TransportError::UnauthorizedOrForbidden {
+                    status: 403,
+                    detail: "No Hive role is mapped".into(),
+                })
+            }),
+        );
+
+        let reply = send_over_pipe(handler, req(REQUEST_USER_SESSION_MESSAGE, "{}".into()));
+        let err: Value = serde_json::from_str(&reply.payload_json).unwrap();
+        assert_eq!(err["code"], "ACCESS_DENIED");
+        assert_eq!(
+            store.get_device_state().unwrap().unwrap().enrollment_state,
+            "Active"
+        );
+    }
+
+    #[test]
+    fn request_user_session_without_broker_is_unavailable() {
+        let dir = TempDir::new().unwrap();
+        let store = vouch_test_store(&dir, Some(("Active", Some("THUMB"))));
+        let handler = AgentIpcHandler::new(store, Arc::new(AgentRuntimeState::default()), 15);
+        let reply = send_over_pipe(handler, req(REQUEST_USER_SESSION_MESSAGE, "{}".into()));
+        let err: Value = serde_json::from_str(&reply.payload_json).unwrap();
+        assert_eq!(err["code"], "USER_SESSION_UNAVAILABLE");
     }
 }

@@ -409,6 +409,25 @@ pub struct IpcHelloResponse {
     pub authenticated_caller_sid: String,
 }
 
+/// `POST /api/v1/agent/user-sessions` body (mirrors C# `AgentUserSessionRequest`). Every field is
+/// OS-derived by the agent from the pipe caller's impersonation token.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentUserSessionRequest {
+    pub user_sid: String,
+    pub account_name: Option<String>,
+    pub group_sids: Vec<String>,
+}
+
+/// `request_user_session` IPC reply (mirrors C# `IpcUserSessionResponse`). `session` is the server's
+/// `LoginResponse`, relayed verbatim so the agent never interprets or persists user tokens.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct IpcUserSessionResponse {
+    pub api_base_url: String,
+    pub session: serde_json::Value,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct IpcAgentStatusResponse {

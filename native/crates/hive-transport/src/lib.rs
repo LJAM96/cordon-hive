@@ -9,10 +9,10 @@ use std::sync::Mutex;
 
 use chrono::Utc;
 use hive_protocol::dto::{
-    AgentWakePermitsResponse, EnrollDeviceRequest, EnrollDeviceResponse, HealthEventBatchRequest,
-    HealthEventBatchResponse, HeartbeatRequest, HeartbeatResponse, InventorySnapshotRequest,
-    InventorySnapshotResponse, MetricsBatchRequest, MetricsBatchResponse, OsObservationRequest,
-    ReportWakeAttemptRequest, WakeRelayPermitDto, WakeRequestDto,
+    AgentUserSessionRequest, AgentWakePermitsResponse, EnrollDeviceRequest, EnrollDeviceResponse,
+    HealthEventBatchRequest, HealthEventBatchResponse, HeartbeatRequest, HeartbeatResponse,
+    InventorySnapshotRequest, InventorySnapshotResponse, MetricsBatchRequest, MetricsBatchResponse,
+    OsObservationRequest, ReportWakeAttemptRequest, WakeRelayPermitDto, WakeRequestDto,
 };
 use thiserror::Error;
 use uuid::Uuid;
@@ -85,6 +85,19 @@ pub trait AgentTransport: Send + Sync {
         cert_thumbprint: Option<&str>,
         batch: &HealthEventBatchRequest,
     ) -> Result<HealthEventBatchResponse, TransportError>;
+
+    /// Agent-vouched sign-in: asks the server for a session on behalf of the OS-verified pipe caller.
+    /// Returns the server's `LoginResponse` JSON verbatim.
+    fn request_user_session(
+        &self,
+        _api_base_url: &str,
+        _cert_thumbprint: Option<&str>,
+        _request: &AgentUserSessionRequest,
+    ) -> Result<serde_json::Value, TransportError> {
+        Err(TransportError::Configuration(
+            "This transport does not support agent-vouched sign-in.".into(),
+        ))
+    }
 }
 
 #[derive(Default)]
@@ -97,6 +110,7 @@ struct FakeInner {
     wake_attempts: Vec<(Uuid, ReportWakeAttemptRequest)>,
     os_observations: Vec<OsObservationRequest>,
     health_batches: Vec<HealthEventBatchRequest>,
+    user_session_requests: Vec<AgentUserSessionRequest>,
     fail_with: Option<FakeFailure>,
     policy_revision: i64,
 }
@@ -130,6 +144,10 @@ impl FakeTransport {
 
     pub fn set_failure(&self, failure: Option<FakeFailure>) {
         self.inner.lock().unwrap().fail_with = failure;
+    }
+
+    pub fn recorded_user_session_requests(&self) -> Vec<AgentUserSessionRequest> {
+        self.inner.lock().unwrap().user_session_requests.clone()
     }
 
     pub fn set_wake_permits(&self, response: AgentWakePermitsResponse) {
@@ -332,5 +350,24 @@ impl AgentTransport for FakeTransport {
             duplicate_events: 0,
             alerts_raised: 0,
         })
+    }
+
+    fn request_user_session(
+        &self,
+        _api_base_url: &str,
+        _cert_thumbprint: Option<&str>,
+        request: &AgentUserSessionRequest,
+    ) -> Result<serde_json::Value, TransportError> {
+        let mut inner = self.inner.lock().unwrap();
+        if let Some(fail) = &inner.fail_with {
+            return Err(map_fake_failure(fail));
+        }
+        inner.user_session_requests.push(request.clone());
+        Ok(serde_json::json!({
+            "accessToken": "fake-access-token",
+            "refreshToken": "fake-refresh-token",
+            "mustChangePassword": false,
+            "user": { "userSid": "hive-user:fake", "displayName": request.account_name, "roles": [] }
+        }))
     }
 }

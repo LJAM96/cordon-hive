@@ -502,8 +502,11 @@ public sealed partial class WorkstationsViewModel : ObservableObject, IAuthState
     public partial bool ShowProtectionColumn { get; set; } = true;
 
     public bool ReduceMotion => AppThemeService.IsReducedMotionEffective(_settings);
-    public Visibility LoadingVisibility => IsLoading ? Visibility.Visible : Visibility.Collapsed;
-    public Visibility EmptyVisibility => !IsLoading && FilteredWorkstations.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+    // Skeleton only until the first load completes; background refreshes (realtime hints) update rows in place.
+    private bool _hasCompletedInitialLoad;
+    private bool IsInitialLoad => IsLoading && !_hasCompletedInitialLoad;
+    public Visibility LoadingVisibility => IsInitialLoad ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility EmptyVisibility => !IsInitialLoad && FilteredWorkstations.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     public Visibility CachedBannerVisibility => IsShowingCachedSnapshot ? Visibility.Visible : Visibility.Collapsed;
 
     public Visibility AssignedUserColumnVisibility => ShowAssignedUserColumn ? Visibility.Visible : Visibility.Collapsed;
@@ -712,6 +715,7 @@ public sealed partial class WorkstationsViewModel : ObservableObject, IAuthState
         }
         finally
         {
+            _hasCompletedInitialLoad = true;
             IsLoading = false;
             OnPropertyChanged(nameof(LoadingVisibility));
             OnPropertyChanged(nameof(EmptyVisibility));
@@ -751,12 +755,8 @@ public sealed partial class WorkstationsViewModel : ObservableObject, IAuthState
             .OrderBy(s => s, StringComparer.OrdinalIgnoreCase)
             .ToArray();
 
-        SiteFilterOptions.Clear();
-        SiteFilterOptions.Add(AllSitesOption);
-        foreach (var site in sites)
-        {
-            SiteFilterOptions.Add(site);
-        }
+        // In-place update: clearing the bound list resets the ComboBox selection on every refresh.
+        SiteFilterOptions.ReconcileTo([AllSitesOption, .. sites]);
 
         if (_mainViewModel.ActiveSiteFilter is { } globalSite && SiteFilterOptions.Contains(globalSite) && previous == AllSitesOption)
         {
@@ -855,17 +855,14 @@ public sealed partial class WorkstationsViewModel : ObservableObject, IAuthState
         };
 
         var selectedId = SelectedWorkstation?.DeviceId;
-        FilteredWorkstations.Clear();
-        WorkstationItemViewModel? restoredSelection = null;
+        var sortedItems = sorted.ToList();
 
-        foreach (var vm in sorted)
-        {
-            FilteredWorkstations.Add(vm);
-            if (selectedId == vm.DeviceId)
-            {
-                restoredSelection = vm;
-            }
-        }
+        // Reconcile by device id instead of Clear()+Add(): rows keep their position and containers, so a
+        // background refresh no longer re-animates the whole table or resets the scroll position.
+        FilteredWorkstations.ReconcileTo(sortedItems, vm => vm.DeviceId);
+        var restoredSelection = selectedId is { } id
+            ? sortedItems.FirstOrDefault(vm => vm.DeviceId == id)
+            : null;
 
         SelectedWorkstation = restoredSelection;
         NotifyHeaderLabels();

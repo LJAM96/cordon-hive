@@ -1,0 +1,10 @@
+# Keep host build output out of image builds: a Windows obj/project.assets.json copied into the
+# Linux SDK stage references Windows NuGet fallback folders and breaks `dotnet publish`.
+**/bin/
+**/obj/
+**/.vs/
+**/*.user
+.git/
+artifacts/
+native/target/
+tests/
