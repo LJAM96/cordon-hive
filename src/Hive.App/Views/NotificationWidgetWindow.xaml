@@ -23,7 +23,7 @@
             Padding="12"
             CornerRadius="8"
             Background="{ThemeResource SolidBackgroundFillColorBaseBrush}"
-            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+            BorderBrush="{ThemeResource HiveBorderBrush}"
             BorderThickness="1">
             <Grid RowSpacing="8">
                 <Grid.RowDefinitions>
@@ -47,7 +47,7 @@
                             x:Name="FlyoutSubtitleText"
                             Text="0 pending actions"
                             Style="{ThemeResource CaptionTextBlockStyle}"
-                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            Foreground="{ThemeResource HiveTextSecondaryBrush}" />
                     </StackPanel>
 
                     <Button
@@ -64,7 +64,7 @@
                     Visibility="Collapsed"
                     Padding="8,4"
                     CornerRadius="4"
-                    Background="{ThemeResource SystemFillColorCautionBackgroundBrush}">
+                    Background="{ThemeResource HiveWarningSurfaceBrush}">
                     <StackPanel Orientation="Horizontal" Spacing="6">
                         <FontIcon Glyph="&#xE7BA;" FontSize="12" />
                         <TextBlock
@@ -81,7 +81,7 @@
                             x:Name="FlyoutEmptyText"
                             Text="No pending notifications."
                             Style="{ThemeResource CaptionTextBlockStyle}"
-                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                            Foreground="{ThemeResource HiveTextSecondaryBrush}"
                             Visibility="Visible" />
 
                         <ItemsControl x:Name="PreviewItemsControl">
@@ -91,8 +91,8 @@
                                         Margin="0,0,0,4"
                                         Padding="8,6"
                                         CornerRadius="6"
-                                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                        Background="{ThemeResource HiveSurfaceBrush}"
+                                        BorderBrush="{ThemeResource HiveBorderBrush}"
                                         BorderThickness="1">
                                         <StackPanel Spacing="2">
                                             <TextBlock
@@ -104,7 +104,7 @@
                                             <TextBlock
                                                 Text="{x:Bind MetaText}"
                                                 Style="{ThemeResource CaptionTextBlockStyle}"
-                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                Foreground="{ThemeResource HiveTextSecondaryBrush}"
                                                 TextTrimming="CharacterEllipsis"
                                                 MaxLines="1" />
                                         </StackPanel>
@@ -115,13 +115,25 @@
                     </StackPanel>
                 </ScrollViewer>
 
-                <Button
-                    Grid.Row="3"
-                    Content="Open Notifications"
-                    Style="{ThemeResource AccentButtonStyle}"
-                    HorizontalAlignment="Stretch"
-                    Click="OpenNotificationsButton_Click"
-                    AutomationProperties.Name="Open Notifications" />
+                <Grid Grid.Row="3" ColumnSpacing="8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <Button
+                        Grid.Column="0"
+                        Content="Open Notifications"
+                        Style="{ThemeResource AccentButtonStyle}"
+                        HorizontalAlignment="Stretch"
+                        Click="OpenNotificationsButton_Click"
+                        AutomationProperties.Name="Open Notifications" />
+                    <Button
+                        Grid.Column="1"
+                        Content="Exit"
+                        Click="ExitApplicationButton_Click"
+                        ToolTipService.ToolTip="Exit Cordon Hive"
+                        AutomationProperties.Name="Exit Cordon Hive" />
+                </Grid>
             </Grid>
         </Border>
 
@@ -163,7 +175,7 @@
                     Glyph="&#xE7BA;"
                     FontSize="13"
                     Visibility="Collapsed"
-                    Foreground="{ThemeResource SystemFillColorCautionBrush}"
+                    Foreground="{ThemeResource HiveWarningBrush}"
                     VerticalAlignment="Center"
                     ToolTipService.ToolTip="Connection stale or offline" />
             </StackPanel>

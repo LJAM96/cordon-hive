@@ -1,12 +1,16 @@
 using System.Collections.Specialized;
 using System.ComponentModel;
+using Hive.App.Services;
 using Hive.App.ViewModels;
 using Hive.App.Views;
+using Microsoft.UI.Input;
+using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
+using Windows.Graphics;
 
 namespace Hive.App;
 
@@ -25,11 +29,17 @@ public sealed partial class MainWindow : Window
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(AppTitleBar);
 
+        AppTitleBar.Loaded += (_, _) => UpdateTitleBarLayoutAndPassthrough();
+        AppTitleBar.SizeChanged += (_, _) => UpdateTitleBarLayoutAndPassthrough();
+        AppWindow.Changed += (_, _) => UpdateTitleBarLayoutAndPassthrough();
+        RootShellGrid.ActualThemeChanged += (_, _) => ApplyBackdropFallback();
+
         ViewModel.NavigationItems.CollectionChanged += NavigationItems_CollectionChanged;
         ViewModel.PropertyChanged += ViewModel_PropertyChanged;
 
         RebuildNavigationMenu();
         UpdateInfoBarSeverity();
+        ApplyBackdropFallback();
         NavigateTo(MainViewModel.PageKeys.Overview);
 
         Activated += MainWindow_Activated;
@@ -459,6 +469,96 @@ public sealed partial class MainWindow : Window
     private async void AccountSignOutMenuItem_Click(object sender, RoutedEventArgs e)
     {
         await ViewModel.SignOutCommand.ExecuteAsync(null);
+    }
+
+    private void AccountExitMenuItem_Click(object sender, RoutedEventArgs e)
+    {
+        App.ExitApplication();
+    }
+
+    public void ApplyBackdropFallback()
+    {
+        try
+        {
+            if (AppThemeService.ShouldUseSolidCanvasFallback())
+            {
+                if (Application.Current.Resources.TryGetValue("HiveCanvasBrush", out var canvasObj) && canvasObj is Brush canvasBrush)
+                {
+                    RootShellGrid.Background = canvasBrush;
+                }
+                if (Application.Current.Resources.TryGetValue("HiveNavigationBrush", out var navObj) && navObj is Brush navBrush)
+                {
+                    RootNavigationView.Background = navBrush;
+                }
+            }
+            else
+            {
+                RootShellGrid.Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+                RootNavigationView.Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+            }
+        }
+        catch
+        {
+            // Keep safe fallback if resources are unavailable during shutdown.
+        }
+    }
+
+    private void UpdateTitleBarLayoutAndPassthrough()
+    {
+        try
+        {
+            var scale = AppTitleBar.XamlRoot?.RasterizationScale ?? 1.0;
+            if (scale <= 0)
+            {
+                scale = 1.0;
+            }
+
+            var rightInsetDip = AppWindow.TitleBar.RightInset > 0
+                ? AppWindow.TitleBar.RightInset / scale
+                : 138.0;
+            RightTitleBarInsetColumn.Width = new GridLength(Math.Max(138.0, Math.Ceiling(rightInsetDip + 8.0)));
+
+            TitleBarSubtitleText.Visibility = AppTitleBar.ActualWidth >= 1120
+                ? Visibility.Visible
+                : Visibility.Collapsed;
+
+            if (AppTitleBar.XamlRoot is null)
+            {
+                return;
+            }
+
+            var passthroughRects = new List<RectInt32>(4);
+            AddElementPassthroughRect(SiteScopeComboBox, scale, passthroughRects);
+            AddElementPassthroughRect(GlobalSearchBox, scale, passthroughRects);
+            AddElementPassthroughRect(NotificationsShortcutButton, scale, passthroughRects);
+            AddElementPassthroughRect(AccountMenuButton, scale, passthroughRects);
+
+            if (passthroughRects.Count > 0)
+            {
+                var nonClientInput = InputNonClientPointerSource.GetForWindowId(AppWindow.Id);
+                nonClientInput.SetRegionRects(NonClientRegionKind.Passthrough, passthroughRects.ToArray());
+            }
+        }
+        catch
+        {
+            // Gracefully ignore titlebar region updates before window initialization completes.
+        }
+    }
+
+    private static void AddElementPassthroughRect(FrameworkElement element, double scale, List<RectInt32> rects)
+    {
+        if (element.Visibility != Visibility.Visible || element.ActualWidth <= 0 || element.ActualHeight <= 0)
+        {
+            return;
+        }
+
+        var transform = element.TransformToVisual(null);
+        var origin = transform.TransformPoint(new Windows.Foundation.Point(0, 0));
+        rects.Add(new RectInt32(
+            (int)Math.Floor(origin.X * scale),
+            (int)Math.Floor(origin.Y * scale),
+            (int)Math.Ceiling(element.ActualWidth * scale),
+            (int)Math.Ceiling(element.ActualHeight * scale)));
     }
 
     private void GlobalSearchBox_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)

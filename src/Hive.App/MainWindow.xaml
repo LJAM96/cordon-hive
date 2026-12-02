@@ -9,7 +9,7 @@
         <MicaBackdrop />
     </Window.SystemBackdrop>
 
-    <Grid Background="{ThemeResource HiveCanvasBrush}">
+    <Grid x:Name="RootShellGrid" Background="Transparent">
         <Grid.KeyboardAccelerators>
             <KeyboardAccelerator Key="K" Modifiers="Control" Invoked="FocusSearchAccelerator_Invoked" />
             <KeyboardAccelerator Key="F5" Invoked="RefreshAccelerator_Invoked" />
@@ -25,8 +25,8 @@
         <Grid
             x:Name="AppTitleBar"
             Grid.Row="0"
-            Padding="16,0"
-            ColumnSpacing="12"
+            Padding="16,0,0,0"
+            ColumnSpacing="10"
             VerticalAlignment="Stretch"
             BorderBrush="{ThemeResource HiveBorderBrush}"
             BorderThickness="0,0,0,1">
@@ -37,6 +37,7 @@
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
+                <ColumnDefinition x:Name="RightTitleBarInsetColumn" Width="140" />
             </Grid.ColumnDefinitions>
 
             <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
@@ -46,6 +47,7 @@
                     Style="{ThemeResource BodyStrongTextBlockStyle}"
                     VerticalAlignment="Center" />
                 <TextBlock
+                    x:Name="TitleBarSubtitleText"
                     Text="LAN Console (Unelevated)"
                     Style="{ThemeResource CaptionTextBlockStyle}"
                     Foreground="{ThemeResource HiveTextSecondaryBrush}"
@@ -55,8 +57,8 @@
             <ComboBox
                 x:Name="SiteScopeComboBox"
                 Grid.Column="1"
-                MinWidth="170"
-                MaxWidth="220"
+                MinWidth="130"
+                MaxWidth="200"
                 ItemsSource="{x:Bind ViewModel.AvailableSites, Mode=OneWay}"
                 SelectedItem="{x:Bind ViewModel.SelectedSiteScope, Mode=TwoWay}"
                 VerticalAlignment="Center"
@@ -66,7 +68,8 @@
             <AutoSuggestBox
                 x:Name="GlobalSearchBox"
                 Grid.Column="2"
-                MaxWidth="380"
+                MinWidth="160"
+                MaxWidth="360"
                 HorizontalAlignment="Stretch"
                 PlaceholderText="Search workstations, users, or pages (Ctrl+K)"
                 QueryIcon="Find"
@@ -113,6 +116,8 @@
                         <MenuFlyoutItem Text="Settings (Ctrl+,)" Click="AccountSettingsMenuItem_Click" />
                         <MenuFlyoutSeparator />
                         <MenuFlyoutItem Text="Sign Out" Click="AccountSignOutMenuItem_Click" IsEnabled="{x:Bind ViewModel.CanSignOut, Mode=OneWay}" />
+                        <MenuFlyoutSeparator />
+                        <MenuFlyoutItem Text="Exit Cordon Hive" Click="AccountExitMenuItem_Click" />
                     </MenuFlyout>
                 </DropDownButton.Flyout>
             </DropDownButton>
@@ -127,7 +132,7 @@
             OpenPaneLength="218"
             CompactModeThresholdWidth="900"
             ExpandedModeThresholdWidth="1180"
-            Background="{ThemeResource HiveNavigationBrush}"
+            Background="Transparent"
             AutomationProperties.Name="Primary Navigation"
             SelectionChanged="RootNavigationView_SelectionChanged">
             <Grid Padding="20,12,20,20" RowSpacing="12">

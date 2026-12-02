@@ -9,14 +9,22 @@
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <TextBlock
                     x:Name="TitleTextBlock"
                     Grid.Column="0"
                     Style="{ThemeResource BodyStrongTextBlockStyle}" />
                 <TextBlock
-                    x:Name="LatestValueTextBlock"
+                    x:Name="HoverReadoutTextBlock"
                     Grid.Column="1"
+                    Visibility="Collapsed"
+                    Style="{ThemeResource CaptionTextBlockStyle}"
+                    Foreground="{ThemeResource HiveAccentBrush}"
+                    VerticalAlignment="Center" />
+                <TextBlock
+                    x:Name="LatestValueTextBlock"
+                    Grid.Column="2"
                     Style="{ThemeResource BodyStrongTextBlockStyle}" />
             </Grid>
 
@@ -47,12 +55,20 @@
                         VerticalAlignment="Bottom" />
                 </Grid>
 
-                <Canvas
-                    x:Name="ChartCanvas"
+                <Grid
+                    x:Name="ChartHostGrid"
                     Grid.Column="1"
-                    Width="260"
                     Height="96"
-                    HorizontalAlignment="Left" />
+                    HorizontalAlignment="Stretch"
+                    Background="Transparent"
+                    SizeChanged="ChartHostGrid_SizeChanged"
+                    PointerMoved="ChartHostGrid_PointerMoved"
+                    PointerExited="ChartHostGrid_PointerExited">
+                    <Canvas
+                        x:Name="ChartCanvas"
+                        HorizontalAlignment="Stretch"
+                        VerticalAlignment="Stretch" />
+                </Grid>
             </Grid>
 
             <TextBlock

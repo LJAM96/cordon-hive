@@ -5,58 +5,55 @@
     xmlns:ui="using:Cordon.UI.Controls"
     xmlns:vm="using:Hive.App.ViewModels">
 
-    <ScrollViewer>
-        <StackPanel Spacing="16" Padding="4">
-            <Grid ColumnSpacing="12" RowSpacing="8">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
+    <Grid Padding="0,0,12,0" RowSpacing="12">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
 
-                <StackPanel Grid.Column="0" Spacing="2">
-                    <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+        <ui:PageHeader
+            Grid.Row="0"
+            Title="Notifications"
+            Subtitle="{x:Bind ViewModel.RoleScopeSummaryText, Mode=OneWay}">
+            <ui:PageHeader.ActionsContent>
+                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <Border
+                        Padding="8,2"
+                        CornerRadius="10"
+                        Background="{ThemeResource HiveSurfaceSubtleBrush}"
+                        BorderBrush="{ThemeResource HiveBorderBrush}"
+                        BorderThickness="1"
+                        VerticalAlignment="Center"
+                        ToolTipService.ToolTip="Unresolved notification count">
                         <TextBlock
-                            Text="Notifications"
-                            Style="{ThemeResource TitleTextBlockStyle}"
-                            AutomationProperties.Name="Notifications Heading" />
-                        <Border
-                            Padding="8,2"
-                            CornerRadius="10"
-                            Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}"
-                            VerticalAlignment="Center">
-                            <TextBlock
-                                Text="{x:Bind ViewModel.UnresolvedCount, Mode=OneWay}"
-                                Style="{ThemeResource CaptionTextBlockStyle}"
-                                FontWeight="SemiBold"
-                                AutomationProperties.Name="Unresolved Notification Count" />
-                        </Border>
-                    </StackPanel>
-                    <StackPanel Orientation="Horizontal" Spacing="16">
-                        <TextBlock
-                            Text="{x:Bind ViewModel.RoleScopeSummaryText, Mode=OneWay}"
-                            Style="{ThemeResource BodyStrongTextBlockStyle}" />
-                        <TextBlock
-                            Text="{x:Bind ViewModel.LastSyncedLocalText, Mode=OneWay}"
-                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                        <TextBlock
-                            Text="{x:Bind ViewModel.WidgetStatusText, Mode=OneWay}"
-                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                    </StackPanel>
-                </StackPanel>
-
-                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                            Text="{x:Bind ViewModel.UnresolvedCount, Mode=OneWay}"
+                            Style="{ThemeResource CaptionTextBlockStyle}"
+                            FontWeight="SemiBold"
+                            AutomationProperties.Name="Unresolved Notification Count" />
+                    </Border>
+                    <TextBlock
+                        Text="{x:Bind ViewModel.LastSyncedLocalText, Mode=OneWay}"
+                        Foreground="{ThemeResource HiveTextSecondaryBrush}"
+                        Style="{ThemeResource CaptionTextBlockStyle}"
+                        VerticalAlignment="Center" />
+                    <TextBlock
+                        Text="{x:Bind ViewModel.WidgetStatusText, Mode=OneWay}"
+                        Foreground="{ThemeResource HiveTextSecondaryBrush}"
+                        Style="{ThemeResource CaptionTextBlockStyle}"
+                        VerticalAlignment="Center"
+                        Margin="0,0,4,0" />
                     <Button
                         Content="Compose Notification"
                         Visibility="{x:Bind ViewModel.PublishSectionVisibility, Mode=OneWay}"
                         IsEnabled="{x:Bind ViewModel.IsNotBusy, Mode=OneWay}"
                         Click="ComposeButton_Click"
                         AutomationProperties.Name="Compose Notification" />
-
                     <Button
                         Content="Toggle Taskbar Widget"
                         Click="ToggleWidgetButton_Click"
                         AutomationProperties.Name="Toggle Taskbar Widget" />
-
                     <Button
                         Content="Refresh"
                         Style="{ThemeResource AccentButtonStyle}"
@@ -64,8 +61,10 @@
                         Command="{x:Bind ViewModel.RefreshCommand}"
                         AutomationProperties.Name="Refresh Notifications" />
                 </StackPanel>
-            </Grid>
+            </ui:PageHeader.ActionsContent>
+        </ui:PageHeader>
 
+        <StackPanel Grid.Row="1" Spacing="10">
             <InfoBar
                 IsOpen="{x:Bind ViewModel.IsFeedbackOpen, Mode=TwoWay}"
                 Severity="{x:Bind ViewModel.FeedbackSeverity, Mode=OneWay}"
@@ -77,14 +76,16 @@
                 Label="Syncing per-user notifications and delivery state..."
                 Visibility="{x:Bind ViewModel.LoadingVisibility, Mode=OneWay}"
                 ReduceMotion="{x:Bind ViewModel.ReduceMotion, Mode=OneWay}" />
+        </StackPanel>
 
-            <Border
-                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                BorderThickness="1"
-                CornerRadius="8"
-                Padding="16">
-                <StackPanel Spacing="12">
+        <Border Grid.Row="2" Style="{StaticResource HiveCardBorderStyle}">
+            <Grid RowSpacing="12">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+
+                <StackPanel Grid.Row="0" Spacing="10">
                     <Grid ColumnSpacing="12">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
@@ -94,7 +95,7 @@
                         <TextBlock
                             Grid.Column="0"
                             Text="My Notifications"
-                            Style="{ThemeResource SubtitleTextBlockStyle}"
+                            Style="{StaticResource HiveSectionHeadingTextBlockStyle}"
                             VerticalAlignment="Center" />
                         <TextBox
                             Grid.Column="1"
@@ -114,232 +115,237 @@
                         Title="No matching notifications"
                         Description="No notifications match the current inbox filter."
                         Visibility="{x:Bind ViewModel.EmptyNotificationsVisibility, Mode=OneWay}" />
+                </StackPanel>
 
-                    <ListView
-                        ItemsSource="{x:Bind ViewModel.Notifications, Mode=OneWay}"
-                        SelectionMode="None"
-                        MaxHeight="480"
-                        AutomationProperties.Name="My Notifications List">
-                        <ListView.ItemTemplate>
-                            <DataTemplate x:DataType="vm:NotificationItemViewModel">
-                                <Border
-                                    Margin="0,0,0,10"
-                                    Padding="14"
-                                    CornerRadius="6"
-                                    Background="{ThemeResource LayerFillColorDefaultBrush}"
-                                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                                    BorderThickness="1"
-                                    AutomationProperties.Name="{x:Bind AccessibilityName}">
-                                    <Grid ColumnSpacing="14" RowSpacing="8">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="Auto" />
-                                        </Grid.ColumnDefinitions>
+                <ListView
+                    Grid.Row="1"
+                    ItemsSource="{x:Bind ViewModel.Notifications, Mode=OneWay}"
+                    SelectionMode="None"
+                    AutomationProperties.Name="My Notifications List">
+                    <ListView.ItemTemplate>
+                        <DataTemplate x:DataType="vm:NotificationItemViewModel">
+                            <Border
+                                Margin="0,0,0,10"
+                                Padding="14"
+                                CornerRadius="6"
+                                Background="{ThemeResource HiveSurfaceSubtleBrush}"
+                                BorderBrush="{ThemeResource HiveBorderBrush}"
+                                BorderThickness="1"
+                                AutomationProperties.Name="{x:Bind AccessibilityName}">
+                                <Grid ColumnSpacing="14" RowSpacing="8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
 
-                                        <StackPanel Grid.Column="0" Spacing="4">
-                                            <StackPanel Orientation="Horizontal" Spacing="8">
-                                                <Border
-                                                    Padding="6,2"
-                                                    CornerRadius="4"
-                                                    Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}">
-                                                    <StackPanel Orientation="Horizontal" Spacing="4">
-                                                        <FontIcon Glyph="{x:Bind PriorityGlyph}" FontSize="12" />
-                                                        <TextBlock
-                                                            Text="{x:Bind PriorityLabel}"
-                                                            Style="{ThemeResource CaptionTextBlockStyle}"
-                                                            FontWeight="SemiBold" />
-                                                    </StackPanel>
-                                                </Border>
-
-                                                <Border
-                                                    Padding="6,2"
-                                                    CornerRadius="4"
-                                                    Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}">
-                                                    <StackPanel Orientation="Horizontal" Spacing="4">
-                                                        <FontIcon Glyph="{x:Bind TypeGlyph}" FontSize="12" />
-                                                        <TextBlock
-                                                            Text="{x:Bind TypeLabel}"
-                                                            Style="{ThemeResource CaptionTextBlockStyle}" />
-                                                    </StackPanel>
-                                                </Border>
-
-                                                <Border
-                                                    Padding="6,2"
-                                                    CornerRadius="4"
-                                                    Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}">
+                                    <StackPanel Grid.Column="0" Spacing="4">
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <Border
+                                                Padding="6,2"
+                                                CornerRadius="4"
+                                                Background="{ThemeResource HiveSurfaceBrush}"
+                                                BorderBrush="{ThemeResource HiveBorderBrush}"
+                                                BorderThickness="1">
+                                                <StackPanel Orientation="Horizontal" Spacing="4">
+                                                    <FontIcon Glyph="{x:Bind PriorityGlyph}" FontSize="12" />
                                                     <TextBlock
-                                                        Text="{x:Bind StatusBadgeText}"
-                                                        Style="{ThemeResource CaptionTextBlockStyle}" />
-                                                </Border>
-
-                                                <Border
-                                                    Padding="6,2"
-                                                    CornerRadius="4"
-                                                    Visibility="{x:Bind PendingSyncVisibility}"
-                                                    Background="{ThemeResource SystemFillColorCautionBackgroundBrush}">
-                                                    <TextBlock
-                                                        Text="{x:Bind PendingSyncText}"
+                                                        Text="{x:Bind PriorityLabel}"
                                                         Style="{ThemeResource CaptionTextBlockStyle}"
                                                         FontWeight="SemiBold" />
-                                                </Border>
-                                            </StackPanel>
+                                                </StackPanel>
+                                            </Border>
 
-                                            <TextBlock
-                                                Text="{x:Bind Title}"
-                                                Style="{ThemeResource BodyStrongTextBlockStyle}"
-                                                TextWrapping="Wrap" />
+                                            <Border
+                                                Padding="6,2"
+                                                CornerRadius="4"
+                                                Background="{ThemeResource HiveSurfaceBrush}"
+                                                BorderBrush="{ThemeResource HiveBorderBrush}"
+                                                BorderThickness="1">
+                                                <StackPanel Orientation="Horizontal" Spacing="4">
+                                                    <FontIcon Glyph="{x:Bind TypeGlyph}" FontSize="12" />
+                                                    <TextBlock
+                                                        Text="{x:Bind TypeLabel}"
+                                                        Style="{ThemeResource CaptionTextBlockStyle}" />
+                                                </StackPanel>
+                                            </Border>
 
-                                            <TextBlock
-                                                Text="{x:Bind SafeSummary}"
-                                                TextWrapping="Wrap" />
-
-                                            <StackPanel Orientation="Horizontal" Spacing="14">
+                                            <Border
+                                                Padding="6,2"
+                                                CornerRadius="4"
+                                                Background="{ThemeResource HiveSurfaceBrush}"
+                                                BorderBrush="{ThemeResource HiveBorderBrush}"
+                                                BorderThickness="1">
                                                 <TextBlock
-                                                    Text="{x:Bind CreatedLocalText}"
-                                                    Style="{ThemeResource CaptionTextBlockStyle}"
-                                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                                    Text="{x:Bind StatusBadgeText}"
+                                                    Style="{ThemeResource CaptionTextBlockStyle}" />
+                                            </Border>
+
+                                            <Border
+                                                Padding="6,2"
+                                                CornerRadius="4"
+                                                Visibility="{x:Bind PendingSyncVisibility}"
+                                                Background="{ThemeResource HiveWarningSurfaceBrush}">
                                                 <TextBlock
-                                                    Text="{x:Bind DeliveredLocalText}"
-                                                    ToolTipService.ToolTip="{x:Bind DeliveredUtcText}"
-                                                    Style="{ThemeResource CaptionTextBlockStyle}"
-                                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                                <TextBlock
-                                                    Text="{x:Bind DueLocalText}"
-                                                    Visibility="{x:Bind DueVisibility}"
-                                                    Style="{ThemeResource CaptionTextBlockStyle}"
-                                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                            </StackPanel>
-
-                                            <TextBlock
-                                                Text="{x:Bind LifecycleSummaryText}"
-                                                Style="{ThemeResource CaptionTextBlockStyle}"
-                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                                TextWrapping="Wrap" />
-                                        </StackPanel>
-
-                                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                                            <Button
-                                                Content="Mark Read"
-                                                Tag="{x:Bind}"
-                                                IsEnabled="{x:Bind CanMarkRead}"
-                                                Click="MarkReadButton_Click"
-                                                AutomationProperties.Name="Mark Read" />
-                                            <Button
-                                                Content="Acknowledge"
-                                                Tag="{x:Bind}"
-                                                IsEnabled="{x:Bind CanAcknowledge}"
-                                                Click="AcknowledgeButton_Click"
-                                                AutomationProperties.Name="Acknowledge" />
-                                            <Button
-                                                Content="Complete"
-                                                Tag="{x:Bind}"
-                                                Visibility="{x:Bind CompleteVisibility}"
-                                                IsEnabled="{x:Bind CanComplete}"
-                                                Style="{ThemeResource AccentButtonStyle}"
-                                                Click="CompleteButton_Click"
-                                                AutomationProperties.Name="Complete" />
-                                        </StackPanel>
-                                    </Grid>
-                                </Border>
-                            </DataTemplate>
-                        </ListView.ItemTemplate>
-                    </ListView>
-                </StackPanel>
-            </Border>
-
-            <Border
-                Visibility="{x:Bind ViewModel.PublishSectionVisibility, Mode=OneWay}"
-                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                BorderThickness="1"
-                CornerRadius="8"
-                Padding="16">
-                <StackPanel Spacing="12">
-                    <TextBlock
-                        Text="Sent Notifications (Supervisor / Admin Summary)"
-                        Style="{ThemeResource SubtitleTextBlockStyle}" />
-
-                    <ui:EmptyStatePanel
-                        Glyph="&#xE724;"
-                        Title="No sent notifications"
-                        Description="No published notifications yet."
-                        Visibility="{x:Bind ViewModel.EmptyPublishedVisibility, Mode=OneWay}" />
-
-                    <ListView
-                        ItemsSource="{x:Bind ViewModel.PublishedNotifications, Mode=OneWay}"
-                        SelectionMode="None"
-                        MaxHeight="360"
-                        AutomationProperties.Name="Sent Notifications Summary Table">
-                        <ListView.ItemTemplate>
-                            <DataTemplate x:DataType="vm:AdminNotificationSummaryItemViewModel">
-                                <Border
-                                    Margin="0,0,0,8"
-                                    Padding="12"
-                                    CornerRadius="6"
-                                    Background="{ThemeResource LayerFillColorDefaultBrush}"
-                                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                                    BorderThickness="1"
-                                    AutomationProperties.Name="{x:Bind AccessibilityName}">
-                                    <Grid ColumnSpacing="12">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="Auto" />
-                                        </Grid.ColumnDefinitions>
-
-                                        <StackPanel Grid.Column="0" Spacing="3">
-                                            <StackPanel Orientation="Horizontal" Spacing="8">
-                                                <TextBlock Text="{x:Bind Title}" Style="{ThemeResource BodyStrongTextBlockStyle}" />
-                                                <TextBlock
-                                                    Text="{x:Bind PriorityLabel}"
-                                                    Style="{ThemeResource CaptionTextBlockStyle}"
-                                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                                <TextBlock
-                                                    Text="{x:Bind TypeLabel}"
-                                                    Style="{ThemeResource CaptionTextBlockStyle}"
-                                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                                <TextBlock
-                                                    Text="{x:Bind StatusText}"
+                                                    Text="{x:Bind PendingSyncText}"
                                                     Style="{ThemeResource CaptionTextBlockStyle}"
                                                     FontWeight="SemiBold" />
-                                            </StackPanel>
-
-                                            <TextBlock
-                                                Text="{x:Bind DeliveryCountsText}"
-                                                Style="{ThemeResource CaptionTextBlockStyle}"
-                                                TextWrapping="Wrap" />
-
-                                            <StackPanel Orientation="Horizontal" Spacing="12">
-                                                <TextBlock
-                                                    Text="{x:Bind TargetSummaryText}"
-                                                    Style="{ThemeResource CaptionTextBlockStyle}"
-                                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                                <TextBlock
-                                                    Text="{x:Bind CreatedLocalText}"
-                                                    Style="{ThemeResource CaptionTextBlockStyle}"
-                                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                                <TextBlock
-                                                    Text="{x:Bind DueLocalText}"
-                                                    Style="{ThemeResource CaptionTextBlockStyle}"
-                                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                            </StackPanel>
+                                            </Border>
                                         </StackPanel>
 
+                                        <TextBlock
+                                            Text="{x:Bind Title}"
+                                            Style="{ThemeResource BodyStrongTextBlockStyle}"
+                                            TextWrapping="Wrap" />
+
+                                        <TextBlock
+                                            Text="{x:Bind SafeSummary}"
+                                            TextWrapping="Wrap" />
+
+                                        <StackPanel Orientation="Horizontal" Spacing="14">
+                                            <TextBlock
+                                                Text="{x:Bind CreatedLocalText}"
+                                                Style="{ThemeResource CaptionTextBlockStyle}"
+                                                Foreground="{ThemeResource HiveTextSecondaryBrush}" />
+                                            <TextBlock
+                                                Text="{x:Bind DeliveredLocalText}"
+                                                ToolTipService.ToolTip="{x:Bind DeliveredUtcText}"
+                                                Style="{ThemeResource CaptionTextBlockStyle}"
+                                                Foreground="{ThemeResource HiveTextSecondaryBrush}" />
+                                            <TextBlock
+                                                Text="{x:Bind DueLocalText}"
+                                                Visibility="{x:Bind DueVisibility}"
+                                                Style="{ThemeResource CaptionTextBlockStyle}"
+                                                Foreground="{ThemeResource HiveTextSecondaryBrush}" />
+                                        </StackPanel>
+
+                                        <TextBlock
+                                            Text="{x:Bind LifecycleSummaryText}"
+                                            Style="{ThemeResource CaptionTextBlockStyle}"
+                                            Foreground="{ThemeResource HiveTextSecondaryBrush}"
+                                            TextWrapping="Wrap" />
+                                    </StackPanel>
+
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                                         <Button
-                                            Grid.Column="1"
-                                            Content="Cancel"
+                                            Content="Mark Read"
                                             Tag="{x:Bind}"
-                                            Visibility="{x:Bind CancelVisibility}"
-                                            IsEnabled="{x:Bind CanCancel}"
-                                            VerticalAlignment="Center"
-                                            Click="CancelNotificationButton_Click"
-                                            AutomationProperties.Name="Cancel Notification" />
-                                    </Grid>
-                                </Border>
-                            </DataTemplate>
-                        </ListView.ItemTemplate>
-                    </ListView>
-                </StackPanel>
-            </Border>
-        </StackPanel>
-    </ScrollViewer>
+                                            IsEnabled="{x:Bind CanMarkRead}"
+                                            Click="MarkReadButton_Click"
+                                            AutomationProperties.Name="Mark Read" />
+                                        <Button
+                                            Content="Acknowledge"
+                                            Tag="{x:Bind}"
+                                            IsEnabled="{x:Bind CanAcknowledge}"
+                                            Click="AcknowledgeButton_Click"
+                                            AutomationProperties.Name="Acknowledge" />
+                                        <Button
+                                            Content="Complete"
+                                            Tag="{x:Bind}"
+                                            Visibility="{x:Bind CompleteVisibility}"
+                                            IsEnabled="{x:Bind CanComplete}"
+                                            Style="{ThemeResource AccentButtonStyle}"
+                                            Click="CompleteButton_Click"
+                                            AutomationProperties.Name="Complete" />
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </ListView.ItemTemplate>
+                </ListView>
+            </Grid>
+        </Border>
+
+        <Expander
+            Grid.Row="3"
+            Header="Sent Notifications (Supervisor / Admin Summary)"
+            Visibility="{x:Bind ViewModel.PublishSectionVisibility, Mode=OneWay}"
+            IsExpanded="False"
+            Margin="0,0,0,12"
+            HorizontalAlignment="Stretch"
+            HorizontalContentAlignment="Stretch"
+            Background="{ThemeResource HiveSurfaceBrush}"
+            BorderBrush="{ThemeResource HiveBorderBrush}">
+            <StackPanel Spacing="12" Padding="4,8">
+                <ui:EmptyStatePanel
+                    Glyph="&#xE724;"
+                    Title="No sent notifications"
+                    Description="No published notifications yet."
+                    Visibility="{x:Bind ViewModel.EmptyPublishedVisibility, Mode=OneWay}" />
+
+                <ListView
+                    ItemsSource="{x:Bind ViewModel.PublishedNotifications, Mode=OneWay}"
+                    SelectionMode="None"
+                    MaxHeight="280"
+                    AutomationProperties.Name="Sent Notifications Summary Table">
+                    <ListView.ItemTemplate>
+                        <DataTemplate x:DataType="vm:AdminNotificationSummaryItemViewModel">
+                            <Border
+                                Margin="0,0,0,8"
+                                Padding="12"
+                                CornerRadius="6"
+                                Background="{ThemeResource HiveSurfaceSubtleBrush}"
+                                BorderBrush="{ThemeResource HiveBorderBrush}"
+                                BorderThickness="1"
+                                AutomationProperties.Name="{x:Bind AccessibilityName}">
+                                <Grid ColumnSpacing="12">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+
+                                    <StackPanel Grid.Column="0" Spacing="3">
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <TextBlock Text="{x:Bind Title}" Style="{ThemeResource BodyStrongTextBlockStyle}" />
+                                            <TextBlock
+                                                Text="{x:Bind PriorityLabel}"
+                                                Style="{ThemeResource CaptionTextBlockStyle}"
+                                                Foreground="{ThemeResource HiveTextSecondaryBrush}" />
+                                            <TextBlock
+                                                Text="{x:Bind TypeLabel}"
+                                                Style="{ThemeResource CaptionTextBlockStyle}"
+                                                Foreground="{ThemeResource HiveTextSecondaryBrush}" />
+                                            <TextBlock
+                                                Text="{x:Bind StatusText}"
+                                                Style="{ThemeResource CaptionTextBlockStyle}"
+                                                FontWeight="SemiBold" />
+                                        </StackPanel>
+
+                                        <TextBlock
+                                            Text="{x:Bind DeliveryCountsText}"
+                                            Style="{ThemeResource CaptionTextBlockStyle}"
+                                            TextWrapping="Wrap" />
+
+                                        <StackPanel Orientation="Horizontal" Spacing="12">
+                                            <TextBlock
+                                                Text="{x:Bind TargetSummaryText}"
+                                                Style="{ThemeResource CaptionTextBlockStyle}"
+                                                Foreground="{ThemeResource HiveTextSecondaryBrush}" />
+                                            <TextBlock
+                                                Text="{x:Bind CreatedLocalText}"
+                                                Style="{ThemeResource CaptionTextBlockStyle}"
+                                                Foreground="{ThemeResource HiveTextSecondaryBrush}" />
+                                            <TextBlock
+                                                Text="{x:Bind DueLocalText}"
+                                                Style="{ThemeResource CaptionTextBlockStyle}"
+                                                Foreground="{ThemeResource HiveTextSecondaryBrush}" />
+                                        </StackPanel>
+                                    </StackPanel>
+
+                                    <Button
+                                        Grid.Column="1"
+                                        Content="Cancel"
+                                        Tag="{x:Bind}"
+                                        Visibility="{x:Bind CancelVisibility}"
+                                        IsEnabled="{x:Bind CanCancel}"
+                                        VerticalAlignment="Center"
+                                        Click="CancelNotificationButton_Click"
+                                        AutomationProperties.Name="Cancel Notification" />
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </ListView.ItemTemplate>
+                </ListView>
+            </StackPanel>
+        </Expander>
+    </Grid>
 </Page>

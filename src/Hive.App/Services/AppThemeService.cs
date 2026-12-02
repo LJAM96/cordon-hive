@@ -1,4 +1,5 @@
 using Cordon.Shared.Windows;
+using Microsoft.UI.Composition.SystemBackdrops;
 using Microsoft.UI.Xaml;
 using Windows.UI.ViewManagement;
 
@@ -12,6 +13,35 @@ public static class AppThemeService
         var t when string.Equals(t, UiPreferencesSnapshot.ThemeDark, StringComparison.OrdinalIgnoreCase) => ElementTheme.Dark,
         _ => ElementTheme.Default
     };
+
+    public static bool IsHighContrastActive()
+    {
+        try
+        {
+            return new AccessibilitySettings().HighContrast;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    public static bool ShouldUseSolidCanvasFallback()
+    {
+        if (IsHighContrastActive())
+        {
+            return true;
+        }
+
+        try
+        {
+            return !MicaController.IsSupported();
+        }
+        catch
+        {
+            return true;
+        }
+    }
 
     public static void ApplyToWindow(Window? window, string? preference)
     {

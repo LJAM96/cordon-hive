@@ -208,8 +208,8 @@
                             Background="{ThemeResource HiveSurfaceSubtleBrush}">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="34" />
-                                <ColumnDefinition Width="210" />
-                                <ColumnDefinition Width="125" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="Auto" />
@@ -220,14 +220,54 @@
                             </Grid.ColumnDefinitions>
 
                             <TextBlock Grid.Column="0" Text="Sel" VerticalAlignment="Center" HorizontalAlignment="Center" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
-                            <Button Grid.Column="1" Content="{x:Bind ViewModel.WorkstationHeaderText, Mode=OneWay}" Click="SortHeader_Click" Tag="Workstation" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="6,4" Background="Transparent" BorderThickness="0" />
-                            <Button Grid.Column="2" Content="{x:Bind ViewModel.StatusHeaderText, Mode=OneWay}" Click="SortHeader_Click" Tag="Status" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="6,4" Background="Transparent" BorderThickness="0" />
-                            <Button Grid.Column="3" Width="140" Visibility="{x:Bind ViewModel.AssignedUserColumnVisibility, Mode=OneWay}" Content="{x:Bind ViewModel.AssignedUserHeaderText, Mode=OneWay}" Click="SortHeader_Click" Tag="AssignedUser" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="6,4" Background="Transparent" BorderThickness="0" />
-                            <Button Grid.Column="4" Width="74" Visibility="{x:Bind ViewModel.CpuColumnVisibility, Mode=OneWay}" Content="{x:Bind ViewModel.CpuHeaderText, Mode=OneWay}" Click="SortHeader_Click" Tag="Cpu" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="4,4" Background="Transparent" BorderThickness="0" />
-                            <Button Grid.Column="5" Width="74" Visibility="{x:Bind ViewModel.RamColumnVisibility, Mode=OneWay}" Content="{x:Bind ViewModel.RamHeaderText, Mode=OneWay}" Click="SortHeader_Click" Tag="Ram" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="4,4" Background="Transparent" BorderThickness="0" />
-                            <Button Grid.Column="6" Width="74" Visibility="{x:Bind ViewModel.GpuColumnVisibility, Mode=OneWay}" Content="{x:Bind ViewModel.GpuHeaderText, Mode=OneWay}" Click="SortHeader_Click" Tag="Gpu" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="4,4" Background="Transparent" BorderThickness="0" />
-                            <Button Grid.Column="7" Width="84" Visibility="{x:Bind ViewModel.StorageColumnVisibility, Mode=OneWay}" Content="{x:Bind ViewModel.StorageHeaderText, Mode=OneWay}" Click="SortHeader_Click" Tag="Storage" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="4,4" Background="Transparent" BorderThickness="0" ToolTipService.ToolTip="Fullest monitored eligible volume capacity" />
-                            <Button Grid.Column="8" Width="105" Visibility="{x:Bind ViewModel.ProtectionColumnVisibility, Mode=OneWay}" Content="{x:Bind ViewModel.ProtectionHeaderText, Mode=OneWay}" Click="SortHeader_Click" Tag="Protection" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="4,4" Background="Transparent" BorderThickness="0" />
+                            <Grid Grid.Column="1" Width="{x:Bind ViewModel.ColumnWidths.Workstation, Mode=OneWay}">
+                                <Button Margin="0,0,6,0" Content="{x:Bind ViewModel.WorkstationHeaderText, Mode=OneWay}" Click="SortHeader_Click" Tag="Workstation" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="6,4" Background="Transparent" BorderThickness="0" />
+                                <Border Width="6" HorizontalAlignment="Right" Background="Transparent" Tag="Workstation" PointerPressed="ColumnResizeGrip_PointerPressed" PointerMoved="ColumnResizeGrip_PointerMoved" PointerReleased="ColumnResizeGrip_PointerReleased" PointerCaptureLost="ColumnResizeGrip_PointerCaptureLost" DoubleTapped="ColumnResizeGrip_DoubleTapped" PointerEntered="ColumnResizeGrip_PointerEntered" PointerExited="ColumnResizeGrip_PointerExited" ToolTipService.ToolTip="Drag to resize column; double-click to reset">
+                                    <Border Width="1" HorizontalAlignment="Center" Margin="0,6" Background="{ThemeResource HiveBorderBrush}" />
+                                </Border>
+                            </Grid>
+                            <Grid Grid.Column="2" Width="{x:Bind ViewModel.ColumnWidths.Status, Mode=OneWay}">
+                                <Button Margin="0,0,6,0" Content="{x:Bind ViewModel.StatusHeaderText, Mode=OneWay}" Click="SortHeader_Click" Tag="Status" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="6,4" Background="Transparent" BorderThickness="0" />
+                                <Border Width="6" HorizontalAlignment="Right" Background="Transparent" Tag="Status" PointerPressed="ColumnResizeGrip_PointerPressed" PointerMoved="ColumnResizeGrip_PointerMoved" PointerReleased="ColumnResizeGrip_PointerReleased" PointerCaptureLost="ColumnResizeGrip_PointerCaptureLost" DoubleTapped="ColumnResizeGrip_DoubleTapped" PointerEntered="ColumnResizeGrip_PointerEntered" PointerExited="ColumnResizeGrip_PointerExited" ToolTipService.ToolTip="Drag to resize column; double-click to reset">
+                                    <Border Width="1" HorizontalAlignment="Center" Margin="0,6" Background="{ThemeResource HiveBorderBrush}" />
+                                </Border>
+                            </Grid>
+                            <Grid Grid.Column="3" Width="{x:Bind ViewModel.ColumnWidths.AssignedUser, Mode=OneWay}" Visibility="{x:Bind ViewModel.AssignedUserColumnVisibility, Mode=OneWay}">
+                                <Button Margin="0,0,6,0" Content="{x:Bind ViewModel.AssignedUserHeaderText, Mode=OneWay}" Click="SortHeader_Click" Tag="AssignedUser" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="6,4" Background="Transparent" BorderThickness="0" />
+                                <Border Width="6" HorizontalAlignment="Right" Background="Transparent" Tag="AssignedUser" PointerPressed="ColumnResizeGrip_PointerPressed" PointerMoved="ColumnResizeGrip_PointerMoved" PointerReleased="ColumnResizeGrip_PointerReleased" PointerCaptureLost="ColumnResizeGrip_PointerCaptureLost" DoubleTapped="ColumnResizeGrip_DoubleTapped" PointerEntered="ColumnResizeGrip_PointerEntered" PointerExited="ColumnResizeGrip_PointerExited" ToolTipService.ToolTip="Drag to resize column; double-click to reset">
+                                    <Border Width="1" HorizontalAlignment="Center" Margin="0,6" Background="{ThemeResource HiveBorderBrush}" />
+                                </Border>
+                            </Grid>
+                            <Grid Grid.Column="4" Width="{x:Bind ViewModel.ColumnWidths.Cpu, Mode=OneWay}" Visibility="{x:Bind ViewModel.CpuColumnVisibility, Mode=OneWay}">
+                                <Button Margin="0,0,6,0" Content="{x:Bind ViewModel.CpuHeaderText, Mode=OneWay}" Click="SortHeader_Click" Tag="Cpu" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="4,4" Background="Transparent" BorderThickness="0" />
+                                <Border Width="6" HorizontalAlignment="Right" Background="Transparent" Tag="Cpu" PointerPressed="ColumnResizeGrip_PointerPressed" PointerMoved="ColumnResizeGrip_PointerMoved" PointerReleased="ColumnResizeGrip_PointerReleased" PointerCaptureLost="ColumnResizeGrip_PointerCaptureLost" DoubleTapped="ColumnResizeGrip_DoubleTapped" PointerEntered="ColumnResizeGrip_PointerEntered" PointerExited="ColumnResizeGrip_PointerExited" ToolTipService.ToolTip="Drag to resize column; double-click to reset">
+                                    <Border Width="1" HorizontalAlignment="Center" Margin="0,6" Background="{ThemeResource HiveBorderBrush}" />
+                                </Border>
+                            </Grid>
+                            <Grid Grid.Column="5" Width="{x:Bind ViewModel.ColumnWidths.Ram, Mode=OneWay}" Visibility="{x:Bind ViewModel.RamColumnVisibility, Mode=OneWay}">
+                                <Button Margin="0,0,6,0" Content="{x:Bind ViewModel.RamHeaderText, Mode=OneWay}" Click="SortHeader_Click" Tag="Ram" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="4,4" Background="Transparent" BorderThickness="0" />
+                                <Border Width="6" HorizontalAlignment="Right" Background="Transparent" Tag="Ram" PointerPressed="ColumnResizeGrip_PointerPressed" PointerMoved="ColumnResizeGrip_PointerMoved" PointerReleased="ColumnResizeGrip_PointerReleased" PointerCaptureLost="ColumnResizeGrip_PointerCaptureLost" DoubleTapped="ColumnResizeGrip_DoubleTapped" PointerEntered="ColumnResizeGrip_PointerEntered" PointerExited="ColumnResizeGrip_PointerExited" ToolTipService.ToolTip="Drag to resize column; double-click to reset">
+                                    <Border Width="1" HorizontalAlignment="Center" Margin="0,6" Background="{ThemeResource HiveBorderBrush}" />
+                                </Border>
+                            </Grid>
+                            <Grid Grid.Column="6" Width="{x:Bind ViewModel.ColumnWidths.Gpu, Mode=OneWay}" Visibility="{x:Bind ViewModel.GpuColumnVisibility, Mode=OneWay}">
+                                <Button Margin="0,0,6,0" Content="{x:Bind ViewModel.GpuHeaderText, Mode=OneWay}" Click="SortHeader_Click" Tag="Gpu" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="4,4" Background="Transparent" BorderThickness="0" />
+                                <Border Width="6" HorizontalAlignment="Right" Background="Transparent" Tag="Gpu" PointerPressed="ColumnResizeGrip_PointerPressed" PointerMoved="ColumnResizeGrip_PointerMoved" PointerReleased="ColumnResizeGrip_PointerReleased" PointerCaptureLost="ColumnResizeGrip_PointerCaptureLost" DoubleTapped="ColumnResizeGrip_DoubleTapped" PointerEntered="ColumnResizeGrip_PointerEntered" PointerExited="ColumnResizeGrip_PointerExited" ToolTipService.ToolTip="Drag to resize column; double-click to reset">
+                                    <Border Width="1" HorizontalAlignment="Center" Margin="0,6" Background="{ThemeResource HiveBorderBrush}" />
+                                </Border>
+                            </Grid>
+                            <Grid Grid.Column="7" Width="{x:Bind ViewModel.ColumnWidths.Storage, Mode=OneWay}" Visibility="{x:Bind ViewModel.StorageColumnVisibility, Mode=OneWay}">
+                                <Button Margin="0,0,6,0" Content="{x:Bind ViewModel.StorageHeaderText, Mode=OneWay}" Click="SortHeader_Click" Tag="Storage" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="4,4" Background="Transparent" BorderThickness="0" ToolTipService.ToolTip="Fullest monitored eligible volume capacity" />
+                                <Border Width="6" HorizontalAlignment="Right" Background="Transparent" Tag="Storage" PointerPressed="ColumnResizeGrip_PointerPressed" PointerMoved="ColumnResizeGrip_PointerMoved" PointerReleased="ColumnResizeGrip_PointerReleased" PointerCaptureLost="ColumnResizeGrip_PointerCaptureLost" DoubleTapped="ColumnResizeGrip_DoubleTapped" PointerEntered="ColumnResizeGrip_PointerEntered" PointerExited="ColumnResizeGrip_PointerExited" ToolTipService.ToolTip="Drag to resize column; double-click to reset">
+                                    <Border Width="1" HorizontalAlignment="Center" Margin="0,6" Background="{ThemeResource HiveBorderBrush}" />
+                                </Border>
+                            </Grid>
+                            <Grid Grid.Column="8" Width="{x:Bind ViewModel.ColumnWidths.Protection, Mode=OneWay}" Visibility="{x:Bind ViewModel.ProtectionColumnVisibility, Mode=OneWay}">
+                                <Button Margin="0,0,6,0" Content="{x:Bind ViewModel.ProtectionHeaderText, Mode=OneWay}" Click="SortHeader_Click" Tag="Protection" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="4,4" Background="Transparent" BorderThickness="0" />
+                                <Border Width="6" HorizontalAlignment="Right" Background="Transparent" Tag="Protection" PointerPressed="ColumnResizeGrip_PointerPressed" PointerMoved="ColumnResizeGrip_PointerMoved" PointerReleased="ColumnResizeGrip_PointerReleased" PointerCaptureLost="ColumnResizeGrip_PointerCaptureLost" DoubleTapped="ColumnResizeGrip_DoubleTapped" PointerEntered="ColumnResizeGrip_PointerEntered" PointerExited="ColumnResizeGrip_PointerExited" ToolTipService.ToolTip="Drag to resize column; double-click to reset">
+                                    <Border Width="1" HorizontalAlignment="Center" Margin="0,6" Background="{ThemeResource HiveBorderBrush}" />
+                                </Border>
+                            </Grid>
                             <TextBlock Grid.Column="9" Text="Remote access" VerticalAlignment="Center" Padding="6,4" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
                         </Grid>
 
@@ -256,8 +296,8 @@
                                         BorderThickness="0,0,0,1">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="34" />
-                                            <ColumnDefinition Width="210" />
-                                            <ColumnDefinition Width="125" />
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="Auto" />
                                             <ColumnDefinition Width="Auto" />
                                             <ColumnDefinition Width="Auto" />
                                             <ColumnDefinition Width="Auto" />
@@ -279,6 +319,7 @@
                                         <!-- Workstation identity button -->
                                         <Button
                                             Grid.Column="1"
+                                            Width="{x:Bind ColumnWidths.Workstation, Mode=OneWay}"
                                             Click="OpenWorkstationDetailButton_Click"
                                             HorizontalAlignment="Stretch"
                                             HorizontalContentAlignment="Left"
@@ -300,6 +341,7 @@
                                         <!-- Connectivity status -->
                                         <StackPanel
                                             Grid.Column="2"
+                                            Width="{x:Bind ColumnWidths.Status, Mode=OneWay}"
                                             VerticalAlignment="Center"
                                             Spacing="1"
                                             ToolTipService.ToolTip="{x:Bind ConnectivityTooltip}"
@@ -314,7 +356,7 @@
                                         <!-- Assigned user -->
                                         <TextBlock
                                             Grid.Column="3"
-                                            Width="140"
+                                            Width="{x:Bind ColumnWidths.AssignedUser, Mode=OneWay}"
                                             Visibility="{x:Bind AssignedUserVisibility}"
                                             VerticalAlignment="Center"
                                             Text="{x:Bind AssignedUserDisplay}"
@@ -323,25 +365,25 @@
                                             MaxLines="1" />
 
                                         <!-- CPU -->
-                                        <StackPanel Grid.Column="4" Width="74" Visibility="{x:Bind CpuVisibility}" VerticalAlignment="Center" Spacing="3" ToolTipService.ToolTip="{x:Bind CpuTooltip}" AutomationProperties.Name="{x:Bind CpuAccessibilityName}">
+                                        <StackPanel Grid.Column="4" Width="{x:Bind ColumnWidths.Cpu, Mode=OneWay}" Visibility="{x:Bind CpuVisibility}" VerticalAlignment="Center" Spacing="3" ToolTipService.ToolTip="{x:Bind CpuTooltip}" AutomationProperties.Name="{x:Bind CpuAccessibilityName}">
                                             <TextBlock Text="{x:Bind CpuDisplayText}" Style="{ThemeResource CaptionTextBlockStyle}" />
                                             <ProgressBar Minimum="0" Maximum="100" Value="{x:Bind CpuBarValue}" Visibility="{x:Bind CpuBarVisibility}" Height="4" />
                                         </StackPanel>
 
                                         <!-- RAM -->
-                                        <StackPanel Grid.Column="5" Width="74" Visibility="{x:Bind RamVisibility}" VerticalAlignment="Center" Spacing="3" ToolTipService.ToolTip="{x:Bind RamTooltip}" AutomationProperties.Name="{x:Bind RamAccessibilityName}">
+                                        <StackPanel Grid.Column="5" Width="{x:Bind ColumnWidths.Ram, Mode=OneWay}" Visibility="{x:Bind RamVisibility}" VerticalAlignment="Center" Spacing="3" ToolTipService.ToolTip="{x:Bind RamTooltip}" AutomationProperties.Name="{x:Bind RamAccessibilityName}">
                                             <TextBlock Text="{x:Bind RamDisplayText}" Style="{ThemeResource CaptionTextBlockStyle}" />
                                             <ProgressBar Minimum="0" Maximum="100" Value="{x:Bind RamBarValue}" Visibility="{x:Bind RamBarVisibility}" Height="4" />
                                         </StackPanel>
 
                                         <!-- GPU -->
-                                        <StackPanel Grid.Column="6" Width="74" Visibility="{x:Bind GpuVisibility}" VerticalAlignment="Center" Spacing="3" ToolTipService.ToolTip="{x:Bind GpuTooltip}" AutomationProperties.Name="{x:Bind GpuAccessibilityName}">
+                                        <StackPanel Grid.Column="6" Width="{x:Bind ColumnWidths.Gpu, Mode=OneWay}" Visibility="{x:Bind GpuVisibility}" VerticalAlignment="Center" Spacing="3" ToolTipService.ToolTip="{x:Bind GpuTooltip}" AutomationProperties.Name="{x:Bind GpuAccessibilityName}">
                                             <TextBlock Text="{x:Bind GpuDisplayText}" Style="{ThemeResource CaptionTextBlockStyle}" />
                                             <ProgressBar Minimum="0" Maximum="100" Value="{x:Bind GpuBarValue}" Visibility="{x:Bind GpuBarVisibility}" Height="4" />
                                         </StackPanel>
 
                                         <!-- Storage (fullest volume) -->
-                                        <StackPanel Grid.Column="7" Width="84" Visibility="{x:Bind StorageVisibility}" VerticalAlignment="Center" Spacing="3" ToolTipService.ToolTip="{x:Bind StorageTooltip}" AutomationProperties.Name="{x:Bind StorageAccessibilityName}">
+                                        <StackPanel Grid.Column="7" Width="{x:Bind ColumnWidths.Storage, Mode=OneWay}" Visibility="{x:Bind StorageVisibility}" VerticalAlignment="Center" Spacing="3" ToolTipService.ToolTip="{x:Bind StorageTooltip}" AutomationProperties.Name="{x:Bind StorageAccessibilityName}">
                                             <StackPanel Orientation="Horizontal" Spacing="4">
                                                 <TextBlock Text="{x:Bind StorageDisplayText}" Style="{ThemeResource CaptionTextBlockStyle}" />
                                                 <FontIcon Glyph="&#xE7BA;" FontSize="11" Foreground="{ThemeResource HiveWarningBrush}" Visibility="{x:Bind StorageWarningGlyphVisibility}" />
@@ -350,7 +392,7 @@
                                         </StackPanel>
 
                                         <!-- Protection state -->
-                                        <StackPanel Grid.Column="8" Width="105" Visibility="{x:Bind ProtectionVisibility}" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center" ToolTipService.ToolTip="{x:Bind ProtectionTooltip}">
+                                        <StackPanel Grid.Column="8" Width="{x:Bind ColumnWidths.Protection, Mode=OneWay}" Visibility="{x:Bind ProtectionVisibility}" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center" ToolTipService.ToolTip="{x:Bind ProtectionTooltip}">
                                             <FontIcon Glyph="{x:Bind ProtectionGlyph}" FontSize="12" />
                                             <TextBlock Text="{x:Bind ProtectionText}" Style="{ThemeResource CaptionTextBlockStyle}" TextTrimming="CharacterEllipsis" />
                                         </StackPanel>

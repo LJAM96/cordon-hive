@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.Linq;
 using System.Text.Json;
 using Cordon.Shared.Windows;
 using Xunit;
@@ -62,6 +64,47 @@ public sealed class UiModernisationTests
         var allMissing = TelemetryChartGeometry.BuildAccessibleSummary("GPU", "%", new double?[] { null, null });
         Assert.Contains("unavailable", allMissing);
         Assert.Contains("2 samples missing", allMissing);
+    }
+
+    [Fact]
+    public void TelemetryChartGeometry_HandlesTenThousandSamplesWithGapsWithoutBridging()
+    {
+        var samples = new double?[10_000];
+        for (var i = 0; i < samples.Length; i++)
+        {
+            samples[i] = i % 1000 == 500
+                ? null
+                : 15.0 + (i % 71);
+        }
+
+        var sw = Stopwatch.StartNew();
+        var segments = TelemetryChartGeometry.BuildGapPreservingSegments(
+            samples,
+            width: 1200,
+            height: 120,
+            minValue: 0,
+            maxValue: 100);
+        sw.Stop();
+
+        Assert.Equal(11, segments.Count);
+        Assert.Equal(9_990, segments.Sum(s => s.Count));
+        Assert.True(sw.ElapsedMilliseconds < 2000, $"Expected 10k sample segmentation < 2000ms, took {sw.ElapsedMilliseconds}ms");
+
+        var prevX = -1.0;
+        foreach (var segment in segments)
+        {
+            foreach (var pt in segment)
+            {
+                Assert.InRange(pt.X, 0.0, 1200.0);
+                Assert.InRange(pt.Y, 0.0, 120.0);
+                Assert.True(pt.X > prevX);
+                prevX = pt.X;
+            }
+        }
+
+        var summary = TelemetryChartGeometry.BuildAccessibleSummary("CPU", "%", samples, "24h");
+        Assert.Contains("9990/10000 samples", summary);
+        Assert.Contains("10 gap(s)", summary);
     }
 
     [Fact]

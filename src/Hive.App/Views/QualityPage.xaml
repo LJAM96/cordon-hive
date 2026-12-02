@@ -6,45 +6,27 @@
     xmlns:vm="using:Hive.App.ViewModels">
 
     <ScrollViewer>
-        <StackPanel Spacing="16" Padding="4">
-            <Grid ColumnSpacing="12">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-
-                <StackPanel Grid.Column="0" Spacing="2">
-                    <TextBlock
-                        Text="Quality Assurance &amp; Validation Register"
-                        Style="{ThemeResource TitleTextBlockStyle}"
-                        AutomationProperties.Name="Quality Assurance Heading" />
-                    <TextBlock
-                        Text="{x:Bind ViewModel.PolicyCaveatText, Mode=OneWay}"
-                        Style="{ThemeResource CaptionTextBlockStyle}"
-                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                        TextWrapping="Wrap"
-                        AutomationProperties.Name="Quality Assurance Policy Caveat" />
-                </StackPanel>
-
-                <Button
-                    Grid.Column="1"
-                    Content="Create Validation Record"
-                    Visibility="{x:Bind ViewModel.CreateControlsVisibility, Mode=OneWay}"
-                    IsEnabled="{x:Bind ViewModel.IsNotBusy, Mode=OneWay}"
-                    Click="CreateValidationRecordButton_Click"
-                    VerticalAlignment="Center"
-                    AutomationProperties.Name="Create Validation Record" />
-
-                <Button
-                    Grid.Column="2"
-                    Content="Refresh"
-                    Style="{ThemeResource AccentButtonStyle}"
-                    IsEnabled="{x:Bind ViewModel.IsNotBusy, Mode=OneWay}"
-                    Command="{x:Bind ViewModel.RefreshCommand}"
-                    VerticalAlignment="Center"
-                    AutomationProperties.Name="Refresh Quality Assurance" />
-            </Grid>
+        <StackPanel Spacing="16" Padding="0,0,12,16">
+            <ui:PageHeader
+                Title="Quality Assurance &amp; Validation Register"
+                Subtitle="{x:Bind ViewModel.PolicyCaveatText, Mode=OneWay}">
+                <ui:PageHeader.ActionsContent>
+                    <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                        <Button
+                            Content="Create Validation Record"
+                            Visibility="{x:Bind ViewModel.CreateControlsVisibility, Mode=OneWay}"
+                            IsEnabled="{x:Bind ViewModel.IsNotBusy, Mode=OneWay}"
+                            Click="CreateValidationRecordButton_Click"
+                            AutomationProperties.Name="Create Validation Record" />
+                        <Button
+                            Content="Refresh"
+                            Style="{ThemeResource AccentButtonStyle}"
+                            IsEnabled="{x:Bind ViewModel.IsNotBusy, Mode=OneWay}"
+                            Command="{x:Bind ViewModel.RefreshCommand}"
+                            AutomationProperties.Name="Refresh Quality Assurance" />
+                    </StackPanel>
+                </ui:PageHeader.ActionsContent>
+            </ui:PageHeader>
 
             <InfoBar
                 IsOpen="{x:Bind ViewModel.IsFeedbackOpen, Mode=TwoWay}"
@@ -59,8 +41,8 @@
                 ReduceMotion="{x:Bind ViewModel.ReduceMotion, Mode=OneWay}" />
 
             <Border
-                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                Background="{ThemeResource HiveSurfaceBrush}"
+                BorderBrush="{ThemeResource HiveBorderBrush}"
                 BorderThickness="1"
                 CornerRadius="8"
                 Padding="16">
@@ -112,11 +94,11 @@
                                             Text="{x:Bind ReviewAlertText}"
                                             Visibility="{x:Bind ReviewAlertVisibility}"
                                             Style="{ThemeResource CaptionTextBlockStyle}"
-                                            Foreground="{ThemeResource SystemFillColorCautionBrush}"
+                                            Foreground="{ThemeResource HiveWarningBrush}"
                                             FontWeight="SemiBold" />
                                     </Grid>
-                                    <TextBlock Text="{x:Bind Details}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
-                                    <TextBlock Text="{x:Bind Limitations}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+                                    <TextBlock Text="{x:Bind Details}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" TextWrapping="Wrap" />
+                                    <TextBlock Text="{x:Bind Limitations}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" TextWrapping="Wrap" />
                                 </StackPanel>
                             </DataTemplate>
                         </ListView.ItemTemplate>
@@ -140,8 +122,8 @@
 
                     <Border
                         Visibility="{x:Bind ViewModel.HasSelectedRecordVisibility, Mode=OneWay}"
-                        Background="{ThemeResource LayerFillColorAltBrush}"
-                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                        Background="{ThemeResource HiveSurfaceSubtleBrush}"
+                        BorderBrush="{ThemeResource HiveBorderBrush}"
                         BorderThickness="1"
                         CornerRadius="6"
                         Padding="12">
@@ -150,7 +132,7 @@
                             <TextBlock
                                 Text="{x:Bind ViewModel.SelectedRecordModulesHeader, Mode=OneWay}"
                                 Style="{ThemeResource CaptionTextBlockStyle}"
-                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                Foreground="{ThemeResource HiveTextSecondaryBrush}"
                                 TextWrapping="Wrap" />
                             <ListView
                                 ItemsSource="{x:Bind ViewModel.SelectedRecordModules, Mode=OneWay}"
@@ -161,7 +143,7 @@
                                     <DataTemplate x:DataType="vm:ValidationModuleItemViewModel">
                                         <StackPanel Padding="2,4" Spacing="1">
                                             <TextBlock Text="{x:Bind Summary}" Style="{ThemeResource BodyStrongTextBlockStyle}" />
-                                            <TextBlock Text="{x:Bind Sha256Display}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" FontFamily="Consolas" />
+                                            <TextBlock Text="{x:Bind Sha256Display}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" FontFamily="Consolas" />
                                         </StackPanel>
                                     </DataTemplate>
                                 </ListView.ItemTemplate>
@@ -172,8 +154,8 @@
             </Border>
 
             <Border
-                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                Background="{ThemeResource HiveSurfaceBrush}"
+                BorderBrush="{ThemeResource HiveBorderBrush}"
                 BorderThickness="1"
                 CornerRadius="8"
                 Padding="16">
@@ -193,7 +175,7 @@
                             <DataTemplate x:DataType="vm:ValidationExceptionItemViewModel">
                                 <StackPanel Padding="4,6" Spacing="2">
                                     <TextBlock Text="{x:Bind Headline}" Style="{ThemeResource BodyStrongTextBlockStyle}" />
-                                    <TextBlock Text="{x:Bind DetailLine}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+                                    <TextBlock Text="{x:Bind DetailLine}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" TextWrapping="Wrap" />
                                 </StackPanel>
                             </DataTemplate>
                         </ListView.ItemTemplate>
@@ -202,8 +184,8 @@
             </Border>
 
             <Border
-                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                Background="{ThemeResource HiveSurfaceBrush}"
+                BorderBrush="{ThemeResource HiveBorderBrush}"
                 BorderThickness="1"
                 CornerRadius="8"
                 Padding="16">
@@ -252,7 +234,7 @@
                     <TextBlock
                         Text="{x:Bind ViewModel.LastExportPathText, Mode=OneWay}"
                         Style="{ThemeResource CaptionTextBlockStyle}"
-                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        Foreground="{ThemeResource HiveTextSecondaryBrush}" />
 
                     <ListView
                         ItemsSource="{x:Bind ViewModel.AsOfItems, Mode=OneWay}"
@@ -263,7 +245,7 @@
                             <DataTemplate x:DataType="vm:AsOfReportRowViewModel">
                                 <StackPanel Padding="0,4" Spacing="1">
                                     <TextBlock Text="{x:Bind Headline}" Style="{ThemeResource BodyStrongTextBlockStyle}" />
-                                    <TextBlock Text="{x:Bind Detail}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+                                    <TextBlock Text="{x:Bind Detail}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" TextWrapping="Wrap" />
                                 </StackPanel>
                             </DataTemplate>
                         </ListView.ItemTemplate>

@@ -6,56 +6,46 @@
     xmlns:vm="using:Hive.App.ViewModels">
 
     <ScrollViewer>
-        <StackPanel Spacing="16" Padding="4">
+        <StackPanel Spacing="16" Padding="0,0,12,16">
             <!-- Header -->
-            <Grid ColumnSpacing="12" RowSpacing="8">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-
-                <StackPanel Grid.Column="0" Spacing="2">
-                    <TextBlock
-                        Text="Laboratory Floor Plans &amp; Spatial Map"
-                        Style="{ThemeResource TitleTextBlockStyle}"
-                        AutomationProperties.Name="Laboratory Floor Plans Heading" />
-                    <StackPanel Orientation="Horizontal" Spacing="16">
-                        <TextBlock
-                            Text="{x:Bind ViewModel.RoleScopeSummaryText, Mode=OneWay}"
-                            Style="{ThemeResource BodyStrongTextBlockStyle}" />
+            <ui:PageHeader
+                Title="Laboratory Floor Plans &amp; Spatial Map"
+                Subtitle="{x:Bind ViewModel.RoleScopeSummaryText, Mode=OneWay}">
+                <ui:PageHeader.ActionsContent>
+                    <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                         <TextBlock
                             Text="{x:Bind ViewModel.LastRefreshedLocalText, Mode=OneWay}"
-                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            Foreground="{ThemeResource HiveTextSecondaryBrush}"
+                            Style="{ThemeResource CaptionTextBlockStyle}"
+                            VerticalAlignment="Center"
+                            Margin="0,0,4,0" />
+                        <Button
+                            Content="Enter Edit Mode"
+                            Style="{ThemeResource AccentButtonStyle}"
+                            Visibility="{x:Bind ViewModel.ViewModeControlsVisibility, Mode=OneWay}"
+                            IsEnabled="{x:Bind ViewModel.IsNotBusy, Mode=OneWay}"
+                            Command="{x:Bind ViewModel.EnterEditModeCommand}"
+                            AutomationProperties.Name="Enter Floor Plan Edit Mode" />
+                        <Button
+                            Content="Save Layout"
+                            Style="{ThemeResource AccentButtonStyle}"
+                            Visibility="{x:Bind ViewModel.EditControlsActiveVisibility, Mode=OneWay}"
+                            Command="{x:Bind ViewModel.SaveLayoutCommand}"
+                            AutomationProperties.Name="Save Floor Plan Layout" />
+                        <Button
+                            Content="Cancel Edits"
+                            Visibility="{x:Bind ViewModel.EditControlsActiveVisibility, Mode=OneWay}"
+                            IsEnabled="{x:Bind ViewModel.IsNotBusy, Mode=OneWay}"
+                            Click="CancelEditModeButton_Click"
+                            AutomationProperties.Name="Cancel Floor Plan Edits" />
+                        <Button
+                            Content="Refresh"
+                            IsEnabled="{x:Bind ViewModel.IsNotBusy, Mode=OneWay}"
+                            Command="{x:Bind ViewModel.RefreshCommand}"
+                            AutomationProperties.Name="Refresh Laboratory Floor Plans" />
                     </StackPanel>
-                </StackPanel>
-
-                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                    <Button
-                        Content="Enter Edit Mode"
-                        Style="{ThemeResource AccentButtonStyle}"
-                        Visibility="{x:Bind ViewModel.ViewModeControlsVisibility, Mode=OneWay}"
-                        IsEnabled="{x:Bind ViewModel.IsNotBusy, Mode=OneWay}"
-                        Command="{x:Bind ViewModel.EnterEditModeCommand}"
-                        AutomationProperties.Name="Enter Floor Plan Edit Mode" />
-                    <Button
-                        Content="Save Layout"
-                        Style="{ThemeResource AccentButtonStyle}"
-                        Visibility="{x:Bind ViewModel.EditControlsActiveVisibility, Mode=OneWay}"
-                        Command="{x:Bind ViewModel.SaveLayoutCommand}"
-                        AutomationProperties.Name="Save Floor Plan Layout" />
-                    <Button
-                        Content="Cancel Edits"
-                        Visibility="{x:Bind ViewModel.EditControlsActiveVisibility, Mode=OneWay}"
-                        IsEnabled="{x:Bind ViewModel.IsNotBusy, Mode=OneWay}"
-                        Click="CancelEditModeButton_Click"
-                        AutomationProperties.Name="Cancel Floor Plan Edits" />
-                    <Button
-                        Content="Refresh"
-                        IsEnabled="{x:Bind ViewModel.IsNotBusy, Mode=OneWay}"
-                        Command="{x:Bind ViewModel.RefreshCommand}"
-                        AutomationProperties.Name="Refresh Laboratory Floor Plans" />
-                </StackPanel>
-            </Grid>
+                </ui:PageHeader.ActionsContent>
+            </ui:PageHeader>
 
             <InfoBar
                 IsOpen="True"
@@ -104,8 +94,8 @@
 
             <!-- Selector & Toolbar -->
             <Border
-                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                Background="{ThemeResource HiveSurfaceBrush}"
+                BorderBrush="{ThemeResource HiveBorderBrush}"
                 BorderThickness="1"
                 CornerRadius="8"
                 Padding="14">
@@ -160,14 +150,14 @@
                             Style="{ThemeResource BodyStrongTextBlockStyle}" />
                         <TextBlock
                             Text="{x:Bind ViewModel.FloorPlanMetaText, Mode=OneWay}"
-                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                            Foreground="{ThemeResource HiveTextSecondaryBrush}"
                             TextWrapping="Wrap" />
                     </StackPanel>
 
                     <TextBlock
                         Text="{x:Bind ViewModel.BackgroundStatusText, Mode=OneWay}"
                         Style="{ThemeResource CaptionTextBlockStyle}"
-                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        Foreground="{ThemeResource HiveTextSecondaryBrush}" />
 
                     <!-- Zoom, Grid, Snap, and Overlay Controls -->
                     <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
@@ -224,7 +214,7 @@
                         Text="Read-only scope: Supervisor or Administrator role required to edit placements, upload backgrounds, or create locations/floor plans."
                         Visibility="{x:Bind ViewModel.ReadOnlyNoticeVisibility, Mode=OneWay}"
                         Style="{ThemeResource CaptionTextBlockStyle}"
-                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        Foreground="{ThemeResource HiveTextSecondaryBrush}"
                         TextWrapping="Wrap" />
                 </StackPanel>
             </Border>
@@ -239,8 +229,8 @@
                 <!-- Left: Interactive Canvas + Accessible Equivalent ListView -->
                 <StackPanel Grid.Column="0" Spacing="16">
                     <Border
-                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                        Background="{ThemeResource HiveSurfaceBrush}"
+                        BorderBrush="{ThemeResource HiveBorderBrush}"
                         BorderThickness="1"
                         CornerRadius="8"
                         Padding="12">
@@ -258,20 +248,20 @@
                                     Grid.Column="1"
                                     Text="Select or drag markers; use Arrow keys (Shift = coarse) to nudge."
                                     Style="{ThemeResource CaptionTextBlockStyle}"
-                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                    Foreground="{ThemeResource HiveTextSecondaryBrush}"
                                     VerticalAlignment="Center" />
                             </Grid>
 
                             <TextBlock
                                 Text="No floor plans available in your site scope."
                                 Visibility="{x:Bind ViewModel.EmptyFloorPlansVisibility, Mode=OneWay}"
-                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                Foreground="{ThemeResource HiveTextSecondaryBrush}" />
 
                             <Border
-                                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                BorderBrush="{ThemeResource HiveBorderBrush}"
                                 BorderThickness="1"
                                 CornerRadius="6"
-                                Background="{ThemeResource LayerFillColorAltBrush}">
+                                Background="{ThemeResource HiveSurfaceSubtleBrush}">
                                 <ScrollViewer
                                     Height="460"
                                     HorizontalScrollBarVisibility="Auto"
@@ -310,8 +300,8 @@
 
                     <!-- Accessible ListView Equivalent -->
                     <Border
-                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                        Background="{ThemeResource HiveSurfaceBrush}"
+                        BorderBrush="{ThemeResource HiveBorderBrush}"
                         BorderThickness="1"
                         CornerRadius="8"
                         Padding="14">
@@ -322,13 +312,13 @@
                             <TextBlock
                                 Text="Synchronized keyboard and screen-reader equivalent of all markers on the current floor plan."
                                 Style="{ThemeResource CaptionTextBlockStyle}"
-                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                Foreground="{ThemeResource HiveTextSecondaryBrush}"
                                 TextWrapping="Wrap" />
 
                             <TextBlock
                                 Text="No assets are currently placed on this floor plan."
                                 Visibility="{x:Bind ViewModel.EmptyPlacementsVisibility, Mode=OneWay}"
-                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                Foreground="{ThemeResource HiveTextSecondaryBrush}" />
 
                             <ListView
                                 ItemsSource="{x:Bind ViewModel.Placements, Mode=OneWay}"
@@ -338,7 +328,7 @@
                                 <ListView.ItemTemplate>
                                     <DataTemplate x:DataType="vm:PlacementItemViewModel">
                                         <Border
-                                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                            BorderBrush="{ThemeResource HiveBorderBrush}"
                                             BorderThickness="0,0,0,1"
                                             Padding="6,10"
                                             AutomationProperties.Name="{x:Bind AccessibilityName, Mode=OneWay}">
@@ -372,7 +362,7 @@
                                                     <TextBlock
                                                         Text="{x:Bind StaleBadgeText}"
                                                         Style="{ThemeResource CaptionTextBlockStyle}"
-                                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                                        Foreground="{ThemeResource HiveTextSecondaryBrush}" />
                                                 </StackPanel>
 
                                                 <StackPanel Grid.Column="2" HorizontalAlignment="Right" Spacing="2">
@@ -383,7 +373,7 @@
                                                     <TextBlock
                                                         Text="{x:Bind CoordinatesText, Mode=OneWay}"
                                                         Style="{ThemeResource CaptionTextBlockStyle}"
-                                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                        Foreground="{ThemeResource HiveTextSecondaryBrush}"
                                                         HorizontalAlignment="Right" />
                                                 </StackPanel>
                                             </Grid>
@@ -399,8 +389,8 @@
                 <StackPanel Grid.Column="1" Spacing="16">
                     <!-- Selected Marker Inspector & Nudge -->
                     <Border
-                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                        Background="{ThemeResource HiveSurfaceBrush}"
+                        BorderBrush="{ThemeResource HiveBorderBrush}"
                         BorderThickness="1"
                         CornerRadius="8"
                         Padding="14">
@@ -413,7 +403,7 @@
                             <TextBlock
                                 Text="{x:Bind ViewModel.SelectedMarkerDetailText, Mode=OneWay}"
                                 Style="{ThemeResource CaptionTextBlockStyle}"
-                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                Foreground="{ThemeResource HiveTextSecondaryBrush}"
                                 TextWrapping="Wrap" />
 
                             <StackPanel Orientation="Horizontal" Spacing="8">
@@ -510,8 +500,8 @@
                     <!-- Unplaced Asset Queue -->
                     <Border
                         Visibility="{x:Bind ViewModel.EditControlsActiveVisibility, Mode=OneWay}"
-                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                        Background="{ThemeResource HiveSurfaceBrush}"
+                        BorderBrush="{ThemeResource HiveBorderBrush}"
                         BorderThickness="1"
                         CornerRadius="8"
                         Padding="14">
@@ -533,8 +523,8 @@
 
                     <!-- Revision History & Revert -->
                     <Border
-                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                        Background="{ThemeResource HiveSurfaceBrush}"
+                        BorderBrush="{ThemeResource HiveBorderBrush}"
                         BorderThickness="1"
                         CornerRadius="8"
                         Padding="14">
@@ -552,7 +542,7 @@
                                             <TextBlock
                                                 Text="{x:Bind DetailText}"
                                                 Style="{ThemeResource CaptionTextBlockStyle}"
-                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                Foreground="{ThemeResource HiveTextSecondaryBrush}"
                                                 TextWrapping="Wrap" />
                                         </StackPanel>
                                     </DataTemplate>
@@ -576,8 +566,8 @@
                     <!-- Create Location & Floor Plan (Editor Roles Only) -->
                     <Border
                         Visibility="{x:Bind ViewModel.EditorControlsVisibility, Mode=OneWay}"
-                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                        Background="{ThemeResource HiveSurfaceBrush}"
+                        BorderBrush="{ThemeResource HiveBorderBrush}"
                         BorderThickness="1"
                         CornerRadius="8"
                         Padding="14">

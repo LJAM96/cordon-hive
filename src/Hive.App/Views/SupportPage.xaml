@@ -5,49 +5,42 @@
     xmlns:ui="using:Cordon.UI.Controls"
     xmlns:vm="using:Hive.App.ViewModels">
 
-    <ScrollViewer>
-        <StackPanel Spacing="16" Padding="4">
-            <!-- Header -->
-            <Grid ColumnSpacing="12" RowSpacing="8">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
+    <Grid Padding="0,0,12,0" RowSpacing="12">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
 
-                <StackPanel Grid.Column="0" Spacing="2">
+        <!-- Header -->
+        <ui:PageHeader
+            Grid.Row="0"
+            Title="IT Support &amp; Equipment Requests"
+            Subtitle="{x:Bind ViewModel.RoleScopeSummaryText, Mode=OneWay}">
+            <ui:PageHeader.ActionsContent>
+                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                     <TextBlock
-                        Text="IT Support &amp; Equipment Requests"
-                        Style="{ThemeResource TitleTextBlockStyle}"
-                        AutomationProperties.Name="Support Desk Heading" />
-                    <StackPanel Orientation="Horizontal" Spacing="16">
-                        <TextBlock
-                            Text="{x:Bind ViewModel.RoleScopeSummaryText, Mode=OneWay}"
-                            Style="{ThemeResource BodyStrongTextBlockStyle}" />
-                        <TextBlock
-                            Text="{x:Bind ViewModel.LastRefreshedLocalText, Mode=OneWay}"
-                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                    </StackPanel>
+                        Text="{x:Bind ViewModel.LastRefreshedLocalText, Mode=OneWay}"
+                        Foreground="{ThemeResource HiveTextSecondaryBrush}"
+                        Style="{ThemeResource CaptionTextBlockStyle}"
+                        VerticalAlignment="Center"
+                        Margin="0,0,4,0" />
+                    <Button
+                        Content="Sync Drafts"
+                        IsEnabled="{x:Bind ViewModel.IsNotBusy, Mode=OneWay}"
+                        Command="{x:Bind ViewModel.SyncDraftsCommand}"
+                        AutomationProperties.Name="Sync Offline Support Drafts" />
+                    <Button
+                        Content="Refresh"
+                        Style="{ThemeResource AccentButtonStyle}"
+                        IsEnabled="{x:Bind ViewModel.IsNotBusy, Mode=OneWay}"
+                        Command="{x:Bind ViewModel.RefreshCommand}"
+                        AutomationProperties.Name="Refresh Support Tickets" />
                 </StackPanel>
+            </ui:PageHeader.ActionsContent>
+        </ui:PageHeader>
 
-                <Button
-                    Grid.Column="1"
-                    Content="Sync Drafts"
-                    IsEnabled="{x:Bind ViewModel.IsNotBusy, Mode=OneWay}"
-                    Command="{x:Bind ViewModel.SyncDraftsCommand}"
-                    VerticalAlignment="Center"
-                    AutomationProperties.Name="Sync Offline Support Drafts" />
-
-                <Button
-                    Grid.Column="2"
-                    Content="Refresh"
-                    Style="{ThemeResource AccentButtonStyle}"
-                    IsEnabled="{x:Bind ViewModel.IsNotBusy, Mode=OneWay}"
-                    Command="{x:Bind ViewModel.RefreshCommand}"
-                    VerticalAlignment="Center"
-                    AutomationProperties.Name="Refresh Support Tickets" />
-            </Grid>
-
+        <StackPanel Grid.Row="1" Spacing="10">
             <InfoBar
                 IsOpen="{x:Bind ViewModel.IsFeedbackOpen, Mode=TwoWay}"
                 Severity="{x:Bind ViewModel.FeedbackSeverity, Mode=OneWay}"
@@ -63,25 +56,21 @@
             <!-- Pending Offline Drafts (DPAPI encrypted per-user SID) -->
             <Border
                 Visibility="{x:Bind ViewModel.PendingDraftsVisibility, Mode=OneWay}"
-                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                BorderThickness="1"
-                CornerRadius="8"
-                Padding="16">
+                Style="{StaticResource HiveCardBorderStyle}">
                 <StackPanel Spacing="10">
                     <Grid>
-                        <TextBlock Text="Offline Support Drafts (DPAPI Encrypted)" Style="{ThemeResource SubtitleTextBlockStyle}" />
+                        <TextBlock Text="Offline Support Drafts (DPAPI Encrypted)" Style="{StaticResource HiveSectionHeadingTextBlockStyle}" />
                         <TextBlock
                             Text="{x:Bind ViewModel.PendingDraftsCountText, Mode=OneWay}"
                             HorizontalAlignment="Right"
                             VerticalAlignment="Center"
-                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            Foreground="{ThemeResource HiveTextSecondaryBrush}" />
                     </Grid>
 
                     <ListView
                         ItemsSource="{x:Bind ViewModel.PendingDrafts, Mode=OneWay}"
                         SelectionMode="None"
-                        MaxHeight="220"
+                        MaxHeight="150"
                         AutomationProperties.Name="Pending Support Drafts List">
                         <ListView.ItemTemplate>
                             <DataTemplate x:DataType="vm:SupportDraftItemViewModel">
@@ -97,7 +86,7 @@
                                         <TextBlock
                                             Text="{x:Bind ErrorText}"
                                             Style="{ThemeResource CaptionTextBlockStyle}"
-                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                            Foreground="{ThemeResource HiveTextSecondaryBrush}"
                                             TextWrapping="Wrap" />
                                     </StackPanel>
                                     <Button
@@ -118,24 +107,31 @@
                     </ListView>
                 </StackPanel>
             </Border>
+        </StackPanel>
 
-            <Grid ColumnSpacing="16" RowSpacing="16">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="1.25*" />
-                    <ColumnDefinition Width="1.35*" />
-                </Grid.ColumnDefinitions>
+        <Grid Grid.Row="2" ColumnSpacing="16" RowSpacing="16" Padding="0,0,0,12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="1.2*" />
+                <ColumnDefinition Width="1.35*" />
+            </Grid.ColumnDefinitions>
 
-                <!-- Left Column: Ticket Queue + Create Ticket Form -->
-                <StackPanel Grid.Column="0" Spacing="16">
-                    <!-- Ticket Queue -->
-                    <Border
-                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                        BorderThickness="1"
-                        CornerRadius="8"
-                        Padding="16">
-                        <StackPanel Spacing="10">
-                            <TextBlock Text="Ticket Queue" Style="{ThemeResource SubtitleTextBlockStyle}" />
+            <!-- Left Column: Ticket Queue (virtualized fill) + Collapsible Create Ticket Form -->
+            <Grid Grid.Column="0" RowSpacing="12">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <!-- Ticket Queue -->
+                <Border Grid.Row="0" Style="{StaticResource HiveCardBorderStyle}">
+                    <Grid RowSpacing="10">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+
+                        <StackPanel Grid.Row="0" Spacing="10">
+                            <TextBlock Text="Ticket Queue" Style="{StaticResource HiveSectionHeadingTextBlockStyle}" />
 
                             <Grid ColumnSpacing="8">
                                 <Grid.ColumnDefinitions>
@@ -181,79 +177,81 @@
                                 Title="No support tickets"
                                 Description="No support tickets match the current filter within your role and site scope."
                                 Visibility="{x:Bind ViewModel.EmptyTicketsVisibility, Mode=OneWay}" />
-
-                            <ListView
-                                ItemsSource="{x:Bind ViewModel.Tickets, Mode=OneWay}"
-                                SelectedItem="{x:Bind ViewModel.SelectedTicket, Mode=TwoWay}"
-                                MaxHeight="380"
-                                AutomationProperties.Name="Support Tickets List">
-                                <ListView.ItemTemplate>
-                                    <DataTemplate x:DataType="vm:SupportTicketItemViewModel">
-                                        <Border
-                                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                                            BorderThickness="0,0,0,1"
-                                            Padding="6,10"
-                                            AutomationProperties.Name="{x:Bind AccessibilityName}">
-                                            <Grid ColumnSpacing="10">
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="*" />
-                                                    <ColumnDefinition Width="Auto" />
-                                                </Grid.ColumnDefinitions>
-
-                                                <StackPanel Grid.Column="0" Spacing="3">
-                                                    <StackPanel Orientation="Horizontal" Spacing="8">
-                                                        <TextBlock Text="{x:Bind TicketNumber}" Style="{ThemeResource BodyStrongTextBlockStyle}" />
-                                                        <TextBlock Text="{x:Bind TicketType}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                                        <TextBlock Text="{x:Bind Severity}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                                    </StackPanel>
-                                                    <TextBlock Text="{x:Bind Title}" TextWrapping="Wrap" />
-                                                    <StackPanel Orientation="Horizontal" Spacing="10">
-                                                        <TextBlock Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}">
-                                                            <Run Text="Site: " />
-                                                            <Run Text="{x:Bind SiteId}" />
-                                                        </TextBlock>
-                                                        <TextBlock Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}">
-                                                            <Run Text="Reporter: " />
-                                                            <Run Text="{x:Bind ReporterDisplayName}" />
-                                                        </TextBlock>
-                                                        <TextBlock
-                                                            Text="{x:Bind QuantitySummary}"
-                                                            Style="{ThemeResource CaptionTextBlockStyle}"
-                                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                                    </StackPanel>
-                                                </StackPanel>
-
-                                                <StackPanel Grid.Column="1" HorizontalAlignment="Right" Spacing="2">
-                                                    <TextBlock Text="{x:Bind Status}" Style="{ThemeResource BodyStrongTextBlockStyle}" HorizontalAlignment="Right" />
-                                                    <TextBlock
-                                                        Text="{x:Bind ApprovalState}"
-                                                        Style="{ThemeResource CaptionTextBlockStyle}"
-                                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                                        HorizontalAlignment="Right" />
-                                                    <TextBlock
-                                                        Text="{x:Bind UpdatedLocalText}"
-                                                        Style="{ThemeResource CaptionTextBlockStyle}"
-                                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                                        HorizontalAlignment="Right" />
-                                                </StackPanel>
-                                            </Grid>
-                                        </Border>
-                                    </DataTemplate>
-                                </ListView.ItemTemplate>
-                            </ListView>
                         </StackPanel>
-                    </Border>
 
-                    <!-- Create Support Ticket / Equipment Request Form -->
-                    <Border
-                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                        BorderThickness="1"
-                        CornerRadius="8"
-                        Padding="16">
-                        <StackPanel Spacing="10">
-                            <TextBlock Text="New Support Ticket / Equipment Request" Style="{ThemeResource SubtitleTextBlockStyle}" />
+                        <ListView
+                            Grid.Row="1"
+                            ItemsSource="{x:Bind ViewModel.Tickets, Mode=OneWay}"
+                            SelectedItem="{x:Bind ViewModel.SelectedTicket, Mode=TwoWay}"
+                            AutomationProperties.Name="Support Tickets List">
+                            <ListView.ItemTemplate>
+                                <DataTemplate x:DataType="vm:SupportTicketItemViewModel">
+                                    <Border
+                                        BorderBrush="{ThemeResource HiveBorderBrush}"
+                                        BorderThickness="0,0,0,1"
+                                        Padding="6,10"
+                                        AutomationProperties.Name="{x:Bind AccessibilityName}">
+                                        <Grid ColumnSpacing="10">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
 
+                                            <StackPanel Grid.Column="0" Spacing="3">
+                                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                                    <TextBlock Text="{x:Bind TicketNumber}" Style="{ThemeResource BodyStrongTextBlockStyle}" />
+                                                    <TextBlock Text="{x:Bind TicketType}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
+                                                    <TextBlock Text="{x:Bind Severity}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
+                                                </StackPanel>
+                                                <TextBlock Text="{x:Bind Title}" TextWrapping="Wrap" />
+                                                <StackPanel Orientation="Horizontal" Spacing="10">
+                                                    <TextBlock Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}">
+                                                        <Run Text="Site: " />
+                                                        <Run Text="{x:Bind SiteId}" />
+                                                    </TextBlock>
+                                                    <TextBlock Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}">
+                                                        <Run Text="Reporter: " />
+                                                        <Run Text="{x:Bind ReporterDisplayName}" />
+                                                    </TextBlock>
+                                                    <TextBlock
+                                                        Text="{x:Bind QuantitySummary}"
+                                                        Style="{ThemeResource CaptionTextBlockStyle}"
+                                                        Foreground="{ThemeResource HiveTextSecondaryBrush}" />
+                                                </StackPanel>
+                                            </StackPanel>
+
+                                            <StackPanel Grid.Column="1" HorizontalAlignment="Right" Spacing="2">
+                                                <TextBlock Text="{x:Bind Status}" Style="{ThemeResource BodyStrongTextBlockStyle}" HorizontalAlignment="Right" />
+                                                <TextBlock
+                                                    Text="{x:Bind ApprovalState}"
+                                                    Style="{ThemeResource CaptionTextBlockStyle}"
+                                                    Foreground="{ThemeResource HiveTextSecondaryBrush}"
+                                                    HorizontalAlignment="Right" />
+                                                <TextBlock
+                                                    Text="{x:Bind UpdatedLocalText}"
+                                                    Style="{ThemeResource CaptionTextBlockStyle}"
+                                                    Foreground="{ThemeResource HiveTextSecondaryBrush}"
+                                                    HorizontalAlignment="Right" />
+                                            </StackPanel>
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ListView.ItemTemplate>
+                        </ListView>
+                    </Grid>
+                </Border>
+
+                <!-- Create Support Ticket / Equipment Request Form -->
+                <Expander
+                    Grid.Row="1"
+                    Header="New Support Ticket / Equipment Request"
+                    IsExpanded="False"
+                    HorizontalAlignment="Stretch"
+                    HorizontalContentAlignment="Stretch"
+                    Background="{ThemeResource HiveSurfaceBrush}"
+                    BorderBrush="{ThemeResource HiveBorderBrush}">
+                    <ScrollViewer MaxHeight="360">
+                        <StackPanel Spacing="10" Padding="4,8">
                             <Grid ColumnSpacing="8">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
@@ -369,8 +367,8 @@
 
                             <!-- Diagnostic Preview & Opt-In Toggles -->
                             <Border
-                                Background="{ThemeResource LayerFillColorAltBrush}"
-                                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                Background="{ThemeResource HiveSurfaceSubtleBrush}"
+                                BorderBrush="{ThemeResource HiveBorderBrush}"
                                 BorderThickness="1"
                                 CornerRadius="6"
                                 Padding="10">
@@ -413,12 +411,12 @@
                                     <TextBlock
                                         Text="{x:Bind ViewModel.DiagnosticIncludedFieldsText, Mode=OneWay}"
                                         Style="{ThemeResource CaptionTextBlockStyle}"
-                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                        Foreground="{ThemeResource HiveTextSecondaryBrush}"
                                         TextWrapping="Wrap" />
                                     <TextBlock
                                         Text="{x:Bind ViewModel.DiagnosticRemovedFieldsText, Mode=OneWay}"
                                         Style="{ThemeResource CaptionTextBlockStyle}"
-                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                        Foreground="{ThemeResource HiveTextSecondaryBrush}"
                                         TextWrapping="Wrap" />
                                 </StackPanel>
                             </Border>
@@ -435,44 +433,37 @@
                                     AutomationProperties.Name="Save Offline Draft" />
                             </StackPanel>
                         </StackPanel>
-                    </Border>
-                </StackPanel>
+                    </ScrollViewer>
+                </Expander>
+            </Grid>
 
-                <!-- Right Column: Selected Ticket Detail, Comments, Attachments, Workflow / Approval / Fulfilment -->
-                <StackPanel Grid.Column="1" Spacing="16">
+            <!-- Right Column: Independently scrollable Ticket Detail, Comments, Attachments, Workflow / Approval / Fulfilment -->
+            <ScrollViewer Grid.Column="1" Padding="0,0,8,0">
+                <StackPanel Spacing="16">
                     <Border
                         Visibility="{x:Bind ViewModel.NoSelectedTicketVisibility, Mode=OneWay}"
-                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                        BorderThickness="1"
-                        CornerRadius="8"
-                        Padding="16">
+                        Style="{StaticResource HiveCardBorderStyle}">
                         <StackPanel Spacing="6">
-                            <TextBlock Text="{x:Bind ViewModel.SelectedTicketHeaderText, Mode=OneWay}" Style="{ThemeResource SubtitleTextBlockStyle}" />
+                            <TextBlock Text="{x:Bind ViewModel.SelectedTicketHeaderText, Mode=OneWay}" Style="{StaticResource HiveSectionHeadingTextBlockStyle}" />
                             <TextBlock
                                 Text="{x:Bind ViewModel.SelectedTicketMetaText, Mode=OneWay}"
-                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                Foreground="{ThemeResource HiveTextSecondaryBrush}"
                                 TextWrapping="Wrap" />
                         </StackPanel>
                     </Border>
 
                     <StackPanel Spacing="16" Visibility="{x:Bind ViewModel.SelectedTicketVisibility, Mode=OneWay}">
                         <!-- Ticket Summary & Diagnostic Snapshot -->
-                        <Border
-                            Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                            BorderThickness="1"
-                            CornerRadius="8"
-                            Padding="16">
+                        <Border Style="{StaticResource HiveCardBorderStyle}">
                             <StackPanel Spacing="10">
                                 <TextBlock
                                     Text="{x:Bind ViewModel.SelectedTicketHeaderText, Mode=OneWay}"
-                                    Style="{ThemeResource SubtitleTextBlockStyle}"
+                                    Style="{StaticResource HiveSectionHeadingTextBlockStyle}"
                                     TextWrapping="Wrap" />
                                 <TextBlock
                                     Text="{x:Bind ViewModel.SelectedTicketMetaText, Mode=OneWay}"
                                     Style="{ThemeResource CaptionTextBlockStyle}"
-                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                    Foreground="{ThemeResource HiveTextSecondaryBrush}"
                                     TextWrapping="Wrap" />
                                 <TextBlock
                                     Text="{x:Bind ViewModel.SelectedTicketDescriptionText, Mode=OneWay}"
@@ -480,8 +471,8 @@
 
                                 <Border
                                     Visibility="{x:Bind ViewModel.SelectedTicketDiagnosticsVisibility, Mode=OneWay}"
-                                    Background="{ThemeResource LayerFillColorAltBrush}"
-                                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                    Background="{ThemeResource HiveSurfaceSubtleBrush}"
+                                    BorderBrush="{ThemeResource HiveBorderBrush}"
                                     BorderThickness="1"
                                     CornerRadius="6"
                                     Padding="10">
@@ -499,18 +490,14 @@
                         <!-- Supervisor/Admin Approval Panel -->
                         <Border
                             Visibility="{x:Bind ViewModel.ApproveSectionVisibility, Mode=OneWay}"
-                            Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                            BorderThickness="1"
-                            CornerRadius="8"
-                            Padding="16">
+                            Style="{StaticResource HiveCardBorderStyle}">
                             <StackPanel Spacing="10">
-                                <TextBlock Text="Dual-Control Approval Decision" Style="{ThemeResource SubtitleTextBlockStyle}" />
+                                <TextBlock Text="Dual-Control Approval Decision" Style="{StaticResource HiveSectionHeadingTextBlockStyle}" />
                                 <TextBlock
                                     Visibility="{x:Bind ViewModel.SelfApprovalBlockedVisibility, Mode=OneWay}"
                                     Text="Dual-control enforcement: you cannot approve or reject your own request."
                                     Style="{ThemeResource CaptionTextBlockStyle}"
-                                    Foreground="{ThemeResource SystemFillColorCautionBrush}"
+                                    Foreground="{ThemeResource HiveWarningBrush}"
                                     TextWrapping="Wrap" />
                                 <TextBox
                                     Header="Decision Reason (mandatory when rejecting)"
@@ -534,13 +521,9 @@
                         <!-- Supervisor/Admin Equipment Fulfilment Panel -->
                         <Border
                             Visibility="{x:Bind ViewModel.FulfillSectionVisibility, Mode=OneWay}"
-                            Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                            BorderThickness="1"
-                            CornerRadius="8"
-                            Padding="16">
+                            Style="{StaticResource HiveCardBorderStyle}">
                             <StackPanel Spacing="10">
-                                <TextBlock Text="Fulfil Equipment Request (Atomic Asset Transfer)" Style="{ThemeResource SubtitleTextBlockStyle}" />
+                                <TextBlock Text="Fulfil Equipment Request (Atomic Asset Transfer)" Style="{StaticResource HiveSectionHeadingTextBlockStyle}" />
                                 <TextBox
                                     Header="Asset GUIDs (comma-separated)"
                                     PlaceholderText="e.g. 11111111-..., 22222222-..."
@@ -608,13 +591,9 @@
                         <!-- Supervisor/Admin Workflow Transition Panel -->
                         <Border
                             Visibility="{x:Bind ViewModel.ManageQueueVisibility, Mode=OneWay}"
-                            Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                            BorderThickness="1"
-                            CornerRadius="8"
-                            Padding="16">
+                            Style="{StaticResource HiveCardBorderStyle}">
                             <StackPanel Spacing="10">
-                                <TextBlock Text="Queue Workflow &amp; Assignment" Style="{ThemeResource SubtitleTextBlockStyle}" />
+                                <TextBlock Text="Queue Workflow &amp; Assignment" Style="{StaticResource HiveSectionHeadingTextBlockStyle}" />
                                 <Grid ColumnSpacing="8" RowSpacing="8">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />
@@ -660,15 +639,10 @@
                         </Border>
 
                         <!-- Attachments -->
-                        <Border
-                            Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                            BorderThickness="1"
-                            CornerRadius="8"
-                            Padding="16">
+                        <Border Style="{StaticResource HiveCardBorderStyle}">
                             <StackPanel Spacing="10">
                                 <Grid>
-                                    <TextBlock Text="Attachments (PNG, JPEG, TXT, LOG, JSON ≤ 5 MB)" Style="{ThemeResource SubtitleTextBlockStyle}" />
+                                    <TextBlock Text="Attachments (PNG, JPEG, TXT, LOG, JSON ≤ 5 MB)" Style="{StaticResource HiveSectionHeadingTextBlockStyle}" />
                                     <Button
                                         Content="Upload Attachment"
                                         HorizontalAlignment="Right"
@@ -685,8 +659,8 @@
                                         <DataTemplate x:DataType="vm:SupportAttachmentItemViewModel">
                                             <StackPanel Padding="4,6" Spacing="2">
                                                 <TextBlock Text="{x:Bind FileName}" Style="{ThemeResource BodyStrongTextBlockStyle}" />
-                                                <TextBlock Text="{x:Bind Details}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                                <TextBlock Text="{x:Bind HashText}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                                <TextBlock Text="{x:Bind Details}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
+                                                <TextBlock Text="{x:Bind HashText}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
                                             </StackPanel>
                                         </DataTemplate>
                                     </ListView.ItemTemplate>
@@ -695,14 +669,9 @@
                         </Border>
 
                         <!-- Comments -->
-                        <Border
-                            Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                            BorderThickness="1"
-                            CornerRadius="8"
-                            Padding="16">
+                        <Border Style="{StaticResource HiveCardBorderStyle}">
                             <StackPanel Spacing="10">
-                                <TextBlock Text="Comments" Style="{ThemeResource SubtitleTextBlockStyle}" />
+                                <TextBlock Text="Comments" Style="{StaticResource HiveSectionHeadingTextBlockStyle}" />
                                 <ListView
                                     ItemsSource="{x:Bind ViewModel.SelectedTicketComments, Mode=OneWay}"
                                     SelectionMode="None"
@@ -711,7 +680,7 @@
                                     <ListView.ItemTemplate>
                                         <DataTemplate x:DataType="vm:SupportCommentItemViewModel">
                                             <Border
-                                                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                                BorderBrush="{ThemeResource HiveBorderBrush}"
                                                 BorderThickness="0,0,0,1"
                                                 Padding="4,6">
                                                 <StackPanel Spacing="2">
@@ -721,7 +690,7 @@
                                                             Text="{x:Bind TimestampText}"
                                                             HorizontalAlignment="Right"
                                                             Style="{ThemeResource CaptionTextBlockStyle}"
-                                                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                                            Foreground="{ThemeResource HiveTextSecondaryBrush}" />
                                                     </Grid>
                                                     <TextBlock Text="{x:Bind Body}" TextWrapping="Wrap" />
                                                 </StackPanel>
@@ -756,14 +725,9 @@
                         </Border>
 
                         <!-- Event Audit Timeline -->
-                        <Border
-                            Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                            BorderThickness="1"
-                            CornerRadius="8"
-                            Padding="16">
+                        <Border Style="{StaticResource HiveCardBorderStyle}">
                             <StackPanel Spacing="8">
-                                <TextBlock Text="Ticket Audit Timeline" Style="{ThemeResource SubtitleTextBlockStyle}" />
+                                <TextBlock Text="Ticket Audit Timeline" Style="{StaticResource HiveSectionHeadingTextBlockStyle}" />
                                 <ListView
                                     ItemsSource="{x:Bind ViewModel.SelectedTicketEvents, Mode=OneWay}"
                                     SelectionMode="None"
@@ -778,12 +742,12 @@
                                                         Text="{x:Bind TimestampText}"
                                                         HorizontalAlignment="Right"
                                                         Style="{ThemeResource CaptionTextBlockStyle}"
-                                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                                        Foreground="{ThemeResource HiveTextSecondaryBrush}" />
                                                 </Grid>
                                                 <TextBlock
                                                     Text="{x:Bind Detail}"
                                                     Style="{ThemeResource CaptionTextBlockStyle}"
-                                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                    Foreground="{ThemeResource HiveTextSecondaryBrush}"
                                                     TextWrapping="Wrap" />
                                             </StackPanel>
                                         </DataTemplate>
@@ -793,7 +757,7 @@
                         </Border>
                     </StackPanel>
                 </StackPanel>
-            </Grid>
-        </StackPanel>
-    </ScrollViewer>
+            </ScrollViewer>
+        </Grid>
+    </Grid>
 </Page>

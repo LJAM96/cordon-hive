@@ -247,6 +247,92 @@ public sealed partial class WorkstationsPage : Page
             $"Request {wakeResp.Value.WakeRequestId:D} state: {wakeResp.Value.State}. Monitor heartbeat to confirm the workstation comes online.");
     }
 
+    private string? _resizingColumnKey;
+    private double _resizeStartX;
+    private double _resizeStartWidth;
+
+    private void ColumnResizeGrip_PointerEntered(object sender, Microsoft.UI.Xaml.Input.PointerRoutedEventArgs e)
+    {
+        if (sender is Border { Child: Border line } && Application.Current.Resources.TryGetValue("HiveAccentBrush", out var brushObj) && brushObj is Microsoft.UI.Xaml.Media.Brush accent)
+        {
+            line.Background = accent;
+            line.Width = 2;
+        }
+    }
+
+    private void ColumnResizeGrip_PointerExited(object sender, Microsoft.UI.Xaml.Input.PointerRoutedEventArgs e)
+    {
+        if (_resizingColumnKey is null && sender is Border { Child: Border line } && Application.Current.Resources.TryGetValue("HiveBorderBrush", out var brushObj) && brushObj is Microsoft.UI.Xaml.Media.Brush border)
+        {
+            line.Background = border;
+            line.Width = 1;
+        }
+    }
+
+    private void ColumnResizeGrip_PointerPressed(object sender, Microsoft.UI.Xaml.Input.PointerRoutedEventArgs e)
+    {
+        if (sender is Border grip && grip.Tag is string columnKey)
+        {
+            _resizingColumnKey = columnKey;
+            _resizeStartX = e.GetCurrentPoint(this).Position.X;
+            _resizeStartWidth = ViewModel.ColumnWidths.GetWidth(columnKey);
+            grip.CapturePointer(e.Pointer);
+            e.Handled = true;
+        }
+    }
+
+    private void ColumnResizeGrip_PointerMoved(object sender, Microsoft.UI.Xaml.Input.PointerRoutedEventArgs e)
+    {
+        if (_resizingColumnKey is null)
+        {
+            return;
+        }
+
+        var currentX = e.GetCurrentPoint(this).Position.X;
+        ViewModel.ColumnWidths.SetWidth(_resizingColumnKey, _resizeStartWidth + (currentX - _resizeStartX));
+        e.Handled = true;
+    }
+
+    private void ColumnResizeGrip_PointerReleased(object sender, Microsoft.UI.Xaml.Input.PointerRoutedEventArgs e)
+    {
+        if (sender is Border grip)
+        {
+            EndColumnResize(grip, e.Pointer);
+        }
+    }
+
+    private void ColumnResizeGrip_PointerCaptureLost(object sender, Microsoft.UI.Xaml.Input.PointerRoutedEventArgs e)
+    {
+        if (sender is Border grip)
+        {
+            EndColumnResize(grip, null);
+        }
+    }
+
+    private void ColumnResizeGrip_DoubleTapped(object sender, Microsoft.UI.Xaml.Input.DoubleTappedRoutedEventArgs e)
+    {
+        if (sender is Border grip && grip.Tag is string columnKey)
+        {
+            ViewModel.ColumnWidths.Reset(columnKey);
+            e.Handled = true;
+        }
+    }
+
+    private void EndColumnResize(Border grip, Microsoft.UI.Xaml.Input.Pointer? pointer)
+    {
+        if (pointer is not null)
+        {
+            grip.ReleasePointerCapture(pointer);
+        }
+
+        _resizingColumnKey = null;
+        if (grip.Child is Border line && Application.Current.Resources.TryGetValue("HiveBorderBrush", out var brushObj) && brushObj is Microsoft.UI.Xaml.Media.Brush border)
+        {
+            line.Background = border;
+            line.Width = 1;
+        }
+    }
+
     private static bool IsInsideInteractiveChild(DependencyObject current)
     {
         DependencyObject? node = current;

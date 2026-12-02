@@ -6,37 +6,27 @@
     xmlns:vm="using:Hive.App.ViewModels">
 
     <ScrollViewer>
-        <StackPanel Spacing="16" Padding="4" MaxWidth="920" HorizontalAlignment="Left">
-            <Grid ColumnSpacing="12" RowSpacing="8">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-
-                <StackPanel Grid.Column="0" Spacing="2">
-                    <TextBlock
-                        Text="Updates &amp; Protection Lock"
-                        Style="{ThemeResource TitleTextBlockStyle}"
-                        AutomationProperties.Name="Updates Heading" />
-                    <StackPanel Orientation="Horizontal" Spacing="16">
-                        <TextBlock
-                            Text="{x:Bind ViewModel.SignedInAccountSummary, Mode=OneWay}"
-                            Style="{ThemeResource BodyStrongTextBlockStyle}" />
+        <StackPanel Spacing="16" Padding="0,0,12,16" MaxWidth="920" HorizontalAlignment="Left">
+            <ui:PageHeader
+                Title="Updates &amp; Protection Lock"
+                Subtitle="{x:Bind ViewModel.SignedInAccountSummary, Mode=OneWay}">
+                <ui:PageHeader.ActionsContent>
+                    <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                         <TextBlock
                             Text="{x:Bind ViewModel.LastRefreshedLocalText, Mode=OneWay}"
-                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            Foreground="{ThemeResource HiveTextSecondaryBrush}"
+                            Style="{ThemeResource CaptionTextBlockStyle}"
+                            VerticalAlignment="Center"
+                            Margin="0,0,4,0" />
+                        <Button
+                            Content="Refresh"
+                            Style="{ThemeResource AccentButtonStyle}"
+                            IsEnabled="{x:Bind ViewModel.IsNotBusy, Mode=OneWay}"
+                            Command="{x:Bind ViewModel.RefreshCommand}"
+                            AutomationProperties.Name="Refresh Protection Lock State" />
                     </StackPanel>
-                </StackPanel>
-
-                <Button
-                    Grid.Column="1"
-                    Content="Refresh"
-                    Style="{ThemeResource AccentButtonStyle}"
-                    IsEnabled="{x:Bind ViewModel.IsNotBusy, Mode=OneWay}"
-                    Command="{x:Bind ViewModel.RefreshCommand}"
-                    VerticalAlignment="Center"
-                    AutomationProperties.Name="Refresh Protection Lock State" />
-            </Grid>
+                </ui:PageHeader.ActionsContent>
+            </ui:PageHeader>
 
             <InfoBar
                 IsOpen="{x:Bind ViewModel.IsFeedbackOpen, Mode=TwoWay}"
@@ -59,8 +49,8 @@
                 AutomationProperties.Name="Pending Reboot Banner" />
 
             <Border
-                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                Background="{ThemeResource HiveSurfaceBrush}"
+                BorderBrush="{ThemeResource HiveBorderBrush}"
                 BorderThickness="1"
                 CornerRadius="8"
                 Padding="16">
@@ -88,8 +78,8 @@
                                         <TextBlock Grid.Column="1" Text="{x:Bind State}" Style="{ThemeResource CaptionTextBlockStyle}" FontWeight="SemiBold" />
                                     </Grid>
                                     <ProgressBar Value="{x:Bind ProgressPercent}" Minimum="0" Maximum="100" />
-                                    <TextBlock Text="{x:Bind StatusSummaryText}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
-                                    <TextBlock Text="{x:Bind UpdatedLocalText}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    <TextBlock Text="{x:Bind StatusSummaryText}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" TextWrapping="Wrap" />
+                                    <TextBlock Text="{x:Bind UpdatedLocalText}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
                                 </StackPanel>
                             </DataTemplate>
                         </ListView.ItemTemplate>
@@ -98,8 +88,8 @@
             </Border>
 
             <Border
-                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                Background="{ThemeResource HiveSurfaceBrush}"
+                BorderBrush="{ThemeResource HiveBorderBrush}"
                 BorderThickness="1"
                 CornerRadius="8"
                 Padding="16">
@@ -114,7 +104,7 @@
                             <TextBlock
                                 Text="{x:Bind ViewModel.IpcStatusMessage, Mode=OneWay}"
                                 Style="{ThemeResource CaptionTextBlockStyle}"
-                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                Foreground="{ThemeResource HiveTextSecondaryBrush}" />
                         </StackPanel>
                     </StackPanel>
 
@@ -126,17 +116,17 @@
                         </Grid.ColumnDefinitions>
 
                         <StackPanel Grid.Column="0" Spacing="2">
-                            <TextBlock Text="Reason Code" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            <TextBlock Text="Reason Code" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
                             <TextBlock Text="{x:Bind ViewModel.ReasonCode, Mode=OneWay}" Style="{ThemeResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" />
                         </StackPanel>
 
                         <StackPanel Grid.Column="1" Spacing="2">
-                            <TextBlock Text="Locked By SID" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            <TextBlock Text="Locked By SID" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
                             <TextBlock Text="{x:Bind ViewModel.LockedBySid, Mode=OneWay}" Style="{ThemeResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" />
                         </StackPanel>
 
                         <StackPanel Grid.Column="2" Spacing="2">
-                            <TextBlock Text="Updated (Local / UTC)" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            <TextBlock Text="Updated (Local / UTC)" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
                             <TextBlock Text="{x:Bind ViewModel.UpdatedUtcDisplay, Mode=OneWay}" Style="{ThemeResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" />
                         </StackPanel>
                     </Grid>
@@ -144,8 +134,8 @@
             </Border>
 
             <Border
-                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                Background="{ThemeResource HiveSurfaceBrush}"
+                BorderBrush="{ThemeResource HiveBorderBrush}"
                 BorderThickness="1"
                 CornerRadius="8"
                 Padding="16">
@@ -183,8 +173,8 @@
 
             <Border
                 Visibility="{x:Bind ViewModel.ComponentLifecycleVisibility, Mode=OneWay}"
-                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                Background="{ThemeResource HiveSurfaceBrush}"
+                BorderBrush="{ThemeResource HiveBorderBrush}"
                 BorderThickness="1"
                 CornerRadius="8"
                 Padding="16">
@@ -202,8 +192,8 @@
 
                         <Border
                             Grid.Column="0"
-                            Background="{ThemeResource LayerFillColorAltBrush}"
-                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                            Background="{ThemeResource HiveSurfaceSubtleBrush}"
+                            BorderBrush="{ThemeResource HiveBorderBrush}"
                             BorderThickness="1"
                             CornerRadius="6"
                             Padding="12"
@@ -233,7 +223,7 @@
                                     Text="No signed component releases loaded."
                                     Visibility="{x:Bind ViewModel.EmptyReleasesVisibility, Mode=OneWay}"
                                     Style="{ThemeResource CaptionTextBlockStyle}"
-                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                    Foreground="{ThemeResource HiveTextSecondaryBrush}"
                                     TextWrapping="Wrap" />
                                 <ListView
                                     ItemsSource="{x:Bind ViewModel.ComponentReleases, Mode=OneWay}"
@@ -248,7 +238,7 @@
                                                 <TextBlock
                                                     Text="{x:Bind MetadataText}"
                                                     Style="{ThemeResource CaptionTextBlockStyle}"
-                                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                    Foreground="{ThemeResource HiveTextSecondaryBrush}"
                                                     TextWrapping="Wrap" />
                                             </StackPanel>
                                         </DataTemplate>
@@ -259,8 +249,8 @@
 
                         <Border
                             Grid.Column="1"
-                            Background="{ThemeResource LayerFillColorAltBrush}"
-                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                            Background="{ThemeResource HiveSurfaceSubtleBrush}"
+                            BorderBrush="{ThemeResource HiveBorderBrush}"
                             BorderThickness="1"
                             CornerRadius="6"
                             Padding="12"
@@ -290,7 +280,7 @@
                                     Text="No update rings loaded."
                                     Visibility="{x:Bind ViewModel.EmptyRingsVisibility, Mode=OneWay}"
                                     Style="{ThemeResource CaptionTextBlockStyle}"
-                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                    Foreground="{ThemeResource HiveTextSecondaryBrush}"
                                     TextWrapping="Wrap" />
                                 <ListView
                                     ItemsSource="{x:Bind ViewModel.UpdateRings, Mode=OneWay}"
@@ -312,7 +302,7 @@
                                                     <TextBlock
                                                         Text="{x:Bind MetadataText}"
                                                         Style="{ThemeResource CaptionTextBlockStyle}"
-                                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                        Foreground="{ThemeResource HiveTextSecondaryBrush}"
                                                         TextWrapping="Wrap" />
                                                 </StackPanel>
                                                 <TextBlock
@@ -329,8 +319,8 @@
                     </Grid>
 
                     <Border
-                        Background="{ThemeResource LayerFillColorAltBrush}"
-                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                        Background="{ThemeResource HiveSurfaceSubtleBrush}"
+                        BorderBrush="{ThemeResource HiveBorderBrush}"
                         BorderThickness="1"
                         CornerRadius="6"
                         Padding="12">
@@ -340,7 +330,7 @@
                                 Text="No recent component rollout attempts loaded."
                                 Visibility="{x:Bind ViewModel.EmptyAttemptsVisibility, Mode=OneWay}"
                                 Style="{ThemeResource CaptionTextBlockStyle}"
-                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                Foreground="{ThemeResource HiveTextSecondaryBrush}"
                                 TextWrapping="Wrap" />
                             <ListView
                                 ItemsSource="{x:Bind ViewModel.ComponentRolloutAttempts, Mode=OneWay}"
@@ -354,7 +344,7 @@
                                             <TextBlock
                                                 Text="{x:Bind MetadataText}"
                                                 Style="{ThemeResource CaptionTextBlockStyle}"
-                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                Foreground="{ThemeResource HiveTextSecondaryBrush}"
                                                 TextWrapping="Wrap" />
                                         </StackPanel>
                                     </DataTemplate>

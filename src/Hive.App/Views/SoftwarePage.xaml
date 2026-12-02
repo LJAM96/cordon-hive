@@ -5,65 +5,55 @@
     xmlns:ui="using:Cordon.UI.Controls"
     xmlns:vm="using:Hive.App.ViewModels">
 
-    <ScrollViewer>
-        <StackPanel Spacing="16" Padding="4">
-            <Grid ColumnSpacing="12" RowSpacing="8">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
+    <Grid Padding="0,0,12,0" RowSpacing="12">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
 
-                <StackPanel Grid.Column="0" Spacing="2">
+        <ui:PageHeader
+            Grid.Row="0"
+            Title="Software Compliance"
+            Subtitle="{x:Bind ViewModel.RoleScopeSummaryText, Mode=OneWay}">
+            <ui:PageHeader.ActionsContent>
+                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                     <TextBlock
-                        Text="Software Compliance"
-                        Style="{ThemeResource TitleTextBlockStyle}"
-                        AutomationProperties.Name="Software Compliance Heading" />
-                    <StackPanel Orientation="Horizontal" Spacing="16">
-                        <TextBlock
-                            Text="{x:Bind ViewModel.RoleScopeSummaryText, Mode=OneWay}"
-                            Style="{ThemeResource BodyStrongTextBlockStyle}" />
-                        <TextBlock
-                            Text="{x:Bind ViewModel.LastRefreshedLocalText, Mode=OneWay}"
-                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                    </StackPanel>
-                </StackPanel>
-
-                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                        Text="{x:Bind ViewModel.LastRefreshedLocalText, Mode=OneWay}"
+                        Foreground="{ThemeResource HiveTextSecondaryBrush}"
+                        Style="{ThemeResource CaptionTextBlockStyle}"
+                        VerticalAlignment="Center"
+                        Margin="0,0,4,0" />
                     <Button
                         Content="Add Product"
                         Visibility="{x:Bind ViewModel.ManageCatalogueVisibility, Mode=OneWay}"
                         IsEnabled="{x:Bind ViewModel.IsNotBusy, Mode=OneWay}"
                         Click="AddProductButton_Click"
                         AutomationProperties.Name="Add Software Product" />
-
                     <Button
                         Content="Draft Release"
                         Visibility="{x:Bind ViewModel.ManageCatalogueVisibility, Mode=OneWay}"
                         IsEnabled="{x:Bind ViewModel.IsNotBusy, Mode=OneWay}"
                         Click="DraftReleaseButton_Click"
                         AutomationProperties.Name="Draft Software Release" />
-
                     <Button
                         Content="Approve Selected Release"
                         Visibility="{x:Bind ViewModel.ApproveReleasesVisibility, Mode=OneWay}"
                         IsEnabled="{x:Bind ViewModel.CanApproveReleaseButton, Mode=OneWay}"
                         Click="ApproveReleaseButton_Click"
                         AutomationProperties.Name="Approve Selected Software Release" />
-
                     <Button
                         Content="Withdraw Release"
                         Visibility="{x:Bind ViewModel.ManageCatalogueVisibility, Mode=OneWay}"
                         IsEnabled="{x:Bind ViewModel.CanWithdrawReleaseButton, Mode=OneWay}"
                         Click="WithdrawReleaseButton_Click"
                         AutomationProperties.Name="Withdraw Selected Software Release" />
-
                     <Button
                         Content="Add Exemption"
                         Visibility="{x:Bind ViewModel.ManageExemptionsVisibility, Mode=OneWay}"
                         IsEnabled="{x:Bind ViewModel.IsNotBusy, Mode=OneWay}"
                         Click="AddExemptionButton_Click"
                         AutomationProperties.Name="Add Software Exemption" />
-
                     <Button
                         Content="Refresh"
                         Style="{ThemeResource AccentButtonStyle}"
@@ -71,8 +61,10 @@
                         Command="{x:Bind ViewModel.RefreshCommand}"
                         AutomationProperties.Name="Refresh Software Compliance" />
                 </StackPanel>
-            </Grid>
+            </ui:PageHeader.ActionsContent>
+        </ui:PageHeader>
 
+        <StackPanel Grid.Row="1" Spacing="10">
             <InfoBar
                 IsOpen="{x:Bind ViewModel.IsFeedbackOpen, Mode=TwoWay}"
                 Severity="{x:Bind ViewModel.FeedbackSeverity, Mode=OneWay}"
@@ -104,33 +96,40 @@
                     SelectedItem="{x:Bind ViewModel.SelectedComplianceFilter, Mode=TwoWay}"
                     AutomationProperties.Name="Filter by Compliance Status" />
             </Grid>
+        </StackPanel>
 
-            <Grid ColumnSpacing="16" RowSpacing="16">
+        <Grid Grid.Row="2" RowSpacing="14" Padding="0,0,0,12">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <!-- Primary Workstation Compliance Split -->
+            <Grid Grid.Row="0" ColumnSpacing="16" RowSpacing="16">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="1.2*" />
+                    <ColumnDefinition Width="1.15*" />
                     <ColumnDefinition Width="2*" />
                 </Grid.ColumnDefinitions>
 
-                <Border
-                    Grid.Column="0"
-                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                    BorderThickness="1"
-                    CornerRadius="8"
-                    Padding="16"
-                    VerticalAlignment="Top">
-                    <StackPanel Spacing="10">
-                        <TextBlock Text="Workstations" Style="{ThemeResource SubtitleTextBlockStyle}" />
-                        <TextBlock
-                            Text="No workstation compliance summaries available."
-                            Visibility="{x:Bind ViewModel.EmptyDevicesVisibility, Mode=OneWay}"
-                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                            TextWrapping="Wrap" />
+                <Border Grid.Column="0" Style="{StaticResource HiveCardBorderStyle}">
+                    <Grid RowSpacing="10">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+                        <StackPanel Grid.Row="0" Spacing="6">
+                            <TextBlock Text="Workstations" Style="{StaticResource HiveSectionHeadingTextBlockStyle}" />
+                            <TextBlock
+                                Text="No workstation compliance summaries available."
+                                Visibility="{x:Bind ViewModel.EmptyDevicesVisibility, Mode=OneWay}"
+                                Foreground="{ThemeResource HiveTextSecondaryBrush}"
+                                TextWrapping="Wrap" />
+                        </StackPanel>
 
                         <ListView
+                            Grid.Row="1"
                             ItemsSource="{x:Bind ViewModel.Devices, Mode=OneWay}"
                             SelectedItem="{x:Bind ViewModel.SelectedDevice, Mode=TwoWay}"
-                            MaxHeight="360"
                             AutomationProperties.Name="Workstation Compliance List">
                             <ListView.ItemTemplate>
                                 <DataTemplate x:DataType="vm:DeviceComplianceItemViewModel">
@@ -145,16 +144,16 @@
                                             <TextBlock
                                                 Text="{x:Bind SiteId}"
                                                 Style="{ThemeResource CaptionTextBlockStyle}"
-                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                                Foreground="{ThemeResource HiveTextSecondaryBrush}" />
                                             <TextBlock
                                                 Text="{x:Bind SummaryCountsText}"
                                                 Style="{ThemeResource CaptionTextBlockStyle}"
-                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                Foreground="{ThemeResource HiveTextSecondaryBrush}"
                                                 TextWrapping="Wrap" />
                                             <TextBlock
                                                 Text="{x:Bind LastInventoryLocalText}"
                                                 Style="{ThemeResource CaptionTextBlockStyle}"
-                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                                Foreground="{ThemeResource HiveTextSecondaryBrush}" />
                                         </StackPanel>
 
                                         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Top">
@@ -165,39 +164,44 @@
                                 </DataTemplate>
                             </ListView.ItemTemplate>
                         </ListView>
-                    </StackPanel>
+                    </Grid>
                 </Border>
 
-                <StackPanel Grid.Column="1" Spacing="16">
-                    <Border
-                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                        BorderThickness="1"
-                        CornerRadius="8"
-                        Padding="16">
-                        <StackPanel Spacing="10">
-                            <TextBlock Text="Managed Product Compliance" Style="{ThemeResource SubtitleTextBlockStyle}" />
-                            <TextBlock
-                                Text="{x:Bind ViewModel.SelectedDeviceHeaderText, Mode=OneWay}"
-                                Style="{ThemeResource CaptionTextBlockStyle}"
-                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                TextWrapping="Wrap" />
+                <Grid Grid.Column="1" RowSpacing="12">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="0.85*" />
+                    </Grid.RowDefinitions>
 
-                            <TextBlock
-                                Text="No managed products evaluated for the selected workstation."
-                                Visibility="{x:Bind ViewModel.EmptyComplianceVisibility, Mode=OneWay}"
-                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                TextWrapping="Wrap" />
+                    <Border Grid.Row="0" Style="{StaticResource HiveCardBorderStyle}">
+                        <Grid RowSpacing="8">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                            </Grid.RowDefinitions>
+                            <StackPanel Grid.Row="0" Spacing="4">
+                                <TextBlock Text="Managed Product Compliance" Style="{StaticResource HiveSectionHeadingTextBlockStyle}" />
+                                <TextBlock
+                                    Text="{x:Bind ViewModel.SelectedDeviceHeaderText, Mode=OneWay}"
+                                    Style="{ThemeResource CaptionTextBlockStyle}"
+                                    Foreground="{ThemeResource HiveTextSecondaryBrush}"
+                                    TextWrapping="Wrap" />
+                                <TextBlock
+                                    Text="No managed products evaluated for the selected workstation."
+                                    Visibility="{x:Bind ViewModel.EmptyComplianceVisibility, Mode=OneWay}"
+                                    Foreground="{ThemeResource HiveTextSecondaryBrush}"
+                                    TextWrapping="Wrap" />
+                            </StackPanel>
 
                             <ListView
+                                Grid.Row="1"
                                 ItemsSource="{x:Bind ViewModel.ProductComplianceRows, Mode=OneWay}"
                                 SelectionMode="None"
-                                MaxHeight="340"
                                 AutomationProperties.Name="Managed Product Compliance List">
                                 <ListView.ItemTemplate>
                                     <DataTemplate x:DataType="vm:ProductComplianceItemViewModel">
                                         <Border
-                                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                            BorderBrush="{ThemeResource HiveBorderBrush}"
                                             BorderThickness="0,0,0,1"
                                             Padding="0,8">
                                             <Grid ColumnSpacing="12">
@@ -213,17 +217,17 @@
                                                         Text="{x:Bind ValidationRefDisplay}"
                                                         Visibility="{x:Bind ValidationRefVisibility}"
                                                         Style="{ThemeResource CaptionTextBlockStyle}"
-                                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                                        Foreground="{ThemeResource HiveTextSecondaryBrush}" />
                                                     <TextBlock
                                                         Text="{x:Bind Reason}"
                                                         Style="{ThemeResource CaptionTextBlockStyle}"
-                                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                        Foreground="{ThemeResource HiveTextSecondaryBrush}"
                                                         TextWrapping="Wrap" />
                                                     <TextBlock
                                                         Text="{x:Bind ExemptionExpiryLocalText}"
                                                         Visibility="{x:Bind ExemptionExpiryVisibility}"
                                                         Style="{ThemeResource CaptionTextBlockStyle}"
-                                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                                        Foreground="{ThemeResource HiveTextSecondaryBrush}" />
                                                 </StackPanel>
 
                                                 <StackPanel
@@ -238,34 +242,35 @@
                                                     <TextBlock
                                                         Text="{x:Bind LastInventoryLocalText}"
                                                         Style="{ThemeResource CaptionTextBlockStyle}"
-                                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                                        Foreground="{ThemeResource HiveTextSecondaryBrush}" />
                                                 </StackPanel>
                                             </Grid>
                                         </Border>
                                     </DataTemplate>
                                 </ListView.ItemTemplate>
                             </ListView>
-                        </StackPanel>
+                        </Grid>
                     </Border>
 
-                    <Border
-                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                        BorderThickness="1"
-                        CornerRadius="8"
-                        Padding="16">
-                        <StackPanel Spacing="10">
-                            <TextBlock Text="Discovered Unmanaged Software" Style="{ThemeResource SubtitleTextBlockStyle}" />
-                            <TextBlock
-                                Text="No unmanaged discovered software reported for the selected workstation."
-                                Visibility="{x:Bind ViewModel.EmptyDiscoveredVisibility, Mode=OneWay}"
-                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                TextWrapping="Wrap" />
+                    <Border Grid.Row="1" Style="{StaticResource HiveCardBorderStyle}">
+                        <Grid RowSpacing="8">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                            </Grid.RowDefinitions>
+                            <StackPanel Grid.Row="0" Spacing="4">
+                                <TextBlock Text="Discovered Unmanaged Software" Style="{StaticResource HiveSectionHeadingTextBlockStyle}" />
+                                <TextBlock
+                                    Text="No unmanaged discovered software reported for the selected workstation."
+                                    Visibility="{x:Bind ViewModel.EmptyDiscoveredVisibility, Mode=OneWay}"
+                                    Foreground="{ThemeResource HiveTextSecondaryBrush}"
+                                    TextWrapping="Wrap" />
+                            </StackPanel>
 
                             <ListView
+                                Grid.Row="1"
                                 ItemsSource="{x:Bind ViewModel.DiscoveredSoftware, Mode=OneWay}"
                                 SelectionMode="None"
-                                MaxHeight="300"
                                 AutomationProperties.Name="Discovered Unmanaged Software List">
                                 <ListView.ItemTemplate>
                                     <DataTemplate x:DataType="vm:DiscoveredSoftwareItemViewModel">
@@ -280,153 +285,152 @@
                                                 <TextBlock
                                                     Text="{x:Bind ProvenanceText}"
                                                     Style="{ThemeResource CaptionTextBlockStyle}"
-                                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                                    Foreground="{ThemeResource HiveTextSecondaryBrush}" />
                                             </StackPanel>
-                                            <TextBlock Grid.Column="1" Text="{x:Bind PublisherDisplay}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" />
+                                            <TextBlock Grid.Column="1" Text="{x:Bind PublisherDisplay}" Foreground="{ThemeResource HiveTextSecondaryBrush}" VerticalAlignment="Center" />
                                             <TextBlock Grid.Column="2" Text="{x:Bind VersionDisplay}" Style="{ThemeResource BodyStrongTextBlockStyle}" VerticalAlignment="Center" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </ListView.ItemTemplate>
+                            </ListView>
+                        </Grid>
+                    </Border>
+                </Grid>
+            </Grid>
+
+            <!-- Collapsible Catalogue Releases & Exemptions for Supervisor/Admin -->
+            <Expander
+                Grid.Row="1"
+                Header="Software Releases &amp; Time-Bounded Exemptions"
+                Visibility="{x:Bind ViewModel.FleetSectionVisibility, Mode=OneWay}"
+                IsExpanded="False"
+                HorizontalAlignment="Stretch"
+                HorizontalContentAlignment="Stretch"
+                Background="{ThemeResource HiveSurfaceBrush}"
+                BorderBrush="{ThemeResource HiveBorderBrush}">
+                <Grid ColumnSpacing="16" RowSpacing="12" Padding="4,8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+
+                    <Border Grid.Column="0" Style="{StaticResource HiveCardBorderStyle}">
+                        <StackPanel Spacing="10">
+                            <TextBlock Text="Software Releases" Style="{StaticResource HiveSectionHeadingTextBlockStyle}" />
+                            <TextBlock
+                                Text="No software releases recorded."
+                                Visibility="{x:Bind ViewModel.EmptyReleasesVisibility, Mode=OneWay}"
+                                Foreground="{ThemeResource HiveTextSecondaryBrush}" />
+
+                            <ListView
+                                ItemsSource="{x:Bind ViewModel.Releases, Mode=OneWay}"
+                                SelectedItem="{x:Bind ViewModel.SelectedRelease, Mode=TwoWay}"
+                                MaxHeight="260"
+                                AutomationProperties.Name="Software Releases List">
+                                <ListView.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:SoftwareReleaseItemViewModel">
+                                        <Grid Padding="6,8" ColumnSpacing="10" AutomationProperties.Name="{x:Bind StatusAccessibilityName}">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+
+                                            <StackPanel Grid.Column="0" Spacing="2">
+                                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                                    <TextBlock Text="{x:Bind ProductName}" Style="{ThemeResource BodyStrongTextBlockStyle}" />
+                                                    <TextBlock Text="{x:Bind VersionRaw}" Style="{ThemeResource BodyStrongTextBlockStyle}" />
+                                                </StackPanel>
+                                                <TextBlock
+                                                    Text="{x:Bind MetadataText}"
+                                                    Style="{ThemeResource CaptionTextBlockStyle}"
+                                                    Foreground="{ThemeResource HiveTextSecondaryBrush}"
+                                                    TextWrapping="Wrap" />
+                                                <TextBlock
+                                                    Text="{x:Bind ApprovalDetailText}"
+                                                    Style="{ThemeResource CaptionTextBlockStyle}"
+                                                    Foreground="{ThemeResource HiveTextSecondaryBrush}"
+                                                    TextWrapping="Wrap" />
+                                            </StackPanel>
+
+                                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Top">
+                                                <FontIcon Glyph="{x:Bind StatusGlyph}" FontSize="14" />
+                                                <TextBlock Text="{x:Bind StatusText}" Style="{ThemeResource BodyStrongTextBlockStyle}" />
+                                            </StackPanel>
                                         </Grid>
                                     </DataTemplate>
                                 </ListView.ItemTemplate>
                             </ListView>
                         </StackPanel>
                     </Border>
-                </StackPanel>
-            </Grid>
 
-            <Grid ColumnSpacing="16" RowSpacing="16" Visibility="{x:Bind ViewModel.FleetSectionVisibility, Mode=OneWay}">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="*" />
-                </Grid.ColumnDefinitions>
+                    <Border Grid.Column="1" Style="{StaticResource HiveCardBorderStyle}">
+                        <StackPanel Spacing="10">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="Time-Bounded Exemptions" Style="{StaticResource HiveSectionHeadingTextBlockStyle}" VerticalAlignment="Center" />
+                                <Button
+                                    Grid.Column="1"
+                                    Content="Revoke Selected"
+                                    Visibility="{x:Bind ViewModel.ManageExemptionsVisibility, Mode=OneWay}"
+                                    IsEnabled="{x:Bind ViewModel.CanRevokeExemptionButton, Mode=OneWay}"
+                                    Click="RevokeExemptionButton_Click"
+                                    AutomationProperties.Name="Revoke Selected Software Exemption" />
+                            </Grid>
 
-                <Border
-                    Grid.Column="0"
-                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                    BorderThickness="1"
-                    CornerRadius="8"
-                    Padding="16">
-                    <StackPanel Spacing="10">
-                        <TextBlock Text="Software Releases" Style="{ThemeResource SubtitleTextBlockStyle}" />
-                        <TextBlock
-                            Text="No software releases recorded."
-                            Visibility="{x:Bind ViewModel.EmptyReleasesVisibility, Mode=OneWay}"
-                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            <TextBlock
+                                Text="No software exemptions configured."
+                                Visibility="{x:Bind ViewModel.EmptyExemptionsVisibility, Mode=OneWay}"
+                                Foreground="{ThemeResource HiveTextSecondaryBrush}" />
 
-                        <ListView
-                            ItemsSource="{x:Bind ViewModel.Releases, Mode=OneWay}"
-                            SelectedItem="{x:Bind ViewModel.SelectedRelease, Mode=TwoWay}"
-                            MaxHeight="300"
-                            AutomationProperties.Name="Software Releases List">
-                            <ListView.ItemTemplate>
-                                <DataTemplate x:DataType="vm:SoftwareReleaseItemViewModel">
-                                    <Grid Padding="6,8" ColumnSpacing="10" AutomationProperties.Name="{x:Bind StatusAccessibilityName}">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="Auto" />
-                                        </Grid.ColumnDefinitions>
+                            <ListView
+                                ItemsSource="{x:Bind ViewModel.Exemptions, Mode=OneWay}"
+                                SelectedItem="{x:Bind ViewModel.SelectedExemption, Mode=TwoWay}"
+                                MaxHeight="260"
+                                AutomationProperties.Name="Software Exemptions List">
+                                <ListView.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:SoftwareExemptionItemViewModel">
+                                        <Grid Padding="6,8" ColumnSpacing="10" AutomationProperties.Name="{x:Bind StatusAccessibilityName}">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
 
-                                        <StackPanel Grid.Column="0" Spacing="2">
-                                            <StackPanel Orientation="Horizontal" Spacing="8">
-                                                <TextBlock Text="{x:Bind ProductName}" Style="{ThemeResource BodyStrongTextBlockStyle}" />
-                                                <TextBlock Text="{x:Bind VersionRaw}" Style="{ThemeResource BodyStrongTextBlockStyle}" />
+                                            <StackPanel Grid.Column="0" Spacing="2">
+                                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                                    <TextBlock Text="{x:Bind ProductName}" Style="{ThemeResource BodyStrongTextBlockStyle}" />
+                                                    <TextBlock Text="{x:Bind AllowedVersionDisplay}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
+                                                </StackPanel>
+                                                <TextBlock Text="{x:Bind ScopeLabel}" Style="{ThemeResource CaptionTextBlockStyle}" />
+                                                <TextBlock
+                                                    Text="{x:Bind Reason}"
+                                                    Style="{ThemeResource CaptionTextBlockStyle}"
+                                                    Foreground="{ThemeResource HiveTextSecondaryBrush}"
+                                                    TextWrapping="Wrap" />
+                                                <TextBlock
+                                                    Text="{x:Bind WindowText}"
+                                                    Style="{ThemeResource CaptionTextBlockStyle}"
+                                                    Foreground="{ThemeResource HiveTextSecondaryBrush}" />
+                                                <TextBlock
+                                                    Text="{x:Bind ApprovedByText}"
+                                                    Style="{ThemeResource CaptionTextBlockStyle}"
+                                                    Foreground="{ThemeResource HiveTextSecondaryBrush}" />
                                             </StackPanel>
-                                            <TextBlock
-                                                Text="{x:Bind MetadataText}"
-                                                Style="{ThemeResource CaptionTextBlockStyle}"
-                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                                TextWrapping="Wrap" />
-                                            <TextBlock
-                                                Text="{x:Bind ApprovalDetailText}"
-                                                Style="{ThemeResource CaptionTextBlockStyle}"
-                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                                TextWrapping="Wrap" />
-                                        </StackPanel>
 
-                                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Top">
-                                            <FontIcon Glyph="{x:Bind StatusGlyph}" FontSize="14" />
-                                            <TextBlock Text="{x:Bind StatusText}" Style="{ThemeResource BodyStrongTextBlockStyle}" />
-                                        </StackPanel>
-                                    </Grid>
-                                </DataTemplate>
-                            </ListView.ItemTemplate>
-                        </ListView>
-                    </StackPanel>
-                </Border>
-
-                <Border
-                    Grid.Column="1"
-                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                    BorderThickness="1"
-                    CornerRadius="8"
-                    Padding="16">
-                    <StackPanel Spacing="10">
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <TextBlock Grid.Column="0" Text="Time-Bounded Exemptions" Style="{ThemeResource SubtitleTextBlockStyle}" VerticalAlignment="Center" />
-                            <Button
-                                Grid.Column="1"
-                                Content="Revoke Selected"
-                                Visibility="{x:Bind ViewModel.ManageExemptionsVisibility, Mode=OneWay}"
-                                IsEnabled="{x:Bind ViewModel.CanRevokeExemptionButton, Mode=OneWay}"
-                                Click="RevokeExemptionButton_Click"
-                                AutomationProperties.Name="Revoke Selected Software Exemption" />
-                        </Grid>
-
-                        <TextBlock
-                            Text="No software exemptions configured."
-                            Visibility="{x:Bind ViewModel.EmptyExemptionsVisibility, Mode=OneWay}"
-                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-
-                        <ListView
-                            ItemsSource="{x:Bind ViewModel.Exemptions, Mode=OneWay}"
-                            SelectedItem="{x:Bind ViewModel.SelectedExemption, Mode=TwoWay}"
-                            MaxHeight="300"
-                            AutomationProperties.Name="Software Exemptions List">
-                            <ListView.ItemTemplate>
-                                <DataTemplate x:DataType="vm:SoftwareExemptionItemViewModel">
-                                    <Grid Padding="6,8" ColumnSpacing="10" AutomationProperties.Name="{x:Bind StatusAccessibilityName}">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="Auto" />
-                                        </Grid.ColumnDefinitions>
-
-                                        <StackPanel Grid.Column="0" Spacing="2">
-                                            <StackPanel Orientation="Horizontal" Spacing="8">
-                                                <TextBlock Text="{x:Bind ProductName}" Style="{ThemeResource BodyStrongTextBlockStyle}" />
-                                                <TextBlock Text="{x:Bind AllowedVersionDisplay}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Top">
+                                                <FontIcon Glyph="{x:Bind StatusGlyph}" FontSize="14" />
+                                                <TextBlock Text="{x:Bind StatusText}" Style="{ThemeResource BodyStrongTextBlockStyle}" />
                                             </StackPanel>
-                                            <TextBlock Text="{x:Bind ScopeLabel}" Style="{ThemeResource CaptionTextBlockStyle}" />
-                                            <TextBlock
-                                                Text="{x:Bind Reason}"
-                                                Style="{ThemeResource CaptionTextBlockStyle}"
-                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                                TextWrapping="Wrap" />
-                                            <TextBlock
-                                                Text="{x:Bind WindowText}"
-                                                Style="{ThemeResource CaptionTextBlockStyle}"
-                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                            <TextBlock
-                                                Text="{x:Bind ApprovedByText}"
-                                                Style="{ThemeResource CaptionTextBlockStyle}"
-                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                        </StackPanel>
-
-                                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Top">
-                                            <FontIcon Glyph="{x:Bind StatusGlyph}" FontSize="14" />
-                                            <TextBlock Text="{x:Bind StatusText}" Style="{ThemeResource BodyStrongTextBlockStyle}" />
-                                        </StackPanel>
-                                    </Grid>
-                                </DataTemplate>
-                            </ListView.ItemTemplate>
-                        </ListView>
-                    </StackPanel>
-                </Border>
-            </Grid>
-        </StackPanel>
-    </ScrollViewer>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ListView.ItemTemplate>
+                            </ListView>
+                        </StackPanel>
+                    </Border>
+                </Grid>
+            </Expander>
+        </Grid>
+    </Grid>
 </Page>

@@ -37,7 +37,7 @@
                 <TextBlock
                     Text="{x:Bind ViewModel.StatusMessage, Mode=OneWay}"
                     Style="{ThemeResource CaptionTextBlockStyle}"
-                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    Foreground="{ThemeResource HiveTextSecondaryBrush}"
                     TextTrimming="CharacterEllipsis" />
             </StackPanel>
 
@@ -74,8 +74,8 @@
         <!-- Persistent Identity, Protection & Connectivity Header Card -->
         <Border
             Grid.Row="1"
-            Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+            Background="{ThemeResource HiveSurfaceBrush}"
+            BorderBrush="{ThemeResource HiveBorderBrush}"
             BorderThickness="1"
             CornerRadius="8"
             Padding="14">
@@ -92,28 +92,28 @@
                 </Grid.RowDefinitions>
 
                 <StackPanel Grid.Row="0" Grid.Column="0" Spacing="2">
-                    <TextBlock Text="Connectivity" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    <TextBlock Text="Connectivity" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
                     <StackPanel Orientation="Horizontal" Spacing="6" AutomationProperties.Name="{x:Bind ViewModel.ConnectivityAccessibilityName, Mode=OneWay}">
                         <FontIcon Glyph="{x:Bind ViewModel.ConnectivityGlyph, Mode=OneWay}" FontSize="14" />
                         <TextBlock Text="{x:Bind ViewModel.ConnectivityText, Mode=OneWay}" Style="{ThemeResource BodyStrongTextBlockStyle}" />
                     </StackPanel>
-                    <TextBlock Text="{x:Bind ViewModel.LastSeenLocalText, Mode=OneWay}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    <TextBlock Text="{x:Bind ViewModel.LastSeenLocalText, Mode=OneWay}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
                 </StackPanel>
 
                 <StackPanel Grid.Row="0" Grid.Column="1" Spacing="2">
-                    <TextBlock Text="Asset &amp; Site" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    <TextBlock Text="Asset &amp; Site" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
                     <TextBlock Text="{x:Bind ViewModel.AssetNumberDisplay, Mode=OneWay}" Style="{ThemeResource BodyStrongTextBlockStyle}" />
-                    <TextBlock Text="{x:Bind ViewModel.SiteIdDisplay, Mode=OneWay}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    <TextBlock Text="{x:Bind ViewModel.SiteIdDisplay, Mode=OneWay}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
                 </StackPanel>
 
                 <StackPanel Grid.Row="0" Grid.Column="2" Spacing="2">
-                    <TextBlock Text="Assigned Examiner / Session" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    <TextBlock Text="Assigned Examiner / Session" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
                     <TextBlock Text="{x:Bind ViewModel.AssignedUserDisplay, Mode=OneWay}" Style="{ThemeResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" />
-                    <TextBlock Text="{x:Bind ViewModel.ActiveSessionSummaryText, Mode=OneWay}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Text="{x:Bind ViewModel.ActiveSessionSummaryText, Mode=OneWay}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" TextTrimming="CharacterEllipsis" />
                 </StackPanel>
 
                 <StackPanel Grid.Row="0" Grid.Column="3" Spacing="2">
-                    <TextBlock Text="Workload Protection &amp; Agent" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    <TextBlock Text="Workload Protection &amp; Agent" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
                     <StackPanel Orientation="Horizontal" Spacing="6">
                         <FontIcon Glyph="{x:Bind ViewModel.ProtectionBadgeGlyph, Mode=OneWay}" FontSize="14" />
                         <TextBlock Text="{x:Bind ViewModel.ProtectionBadgeText, Mode=OneWay}" Style="{ThemeResource BodyStrongTextBlockStyle}" />
@@ -163,33 +163,33 @@
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
 
-                            <Border Grid.Column="0" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" Padding="14">
+                            <Border Grid.Column="0" Background="{ThemeResource HiveSurfaceBrush}" BorderBrush="{ThemeResource HiveBorderBrush}" BorderThickness="1" CornerRadius="8" Padding="14">
                                 <StackPanel Spacing="6">
-                                    <TextBlock Text="CPU" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    <TextBlock Text="CPU" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
                                     <TextBlock Text="{x:Bind ViewModel.CpuMetricText, Mode=OneWay}" Style="{ThemeResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" />
                                     <ProgressBar Minimum="0" Maximum="100" Value="{x:Bind ViewModel.CpuBarValue, Mode=OneWay}" Visibility="{x:Bind ViewModel.CpuBarVisibility, Mode=OneWay}" />
                                 </StackPanel>
                             </Border>
 
-                            <Border Grid.Column="1" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" Padding="14">
+                            <Border Grid.Column="1" Background="{ThemeResource HiveSurfaceBrush}" BorderBrush="{ThemeResource HiveBorderBrush}" BorderThickness="1" CornerRadius="8" Padding="14">
                                 <StackPanel Spacing="6">
-                                    <TextBlock Text="Memory (RAM)" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    <TextBlock Text="Memory (RAM)" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
                                     <TextBlock Text="{x:Bind ViewModel.MemoryMetricText, Mode=OneWay}" Style="{ThemeResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" />
                                     <ProgressBar Minimum="0" Maximum="100" Value="{x:Bind ViewModel.MemoryBarValue, Mode=OneWay}" Visibility="{x:Bind ViewModel.MemoryBarVisibility, Mode=OneWay}" />
                                 </StackPanel>
                             </Border>
 
-                            <Border Grid.Column="2" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" Padding="14">
+                            <Border Grid.Column="2" Background="{ThemeResource HiveSurfaceBrush}" BorderBrush="{ThemeResource HiveBorderBrush}" BorderThickness="1" CornerRadius="8" Padding="14">
                                 <StackPanel Spacing="6">
-                                    <TextBlock Text="GPU" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    <TextBlock Text="GPU" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
                                     <TextBlock Text="{x:Bind ViewModel.GpuMetricText, Mode=OneWay}" Style="{ThemeResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" />
                                     <ProgressBar Minimum="0" Maximum="100" Value="{x:Bind ViewModel.GpuBarValue, Mode=OneWay}" Visibility="{x:Bind ViewModel.GpuBarVisibility, Mode=OneWay}" />
                                 </StackPanel>
                             </Border>
 
-                            <Border Grid.Column="3" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" Padding="14">
+                            <Border Grid.Column="3" Background="{ThemeResource HiveSurfaceBrush}" BorderBrush="{ThemeResource HiveBorderBrush}" BorderThickness="1" CornerRadius="8" Padding="14">
                                 <StackPanel Spacing="6">
-                                    <TextBlock Text="Disk Activity" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    <TextBlock Text="Disk Activity" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
                                     <TextBlock Text="{x:Bind ViewModel.DiskMetricText, Mode=OneWay}" Style="{ThemeResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" />
                                     <ProgressBar Minimum="0" Maximum="100" Value="{x:Bind ViewModel.DiskBarValue, Mode=OneWay}" Visibility="{x:Bind ViewModel.DiskBarVisibility, Mode=OneWay}" />
                                 </StackPanel>
@@ -238,7 +238,7 @@
                         <Border Background="{ThemeResource HiveSurfaceBrush}" BorderBrush="{ThemeResource HiveBorderBrush}" BorderThickness="1" CornerRadius="8" Padding="16">
                             <StackPanel Spacing="10">
                                 <TextBlock Text="Storage Volumes (Capacity)" Style="{ThemeResource SubtitleTextBlockStyle}" />
-                                <TextBlock Text="No volume snapshots recorded yet." Visibility="{x:Bind ViewModel.EmptyVolumesVisibility, Mode=OneWay}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                <TextBlock Text="No volume snapshots recorded yet." Visibility="{x:Bind ViewModel.EmptyVolumesVisibility, Mode=OneWay}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
                                 <ItemsControl ItemsSource="{x:Bind ViewModel.Volumes, Mode=OneWay}">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate x:DataType="vm:VolumeItemViewModel">
@@ -260,8 +260,8 @@
                                                         <ColumnDefinition Width="*" />
                                                         <ColumnDefinition Width="Auto" />
                                                     </Grid.ColumnDefinitions>
-                                                    <TextBlock Grid.Column="0" Text="{x:Bind CapacitySummaryText}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                                    <TextBlock Grid.Column="1" Text="{x:Bind ObservedLocalText}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                                    <TextBlock Grid.Column="0" Text="{x:Bind CapacitySummaryText}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
+                                                    <TextBlock Grid.Column="1" Text="{x:Bind ObservedLocalText}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
                                                 </Grid>
                                             </StackPanel>
                                         </DataTemplate>
@@ -274,7 +274,7 @@
                         <Border Background="{ThemeResource HiveSurfaceBrush}" BorderBrush="{ThemeResource HiveBorderBrush}" BorderThickness="1" CornerRadius="8" Padding="16">
                             <StackPanel Spacing="10">
                                 <TextBlock Text="Observed Interactive Sessions" Style="{ThemeResource SubtitleTextBlockStyle}" />
-                                <TextBlock Text="No active sessions reported." Visibility="{x:Bind ViewModel.EmptySessionsVisibility, Mode=OneWay}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                <TextBlock Text="No active sessions reported." Visibility="{x:Bind ViewModel.EmptySessionsVisibility, Mode=OneWay}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
                                 <ItemsControl ItemsSource="{x:Bind ViewModel.ActiveSessions, Mode=OneWay}">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate x:DataType="vm:SessionItemViewModel">
@@ -285,8 +285,8 @@
                                                     <ColumnDefinition Width="Auto" />
                                                 </Grid.ColumnDefinitions>
                                                 <TextBlock Grid.Column="0" Text="{x:Bind HeaderText}" Style="{ThemeResource BodyStrongTextBlockStyle}" />
-                                                <TextBlock Grid.Column="1" Text="{x:Bind UserSidDisplay}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                                <TextBlock Grid.Column="2" Text="{x:Bind ObservedLocalText}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                                <TextBlock Grid.Column="1" Text="{x:Bind UserSidDisplay}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
+                                                <TextBlock Grid.Column="2" Text="{x:Bind ObservedLocalText}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
                                             </Grid>
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>
@@ -302,10 +302,10 @@
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
-                                    <TextBlock Grid.Column="0" Text="{x:Bind ViewModel.WakeScopeNote, Mode=OneWay}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+                                    <TextBlock Grid.Column="0" Text="{x:Bind ViewModel.WakeScopeNote, Mode=OneWay}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" TextWrapping="Wrap" />
                                     <TextBlock Grid.Column="1" Text="{x:Bind ViewModel.WakeApprovalStatusText, Mode=OneWay}" Style="{ThemeResource BodyStrongTextBlockStyle}" AutomationProperties.Name="Wake Capability Approval Status" />
                                 </Grid>
-                                <TextBlock Text="Note: Offline ≠ Powered Off" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                <TextBlock Text="Note: Offline ≠ Powered Off" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
                                 <InfoBar IsOpen="{x:Bind ViewModel.IsWakeFeedbackOpen, Mode=TwoWay}" Severity="{x:Bind ViewModel.WakeFeedbackSeverity, Mode=OneWay}" Title="{x:Bind ViewModel.WakeFeedbackTitle, Mode=OneWay}" Message="{x:Bind ViewModel.WakeFeedbackMessage, Mode=OneWay}" AutomationProperties.Name="Wake on LAN Status Banner" />
                                 <Grid ColumnSpacing="16">
                                     <Grid.ColumnDefinitions>
@@ -314,15 +314,15 @@
                                         <ColumnDefinition Width="*" />
                                     </Grid.ColumnDefinitions>
                                     <StackPanel Grid.Column="0" Spacing="2">
-                                        <TextBlock Text="MAC Address" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                        <TextBlock Text="MAC Address" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
                                         <TextBlock Text="{x:Bind ViewModel.WakeMacAddressText, Mode=OneWay}" Style="{ThemeResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" />
                                     </StackPanel>
                                     <StackPanel Grid.Column="1" Spacing="2">
-                                        <TextBlock Text="LAN Subnet &amp; Broadcast" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                        <TextBlock Text="LAN Subnet &amp; Broadcast" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
                                         <TextBlock Text="{x:Bind ViewModel.WakeSubnetText, Mode=OneWay}" Style="{ThemeResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" />
                                     </StackPanel>
                                     <StackPanel Grid.Column="2" Spacing="2">
-                                        <TextBlock Text="Sleep / Hibernate / Shutdown" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                        <TextBlock Text="Sleep / Hibernate / Shutdown" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
                                         <TextBlock Text="{x:Bind ViewModel.WakePowerStatesText, Mode=OneWay}" Style="{ThemeResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" />
                                     </StackPanel>
                                 </Grid>
@@ -334,7 +334,7 @@
                                     <TextBox Grid.Column="0" Header="Wake Reason" PlaceholderText="e.g. Scheduled extraction or patching readiness" Text="{x:Bind ViewModel.WakeReason, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Wake Reason" />
                                     <Button Grid.Column="1" Content="Send Wake on LAN" Style="{ThemeResource AccentButtonStyle}" VerticalAlignment="Bottom" Command="{x:Bind ViewModel.RequestWakeCommand}" AutomationProperties.Name="Send Wake on LAN" />
                                 </Grid>
-                                <TextBlock Text="No wake requests recorded for this workstation." Visibility="{x:Bind ViewModel.EmptyWakeRequestsVisibility, Mode=OneWay}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                <TextBlock Text="No wake requests recorded for this workstation." Visibility="{x:Bind ViewModel.EmptyWakeRequestsVisibility, Mode=OneWay}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
                                 <ItemsControl ItemsSource="{x:Bind ViewModel.WakeRequests, Mode=OneWay}">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate x:DataType="vm:WakeRequestItemViewModel">
@@ -346,7 +346,7 @@
                                                 <StackPanel Grid.Column="0" Spacing="2">
                                                     <TextBlock Text="{x:Bind HeaderText}" Style="{ThemeResource BodyStrongTextBlockStyle}" />
                                                     <TextBlock Text="{x:Bind Reason}" Style="{ThemeResource CaptionTextBlockStyle}" TextWrapping="Wrap" />
-                                                    <TextBlock Text="{x:Bind MetaText}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+                                                    <TextBlock Text="{x:Bind MetaText}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" TextWrapping="Wrap" />
                                                 </StackPanel>
                                                 <Button Grid.Column="1" Content="Cancel" VerticalAlignment="Center" Visibility="{x:Bind CancelVisibility}" Command="{x:Bind CancelCommand}" AutomationProperties.Name="Cancel Wake Request" />
                                             </Grid>
@@ -363,8 +363,8 @@
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
-                                    <TextBlock Grid.Column="0" Text="{x:Bind ViewModel.HardwareStatusMessage, Mode=OneWay}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
-                                    <TextBlock Grid.Column="1" Text="{x:Bind ViewModel.HardwareObservedLocalText, Mode=OneWay}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    <TextBlock Grid.Column="0" Text="{x:Bind ViewModel.HardwareStatusMessage, Mode=OneWay}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" TextWrapping="Wrap" />
+                                    <TextBlock Grid.Column="1" Text="{x:Bind ViewModel.HardwareObservedLocalText, Mode=OneWay}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
                                 </Grid>
                                 <Grid ColumnSpacing="16" RowSpacing="8">
                                     <Grid.ColumnDefinitions>
@@ -376,23 +376,23 @@
                                         <RowDefinition Height="Auto" />
                                     </Grid.RowDefinitions>
                                     <StackPanel Grid.Row="0" Grid.Column="0" Spacing="2">
-                                        <TextBlock Text="Processor" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                        <TextBlock Text="Processor" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
                                         <TextBlock Text="{x:Bind ViewModel.HardwareCpuSummaryText, Mode=OneWay}" Style="{ThemeResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" />
                                     </StackPanel>
                                     <StackPanel Grid.Row="0" Grid.Column="1" Spacing="2">
-                                        <TextBlock Text="Memory" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                        <TextBlock Text="Memory" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
                                         <TextBlock Text="{x:Bind ViewModel.HardwareMemorySummaryText, Mode=OneWay}" Style="{ThemeResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" />
                                     </StackPanel>
                                     <StackPanel Grid.Row="1" Grid.Column="0" Spacing="2">
-                                        <TextBlock Text="Graphics" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                        <TextBlock Text="Graphics" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
                                         <TextBlock Text="{x:Bind ViewModel.HardwareGpuSummaryText, Mode=OneWay}" Style="{ThemeResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" />
                                     </StackPanel>
                                     <StackPanel Grid.Row="1" Grid.Column="1" Spacing="2">
-                                        <TextBlock Text="Disks &amp; System Board" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                        <TextBlock Text="Disks &amp; System Board" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
                                         <TextBlock Text="{x:Bind ViewModel.HardwareDiskBoardSummaryText, Mode=OneWay}" Style="{ThemeResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" />
                                     </StackPanel>
                                 </Grid>
-                                <TextBlock Text="No durable hardware changes detected." Visibility="{x:Bind ViewModel.EmptyHardwareChangesVisibility, Mode=OneWay}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                <TextBlock Text="No durable hardware changes detected." Visibility="{x:Bind ViewModel.EmptyHardwareChangesVisibility, Mode=OneWay}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
                                 <ItemsControl ItemsSource="{x:Bind ViewModel.HardwareChanges, Mode=OneWay}">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate x:DataType="vm:HardwareChangeItemViewModel">
@@ -403,10 +403,10 @@
                                                     <ColumnDefinition Width="120" />
                                                     <ColumnDefinition Width="150" />
                                                 </Grid.ColumnDefinitions>
-                                                <TextBlock Grid.Column="0" Text="{x:Bind DetectedLocalText}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                                <TextBlock Grid.Column="0" Text="{x:Bind DetectedLocalText}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
                                                 <TextBlock Grid.Column="1" Text="{x:Bind ComponentSummaryText}" Style="{ThemeResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" />
                                                 <TextBlock Grid.Column="2" Text="{x:Bind ChangeType}" Style="{ThemeResource CaptionTextBlockStyle}" />
-                                                <TextBlock Grid.Column="3" Text="{x:Bind ConfidenceText}" HorizontalAlignment="Right" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                                <TextBlock Grid.Column="3" Text="{x:Bind ConfidenceText}" HorizontalAlignment="Right" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
                                             </Grid>
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>
@@ -423,14 +423,14 @@
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
                                     <StackPanel Grid.Column="0" Spacing="2">
-                                        <TextBlock Text="Edition &amp; Build / UBR" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                        <TextBlock Text="Edition &amp; Build / UBR" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
                                         <TextBlock Text="{x:Bind ViewModel.OsBuildEditionText, Mode=OneWay}" Style="{ThemeResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" />
-                                        <TextBlock Text="{x:Bind ViewModel.OsComplianceReasonText, Mode=OneWay}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+                                        <TextBlock Text="{x:Bind ViewModel.OsComplianceReasonText, Mode=OneWay}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" TextWrapping="Wrap" />
                                     </StackPanel>
                                     <StackPanel Grid.Column="1" Spacing="2">
-                                        <TextBlock Text="BitLocker &amp; Restart State" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                        <TextBlock Text="BitLocker &amp; Restart State" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
                                         <TextBlock Text="{x:Bind ViewModel.OsBitLockerSummaryText, Mode=OneWay}" Style="{ThemeResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" />
-                                        <TextBlock Text="{x:Bind ViewModel.OsEvaluatedLocalText, Mode=OneWay}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                        <TextBlock Text="{x:Bind ViewModel.OsEvaluatedLocalText, Mode=OneWay}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
                                     </StackPanel>
                                     <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Top">
                                         <FontIcon Glyph="{x:Bind ViewModel.OsComplianceGlyph, Mode=OneWay}" FontSize="15" />
@@ -443,7 +443,7 @@
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
-                                    <TextBlock Grid.Column="0" Text="{x:Bind ViewModel.HealthStatusSummaryText, Mode=OneWay}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    <TextBlock Grid.Column="0" Text="{x:Bind ViewModel.HealthStatusSummaryText, Mode=OneWay}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
                                     <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
                                         <FontIcon Glyph="{x:Bind ViewModel.HealthOverallGlyph, Mode=OneWay}" FontSize="15" />
                                         <TextBlock Text="{x:Bind ViewModel.HealthOverallStatusText, Mode=OneWay}" Style="{ThemeResource BodyStrongTextBlockStyle}" />
@@ -451,13 +451,13 @@
                                 </Grid>
 
                                 <TextBlock Text="{x:Bind ViewModel.HealthWarningsText, Mode=OneWay}" Visibility="{x:Bind ViewModel.HealthWarningsVisibility, Mode=OneWay}" TextWrapping="Wrap" />
-                                <TextBlock Text="No sanitized health events recorded." Visibility="{x:Bind ViewModel.EmptyHealthEventsVisibility, Mode=OneWay}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                <TextBlock Text="No sanitized health events recorded." Visibility="{x:Bind ViewModel.EmptyHealthEventsVisibility, Mode=OneWay}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
                                 <ItemsControl ItemsSource="{x:Bind ViewModel.HealthEvents, Mode=OneWay}">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate x:DataType="vm:HealthEventItemViewModel">
                                             <StackPanel Spacing="2" Padding="0,4" AutomationProperties.Name="{x:Bind AccessibilityName}">
                                                 <TextBlock Text="{x:Bind HeaderText}" Style="{ThemeResource BodyStrongTextBlockStyle}" />
-                                                <TextBlock Text="{x:Bind ChannelCategoryText}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                                <TextBlock Text="{x:Bind ChannelCategoryText}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
                                                 <TextBlock Text="{x:Bind SanitisedReason}" Style="{ThemeResource CaptionTextBlockStyle}" TextWrapping="Wrap" />
                                             </StackPanel>
                                         </DataTemplate>
@@ -468,8 +468,8 @@
 
                         <Expander Header="24h Telemetry Trend &amp; Recent Device Audit Trail" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
                             <StackPanel Spacing="10">
-                                <TextBlock Text="{x:Bind ViewModel.HistoryStatusMessage, Mode=OneWay}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
-                                <TextBlock Text="No 24h telemetry trend buckets recorded yet." Visibility="{x:Bind ViewModel.EmptyTrendBucketsVisibility, Mode=OneWay}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                <TextBlock Text="{x:Bind ViewModel.HistoryStatusMessage, Mode=OneWay}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" TextWrapping="Wrap" />
+                                <TextBlock Text="No 24h telemetry trend buckets recorded yet." Visibility="{x:Bind ViewModel.EmptyTrendBucketsVisibility, Mode=OneWay}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
                                 <ItemsControl ItemsSource="{x:Bind ViewModel.TelemetryTrendBuckets, Mode=OneWay}">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate x:DataType="vm:TelemetryTrendBucketItemViewModel">
@@ -484,13 +484,13 @@
                                                 <TextBlock Grid.Column="0" Text="{x:Bind BucketWindowText}" Style="{ThemeResource BodyStrongTextBlockStyle}" />
                                                 <TextBlock Grid.Column="1" Text="{x:Bind CpuSummaryText}" TextTrimming="CharacterEllipsis" />
                                                 <TextBlock Grid.Column="2" Text="{x:Bind MemorySummaryText}" TextTrimming="CharacterEllipsis" />
-                                                <TextBlock Grid.Column="3" Text="{x:Bind DiskSummaryText}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                                <TextBlock Grid.Column="4" Text="{x:Bind SampleCountText}" HorizontalAlignment="Right" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                                <TextBlock Grid.Column="3" Text="{x:Bind DiskSummaryText}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
+                                                <TextBlock Grid.Column="4" Text="{x:Bind SampleCountText}" HorizontalAlignment="Right" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
                                             </Grid>
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>
-                                <TextBlock Text="No recent audit events recorded for this workstation." Visibility="{x:Bind ViewModel.EmptyRecentAuditVisibility, Mode=OneWay}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                <TextBlock Text="No recent audit events recorded for this workstation." Visibility="{x:Bind ViewModel.EmptyRecentAuditVisibility, Mode=OneWay}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
                                 <ItemsControl ItemsSource="{x:Bind ViewModel.RecentAuditEvents, Mode=OneWay}">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate x:DataType="vm:AuditEventItemViewModel">
@@ -580,7 +580,7 @@
             <!-- Tab 2: Break glass credentials -->
             <TabViewItem Header="Break glass credentials" IsClosable="False" Visibility="{x:Bind ViewModel.BreakGlassTabVisibility, Mode=OneWay}">
                 <ScrollViewer Padding="4,12,4,12">
-                    <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" Padding="16">
+                    <Border Background="{ThemeResource HiveSurfaceBrush}" BorderBrush="{ThemeResource HiveBorderBrush}" BorderThickness="1" CornerRadius="8" Padding="16">
                         <StackPanel Spacing="12">
                             <Grid ColumnSpacing="12">
                                 <Grid.ColumnDefinitions>
@@ -589,10 +589,10 @@
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0" Spacing="2">
                                     <TextBlock Text="Remote Access &amp; Break-Glass Custody" Style="{ThemeResource SubtitleTextBlockStyle}" />
-                                    <TextBlock Text="{x:Bind ViewModel.RemoteAccessScopeNote, Mode=OneWay}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+                                    <TextBlock Text="{x:Bind ViewModel.RemoteAccessScopeNote, Mode=OneWay}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" TextWrapping="Wrap" />
                                 </StackPanel>
                                 <StackPanel Grid.Column="1" Spacing="2" HorizontalAlignment="Right">
-                                    <TextBlock Text="Break-Glass Escrow Status" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" HorizontalAlignment="Right" />
+                                    <TextBlock Text="Break-Glass Escrow Status" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" HorizontalAlignment="Right" />
                                     <TextBlock Text="{x:Bind ViewModel.EscrowStatusText, Mode=OneWay}" Style="{ThemeResource BodyStrongTextBlockStyle}" HorizontalAlignment="Right" AutomationProperties.Name="Break-Glass Escrow Status" />
                                 </StackPanel>
                             </Grid>
@@ -607,10 +607,10 @@
                                 <Button Content="Remove Escrow" Visibility="{x:Bind ViewModel.CanDeleteEscrowVisibility, Mode=OneWay}" Click="DeleteEscrowButton_Click" AutomationProperties.Name="Remove Break-Glass Escrow" />
                             </StackPanel>
 
-                            <Border Visibility="{x:Bind ViewModel.RequestRdpVisibility, Mode=OneWay}" Background="{ThemeResource LayerFillColorAltBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="6" Padding="12">
+                            <Border Visibility="{x:Bind ViewModel.RequestRdpVisibility, Mode=OneWay}" Background="{ThemeResource HiveSurfaceSubtleBrush}" BorderBrush="{ThemeResource HiveBorderBrush}" BorderThickness="1" CornerRadius="6" Padding="12">
                                 <StackPanel Spacing="8">
                                     <TextBlock Text="Collaborative Remote Assistance (User-Consented)" Style="{ThemeResource BodyStrongTextBlockStyle}" />
-                                    <TextBlock Text="Generates a user-consented Windows Remote Assistance (msra.exe) offer. Fails closed when offline, in Protected Forensic Work Mode, or without an active interactive session." Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+                                    <TextBlock Text="Generates a user-consented Windows Remote Assistance (msra.exe) offer. Fails closed when offline, in Protected Forensic Work Mode, or without an active interactive session." Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" TextWrapping="Wrap" />
                                     <Grid ColumnSpacing="8">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*" />
@@ -621,8 +621,8 @@
                                     </Grid>
                                     <StackPanel Spacing="4" Visibility="{x:Bind ViewModel.RemoteAssistanceInvitationVisibility, Mode=OneWay}">
                                         <TextBox Header="Invitation Command" Text="{x:Bind ViewModel.RemoteAssistanceInvitationCommand, Mode=OneWay}" IsReadOnly="True" FontFamily="Consolas" AutomationProperties.Name="Remote Assistance Invitation Command" />
-                                        <TextBlock Text="{x:Bind ViewModel.RemoteAssistanceExpiryText, Mode=OneWay}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                        <TextBlock Text="{x:Bind ViewModel.RemoteAssistanceConsentWarningText, Mode=OneWay}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+                                        <TextBlock Text="{x:Bind ViewModel.RemoteAssistanceExpiryText, Mode=OneWay}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
+                                        <TextBlock Text="{x:Bind ViewModel.RemoteAssistanceConsentWarningText, Mode=OneWay}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" TextWrapping="Wrap" />
                                     </StackPanel>
                                 </StackPanel>
                             </Border>
@@ -648,10 +648,10 @@
                             </ComboBox>
                         </Grid>
 
-                        <TextBlock Text="{x:Bind ViewModel.SoftwareStatusMessage, Mode=OneWay}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+                        <TextBlock Text="{x:Bind ViewModel.SoftwareStatusMessage, Mode=OneWay}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" TextWrapping="Wrap" />
                         <InfoBar IsOpen="{x:Bind ViewModel.IsSoftwareFeedbackOpen, Mode=TwoWay}" Severity="{x:Bind ViewModel.SoftwareFeedbackSeverity, Mode=OneWay}" Title="{x:Bind ViewModel.SoftwareFeedbackTitle, Mode=OneWay}" Message="{x:Bind ViewModel.SoftwareFeedbackMessage, Mode=OneWay}" AutomationProperties.Name="Software Force Update Feedback" />
 
-                        <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" Padding="12">
+                        <Border Background="{ThemeResource HiveSurfaceBrush}" BorderBrush="{ThemeResource HiveBorderBrush}" BorderThickness="1" CornerRadius="8" Padding="12">
                             <StackPanel Spacing="8">
                                 <Grid Padding="4,2" ColumnSpacing="10">
                                     <Grid.ColumnDefinitions>
@@ -662,15 +662,15 @@
                                         <ColumnDefinition Width="115" />
                                         <ColumnDefinition Width="120" />
                                     </Grid.ColumnDefinitions>
-                                    <TextBlock Grid.Column="0" Text="Application" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                    <TextBlock Grid.Column="1" Text="Installed" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                    <TextBlock Grid.Column="2" Text="Approved" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                    <TextBlock Grid.Column="3" Text="Compliance" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                    <TextBlock Grid.Column="4" Text="Validation" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                    <TextBlock Grid.Column="5" Text="Action" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    <TextBlock Grid.Column="0" Text="Application" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
+                                    <TextBlock Grid.Column="1" Text="Installed" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
+                                    <TextBlock Grid.Column="2" Text="Approved" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
+                                    <TextBlock Grid.Column="3" Text="Compliance" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
+                                    <TextBlock Grid.Column="4" Text="Validation" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
+                                    <TextBlock Grid.Column="5" Text="Action" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
                                 </Grid>
 
-                                <TextBlock Text="No matching applications detected." Visibility="{x:Bind ViewModel.EmptySoftwareVisibility, Mode=OneWay}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                <TextBlock Text="No matching applications detected." Visibility="{x:Bind ViewModel.EmptySoftwareVisibility, Mode=OneWay}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
 
                                 <ListView ItemsSource="{x:Bind ViewModel.FilteredSoftwareItems, Mode=OneWay}" SelectionMode="None" MaxHeight="380" AutomationProperties.Name="Workstation Software List">
                                     <ListView.ItemContainerStyle>
@@ -753,9 +753,9 @@
                             </ComboBox>
                         </Grid>
 
-                        <TextBlock Text="Read-only monitoring snapshot — no process termination controls, no raw case paths or command lines." Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <TextBlock Text="Read-only monitoring snapshot — no process termination controls, no raw case paths or command lines." Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
 
-                        <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" Padding="14">
+                        <Border Background="{ThemeResource HiveSurfaceBrush}" BorderBrush="{ThemeResource HiveBorderBrush}" BorderThickness="1" CornerRadius="8" Padding="14">
                             <StackPanel Spacing="8">
                                 <TextBlock Text="{x:Bind ViewModel.ProcessSnapshotHeaderText, Mode=OneWay}" Style="{ThemeResource SubtitleTextBlockStyle}" />
                                 <Grid Padding="0,2" ColumnSpacing="12">
@@ -814,7 +814,7 @@
             <TabViewItem Header="{x:Bind ViewModel.SupportTabHeaderText, Mode=OneWay}" IsClosable="False">
                 <ScrollViewer Padding="4,12,4,12">
                     <StackPanel Spacing="12">
-                        <TextBlock Text="{x:Bind ViewModel.DeviceTicketsStatusMessage, Mode=OneWay}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <TextBlock Text="{x:Bind ViewModel.DeviceTicketsStatusMessage, Mode=OneWay}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
 
                         <Grid ColumnSpacing="14">
                             <Grid.ColumnDefinitions>
@@ -822,16 +822,16 @@
                                 <ColumnDefinition Width="1.2*" />
                             </Grid.ColumnDefinitions>
 
-                            <Border Grid.Column="0" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" Padding="12">
+                            <Border Grid.Column="0" Background="{ThemeResource HiveSurfaceBrush}" BorderBrush="{ThemeResource HiveBorderBrush}" BorderThickness="1" CornerRadius="8" Padding="12">
                                 <StackPanel Spacing="8">
                                     <TextBlock Text="Linked Support Tickets" Style="{ThemeResource SubtitleTextBlockStyle}" />
-                                    <TextBlock Text="No tickets linked directly to this workstation." Visibility="{x:Bind ViewModel.EmptyDeviceTicketsVisibility, Mode=OneWay}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+                                    <TextBlock Text="No tickets linked directly to this workstation." Visibility="{x:Bind ViewModel.EmptyDeviceTicketsVisibility, Mode=OneWay}" Foreground="{ThemeResource HiveTextSecondaryBrush}" TextWrapping="Wrap" />
                                     <ListView ItemsSource="{x:Bind ViewModel.DeviceTickets, Mode=OneWay}" SelectedItem="{x:Bind ViewModel.SelectedDeviceTicket, Mode=TwoWay}" MaxHeight="340" AutomationProperties.Name="Workstation Support Tickets List">
                                         <ListView.ItemTemplate>
                                             <DataTemplate x:DataType="vm:DeviceTicketItemViewModel">
                                                 <StackPanel Padding="4,6" Spacing="2" AutomationProperties.Name="{x:Bind AccessibilityName}">
                                                     <TextBlock Text="{x:Bind HeaderText}" Style="{ThemeResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" />
-                                                    <TextBlock Text="{x:Bind MetaText}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+                                                    <TextBlock Text="{x:Bind MetaText}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" TextWrapping="Wrap" />
                                                 </StackPanel>
                                             </DataTemplate>
                                         </ListView.ItemTemplate>
@@ -839,10 +839,10 @@
                                 </StackPanel>
                             </Border>
 
-                            <Border Grid.Column="1" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" Padding="16" Visibility="{x:Bind ViewModel.HasSelectedDeviceTicketVisibility, Mode=OneWay}">
+                            <Border Grid.Column="1" Background="{ThemeResource HiveSurfaceBrush}" BorderBrush="{ThemeResource HiveBorderBrush}" BorderThickness="1" CornerRadius="8" Padding="16" Visibility="{x:Bind ViewModel.HasSelectedDeviceTicketVisibility, Mode=OneWay}">
                                 <StackPanel Spacing="8">
                                     <TextBlock Text="{x:Bind ViewModel.SelectedDeviceTicket.HeaderText, Mode=OneWay, FallbackValue=''}" Style="{ThemeResource SubtitleTextBlockStyle}" TextWrapping="Wrap" />
-                                    <TextBlock Text="{x:Bind ViewModel.SelectedDeviceTicket.MetaText, Mode=OneWay, FallbackValue=''}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    <TextBlock Text="{x:Bind ViewModel.SelectedDeviceTicket.MetaText, Mode=OneWay, FallbackValue=''}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
                                     <TextBlock Text="Description" Style="{ThemeResource BodyStrongTextBlockStyle}" />
                                     <TextBlock Text="{x:Bind ViewModel.SelectedDeviceTicket.Description, Mode=OneWay, FallbackValue=''}" TextWrapping="Wrap" />
                                     <TextBlock Text="Sanitised Diagnostics" Style="{ThemeResource BodyStrongTextBlockStyle}" />
@@ -912,7 +912,7 @@
                                 <TextBox Header="Title" PlaceholderText="Short, non-sensitive heading" Text="{x:Bind ViewModel.NotifyTitle, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Notification Title Input" />
                                 <TextBox Header="Message" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="72" PlaceholderText="Operational guidance (do not include case identifiers or secrets)" Text="{x:Bind ViewModel.NotifyMessage, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Notification Message Input" />
 
-                                <Border Background="{ThemeResource LayerFillColorAltBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="6" Padding="10">
+                                <Border Background="{ThemeResource HiveSurfaceSubtleBrush}" BorderBrush="{ThemeResource HiveBorderBrush}" BorderThickness="1" CornerRadius="6" Padding="10">
                                     <TextBlock Text="{x:Bind ViewModel.NotifyAudiencePreviewText, Mode=OneWay}" Style="{ThemeResource CaptionTextBlockStyle}" TextWrapping="Wrap" />
                                 </Border>
 

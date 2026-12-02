@@ -611,12 +611,12 @@ public sealed partial class WorkstationDetailPage : Page
         panel.Children.Add(new TextBlock
         {
             Text = $"Purpose: {reveal.Purpose} · Checked out {reveal.CheckedOutAtUtc.ToLocalTime():g}",
-            Foreground = Application.Current.Resources["TextFillColorSecondaryBrush"] as Brush
+            Foreground = Application.Current.Resources["HiveTextSecondaryBrush"] as Brush
         });
         panel.Children.Add(new TextBlock
         {
             Text = $"Audit Correlation ID: {reveal.AuditCorrelationId}",
-            Foreground = Application.Current.Resources["TextFillColorSecondaryBrush"] as Brush,
+            Foreground = Application.Current.Resources["HiveTextSecondaryBrush"] as Brush,
             IsTextSelectionEnabled = true
         });
 
@@ -639,7 +639,7 @@ public sealed partial class WorkstationDetailPage : Page
         var actionFeedbackText = new TextBlock
         {
             VerticalAlignment = VerticalAlignment.Center,
-            Foreground = Application.Current.Resources["TextFillColorSecondaryBrush"] as Brush
+            Foreground = Application.Current.Resources["HiveTextSecondaryBrush"] as Brush
         };
 
         var actionsRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
@@ -651,7 +651,7 @@ public sealed partial class WorkstationDetailPage : Page
         var countdownText = new TextBlock
         {
             Text = $"Auto-clearing in {remainingSeconds}s",
-            Foreground = Application.Current.Resources["TextFillColorSecondaryBrush"] as Brush
+            Foreground = Application.Current.Resources["HiveTextSecondaryBrush"] as Brush
         };
         AutomationProperties.SetName(countdownText, "Auto-clear Countdown");
         panel.Children.Add(countdownText);

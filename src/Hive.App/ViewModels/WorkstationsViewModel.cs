@@ -25,6 +25,117 @@ public enum WorkstationSortColumn
     Protection
 }
 
+public sealed partial class WorkstationColumnWidths : ObservableObject
+{
+    public const double DefaultWorkstation = 210;
+    public const double DefaultStatus = 125;
+    public const double DefaultAssignedUser = 140;
+    public const double DefaultCpu = 78;
+    public const double DefaultRam = 78;
+    public const double DefaultGpu = 78;
+    public const double DefaultStorage = 88;
+    public const double DefaultProtection = 110;
+
+    [ObservableProperty]
+    public partial double Workstation { get; set; } = DefaultWorkstation;
+
+    [ObservableProperty]
+    public partial double Status { get; set; } = DefaultStatus;
+
+    [ObservableProperty]
+    public partial double AssignedUser { get; set; } = DefaultAssignedUser;
+
+    [ObservableProperty]
+    public partial double Cpu { get; set; } = DefaultCpu;
+
+    [ObservableProperty]
+    public partial double Ram { get; set; } = DefaultRam;
+
+    [ObservableProperty]
+    public partial double Gpu { get; set; } = DefaultGpu;
+
+    [ObservableProperty]
+    public partial double Storage { get; set; } = DefaultStorage;
+
+    [ObservableProperty]
+    public partial double Protection { get; set; } = DefaultProtection;
+
+    public double GetWidth(string columnKey) => columnKey switch
+    {
+        "Workstation" => Workstation,
+        "Status" => Status,
+        "AssignedUser" => AssignedUser,
+        "Cpu" => Cpu,
+        "Ram" => Ram,
+        "Gpu" => Gpu,
+        "Storage" => Storage,
+        "Protection" => Protection,
+        _ => 100
+    };
+
+    public void SetWidth(string columnKey, double width)
+    {
+        switch (columnKey)
+        {
+            case "Workstation":
+                Workstation = Math.Clamp(width, 140, 380);
+                break;
+            case "Status":
+                Status = Math.Clamp(width, 95, 220);
+                break;
+            case "AssignedUser":
+                AssignedUser = Math.Clamp(width, 100, 260);
+                break;
+            case "Cpu":
+                Cpu = Math.Clamp(width, 64, 150);
+                break;
+            case "Ram":
+                Ram = Math.Clamp(width, 64, 150);
+                break;
+            case "Gpu":
+                Gpu = Math.Clamp(width, 64, 150);
+                break;
+            case "Storage":
+                Storage = Math.Clamp(width, 76, 180);
+                break;
+            case "Protection":
+                Protection = Math.Clamp(width, 88, 200);
+                break;
+        }
+    }
+
+    public void Reset(string columnKey)
+    {
+        switch (columnKey)
+        {
+            case "Workstation":
+                Workstation = DefaultWorkstation;
+                break;
+            case "Status":
+                Status = DefaultStatus;
+                break;
+            case "AssignedUser":
+                AssignedUser = DefaultAssignedUser;
+                break;
+            case "Cpu":
+                Cpu = DefaultCpu;
+                break;
+            case "Ram":
+                Ram = DefaultRam;
+                break;
+            case "Gpu":
+                Gpu = DefaultGpu;
+                break;
+            case "Storage":
+                Storage = DefaultStorage;
+                break;
+            case "Protection":
+                Protection = DefaultProtection;
+                break;
+        }
+    }
+}
+
 public sealed partial class WorkstationItemViewModel : ObservableObject
 {
     public WorkstationItemViewModel(
@@ -40,7 +151,8 @@ public sealed partial class WorkstationItemViewModel : ObservableObject
         Visibility ramVisibility = Visibility.Visible,
         Visibility gpuVisibility = Visibility.Visible,
         Visibility storageVisibility = Visibility.Visible,
-        Visibility protectionVisibility = Visibility.Visible)
+        Visibility protectionVisibility = Visibility.Visible,
+        WorkstationColumnWidths? columnWidths = null)
     {
         Dto = dto;
         IsSelectedForBulk = isSelectedForBulk;
@@ -209,6 +321,7 @@ public sealed partial class WorkstationItemViewModel : ObservableObject
         };
 
         RemoteActionAccessibilityName = $"{RemoteActionLabel} for {PrimaryIdentityText}";
+        ColumnWidths = columnWidths ?? new WorkstationColumnWidths();
     }
 
     [ObservableProperty]
@@ -286,6 +399,7 @@ public sealed partial class WorkstationItemViewModel : ObservableObject
     public Visibility GpuVisibility { get; }
     public Visibility StorageVisibility { get; }
     public Visibility ProtectionVisibility { get; }
+    public WorkstationColumnWidths ColumnWidths { get; }
 
     private static string FormatHeartbeatAge(DateTimeOffset? lastSeenUtc)
     {
@@ -324,6 +438,8 @@ public sealed partial class WorkstationsViewModel : ObservableObject, IAuthState
     private List<DeviceSummaryDto> _allDevices = [];
     private WorkstationSortColumn _sortColumn = WorkstationSortColumn.Workstation;
     private bool _sortDescending;
+
+    public WorkstationColumnWidths ColumnWidths { get; } = new();
 
     [ObservableProperty]
     public partial string SearchQuery { get; set; } = string.Empty;
@@ -685,7 +801,8 @@ public sealed partial class WorkstationsViewModel : ObservableObject, IAuthState
                 RamColumnVisibility,
                 GpuColumnVisibility,
                 StorageColumnVisibility,
-                ProtectionColumnVisibility);
+                ProtectionColumnVisibility,
+                ColumnWidths);
             item.PropertyChanged += (_, args) =>
             {
                 if (args.PropertyName == nameof(WorkstationItemViewModel.IsSelectedForBulk))

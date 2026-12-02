@@ -5,49 +5,42 @@
     xmlns:ui="using:Cordon.UI.Controls"
     xmlns:vm="using:Hive.App.ViewModels">
 
-    <ScrollViewer>
-        <StackPanel Spacing="16" Padding="4">
-            <Grid ColumnSpacing="12" RowSpacing="8">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
+    <Grid Padding="0,0,12,0" RowSpacing="12">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
 
-                <StackPanel Grid.Column="0" Spacing="2">
+        <ui:PageHeader
+            Grid.Row="0"
+            Title="Laboratory Assets"
+            Subtitle="{x:Bind ViewModel.RoleScopeSummaryText, Mode=OneWay}">
+            <ui:PageHeader.ActionsContent>
+                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                     <TextBlock
-                        Text="Laboratory Assets"
-                        Style="{ThemeResource TitleTextBlockStyle}"
-                        AutomationProperties.Name="Laboratory Assets Heading" />
-                    <StackPanel Orientation="Horizontal" Spacing="16">
-                        <TextBlock
-                            Text="{x:Bind ViewModel.RoleScopeSummaryText, Mode=OneWay}"
-                            Style="{ThemeResource BodyStrongTextBlockStyle}" />
-                        <TextBlock
-                            Text="{x:Bind ViewModel.LastRefreshedLocalText, Mode=OneWay}"
-                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                    </StackPanel>
+                        Text="{x:Bind ViewModel.LastRefreshedLocalText, Mode=OneWay}"
+                        Foreground="{ThemeResource HiveTextSecondaryBrush}"
+                        Style="{ThemeResource CaptionTextBlockStyle}"
+                        VerticalAlignment="Center"
+                        Margin="0,0,4,0" />
+                    <Button
+                        Content="Reconcile Device"
+                        Visibility="{x:Bind ViewModel.ManageAssetsVisibility, Mode=OneWay}"
+                        IsEnabled="{x:Bind ViewModel.IsNotBusy, Mode=OneWay}"
+                        Click="ReconcileDeviceButton_Click"
+                        AutomationProperties.Name="Reconcile Workstation Assets" />
+                    <Button
+                        Content="Refresh"
+                        Style="{ThemeResource AccentButtonStyle}"
+                        IsEnabled="{x:Bind ViewModel.IsNotBusy, Mode=OneWay}"
+                        Command="{x:Bind ViewModel.RefreshCommand}"
+                        AutomationProperties.Name="Refresh Laboratory Assets" />
                 </StackPanel>
+            </ui:PageHeader.ActionsContent>
+        </ui:PageHeader>
 
-                <Button
-                    Grid.Column="1"
-                    Content="Reconcile Device"
-                    Visibility="{x:Bind ViewModel.ManageAssetsVisibility, Mode=OneWay}"
-                    IsEnabled="{x:Bind ViewModel.IsNotBusy, Mode=OneWay}"
-                    Click="ReconcileDeviceButton_Click"
-                    VerticalAlignment="Center"
-                    AutomationProperties.Name="Reconcile Workstation Assets" />
-
-                <Button
-                    Grid.Column="2"
-                    Content="Refresh"
-                    Style="{ThemeResource AccentButtonStyle}"
-                    IsEnabled="{x:Bind ViewModel.IsNotBusy, Mode=OneWay}"
-                    Command="{x:Bind ViewModel.RefreshCommand}"
-                    VerticalAlignment="Center"
-                    AutomationProperties.Name="Refresh Laboratory Assets" />
-            </Grid>
-
+        <StackPanel Grid.Row="1" Spacing="10">
             <InfoBar
                 IsOpen="True"
                 IsClosable="False"
@@ -67,24 +60,24 @@
                 Label="Loading laboratory assets and custody records..."
                 Visibility="{x:Bind ViewModel.LoadingVisibility, Mode=OneWay}"
                 ReduceMotion="{x:Bind ViewModel.ReduceMotion, Mode=OneWay}" />
+        </StackPanel>
 
-            <Grid ColumnSpacing="16" RowSpacing="16">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="1.45*" />
-                    <ColumnDefinition Width="1.05*" />
-                </Grid.ColumnDefinitions>
+        <Grid Grid.Row="2" ColumnSpacing="16" RowSpacing="16">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="1.45*" />
+                <ColumnDefinition Width="1.05*" />
+            </Grid.ColumnDefinitions>
 
-                <!-- Scoped Asset List -->
-                <Border
-                    Grid.Column="0"
-                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                    BorderThickness="1"
-                    CornerRadius="8"
-                    Padding="16"
-                    VerticalAlignment="Top">
-                    <StackPanel Spacing="10">
-                        <TextBlock Text="Scoped Asset Inventory" Style="{ThemeResource SubtitleTextBlockStyle}" />
+            <!-- Scoped Asset List (fills viewport height; virtualized ListView) -->
+            <Border Grid.Column="0" Style="{StaticResource HiveCardBorderStyle}">
+                <Grid RowSpacing="10">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+
+                    <StackPanel Grid.Row="0" Spacing="10">
+                        <TextBlock Text="Scoped Asset Inventory" Style="{StaticResource HiveSectionHeadingTextBlockStyle}" />
 
                         <TextBox
                             Header="Search Assets"
@@ -134,95 +127,92 @@
                             Title="No assets match"
                             Description="No laboratory assets match the current role scope or filter criteria."
                             Visibility="{x:Bind ViewModel.EmptyAssetsVisibility, Mode=OneWay}" />
-
-                        <ListView
-                            ItemsSource="{x:Bind ViewModel.Assets, Mode=OneWay}"
-                            SelectedItem="{x:Bind ViewModel.SelectedAsset, Mode=TwoWay}"
-                            MaxHeight="520"
-                            AutomationProperties.Name="Scoped Asset List">
-                            <ListView.ItemTemplate>
-                                <DataTemplate x:DataType="vm:AssetItemViewModel">
-                                    <Border
-                                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                                        BorderThickness="0,0,0,1"
-                                        Padding="6,10"
-                                        AutomationProperties.Name="{x:Bind StatusAccessibilityName}">
-                                        <Grid ColumnSpacing="12" RowSpacing="4">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="*" />
-                                                <ColumnDefinition Width="Auto" />
-                                            </Grid.ColumnDefinitions>
-
-                                            <StackPanel Grid.Column="0" Spacing="3">
-                                                <StackPanel Orientation="Horizontal" Spacing="8">
-                                                    <TextBlock Text="{x:Bind AssetNumber}" Style="{ThemeResource BodyStrongTextBlockStyle}" />
-                                                    <TextBlock Text="{x:Bind Category}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                                    <TextBlock Text="{x:Bind HardwareSummary}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                                </StackPanel>
-
-                                                <StackPanel Orientation="Horizontal" Spacing="12">
-                                                    <TextBlock Style="{ThemeResource CaptionTextBlockStyle}">
-                                                        <Run Text="Site: " />
-                                                        <Run Text="{x:Bind SiteId}" />
-                                                    </TextBlock>
-                                                    <TextBlock Style="{ThemeResource CaptionTextBlockStyle}">
-                                                        <Run Text="Location: " />
-                                                        <Run Text="{x:Bind LocationLabel}" />
-                                                    </TextBlock>
-                                                    <TextBlock Style="{ThemeResource CaptionTextBlockStyle}">
-                                                        <Run Text="Serial: " />
-                                                        <Run Text="{x:Bind SerialNumber}" />
-                                                    </TextBlock>
-                                                </StackPanel>
-
-                                                <StackPanel Orientation="Horizontal" Spacing="12">
-                                                    <TextBlock
-                                                        Style="{ThemeResource CaptionTextBlockStyle}"
-                                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}">
-                                                        <Run Text="Allocated: " />
-                                                        <Run Text="{x:Bind AllocatedUserSid}" />
-                                                    </TextBlock>
-                                                    <TextBlock
-                                                        Style="{ThemeResource CaptionTextBlockStyle}"
-                                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}">
-                                                        <Run Text="RowVersion: " />
-                                                        <Run Text="{x:Bind RowVersionDisplay}" />
-                                                    </TextBlock>
-                                                </StackPanel>
-                                            </StackPanel>
-
-                                            <StackPanel Grid.Column="1" HorizontalAlignment="Right" Spacing="2" VerticalAlignment="Top">
-                                                <TextBlock Text="{x:Bind Status}" Style="{ThemeResource BodyStrongTextBlockStyle}" HorizontalAlignment="Right" />
-                                                <TextBlock
-                                                    Text="{x:Bind Condition}"
-                                                    Style="{ThemeResource CaptionTextBlockStyle}"
-                                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                                    HorizontalAlignment="Right" />
-                                                <TextBlock
-                                                    Text="{x:Bind QrStatusText}"
-                                                    Style="{ThemeResource CaptionTextBlockStyle}"
-                                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                                    HorizontalAlignment="Right" />
-                                            </StackPanel>
-                                        </Grid>
-                                    </Border>
-                                </DataTemplate>
-                            </ListView.ItemTemplate>
-                        </ListView>
                     </StackPanel>
-                </Border>
 
-                <!-- Right Column: Selected Asset Actions + Manual Registration -->
-                <StackPanel Grid.Column="1" Spacing="16">
+                    <ListView
+                        Grid.Row="1"
+                        ItemsSource="{x:Bind ViewModel.Assets, Mode=OneWay}"
+                        SelectedItem="{x:Bind ViewModel.SelectedAsset, Mode=TwoWay}"
+                        AutomationProperties.Name="Scoped Asset List">
+                        <ListView.ItemTemplate>
+                            <DataTemplate x:DataType="vm:AssetItemViewModel">
+                                <Border
+                                    BorderBrush="{ThemeResource HiveBorderBrush}"
+                                    BorderThickness="0,0,0,1"
+                                    Padding="6,10"
+                                    AutomationProperties.Name="{x:Bind StatusAccessibilityName}">
+                                    <Grid ColumnSpacing="12" RowSpacing="4">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+
+                                        <StackPanel Grid.Column="0" Spacing="3">
+                                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                                <TextBlock Text="{x:Bind AssetNumber}" Style="{ThemeResource BodyStrongTextBlockStyle}" />
+                                                <TextBlock Text="{x:Bind Category}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
+                                                <TextBlock Text="{x:Bind HardwareSummary}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
+                                            </StackPanel>
+
+                                            <StackPanel Orientation="Horizontal" Spacing="12">
+                                                <TextBlock Style="{ThemeResource CaptionTextBlockStyle}">
+                                                    <Run Text="Site: " />
+                                                    <Run Text="{x:Bind SiteId}" />
+                                                </TextBlock>
+                                                <TextBlock Style="{ThemeResource CaptionTextBlockStyle}">
+                                                    <Run Text="Location: " />
+                                                    <Run Text="{x:Bind LocationLabel}" />
+                                                </TextBlock>
+                                                <TextBlock Style="{ThemeResource CaptionTextBlockStyle}">
+                                                    <Run Text="Serial: " />
+                                                    <Run Text="{x:Bind SerialNumber}" />
+                                                </TextBlock>
+                                            </StackPanel>
+
+                                            <StackPanel Orientation="Horizontal" Spacing="12">
+                                                <TextBlock
+                                                    Style="{ThemeResource CaptionTextBlockStyle}"
+                                                    Foreground="{ThemeResource HiveTextSecondaryBrush}">
+                                                    <Run Text="Allocated: " />
+                                                    <Run Text="{x:Bind AllocatedUserSid}" />
+                                                </TextBlock>
+                                                <TextBlock
+                                                    Style="{ThemeResource CaptionTextBlockStyle}"
+                                                    Foreground="{ThemeResource HiveTextSecondaryBrush}">
+                                                    <Run Text="RowVersion: " />
+                                                    <Run Text="{x:Bind RowVersionDisplay}" />
+                                                </TextBlock>
+                                            </StackPanel>
+                                        </StackPanel>
+
+                                        <StackPanel Grid.Column="1" HorizontalAlignment="Right" Spacing="2" VerticalAlignment="Top">
+                                            <TextBlock Text="{x:Bind Status}" Style="{ThemeResource BodyStrongTextBlockStyle}" HorizontalAlignment="Right" />
+                                            <TextBlock
+                                                Text="{x:Bind Condition}"
+                                                Style="{ThemeResource CaptionTextBlockStyle}"
+                                                Foreground="{ThemeResource HiveTextSecondaryBrush}"
+                                                HorizontalAlignment="Right" />
+                                            <TextBlock
+                                                Text="{x:Bind QrStatusText}"
+                                                Style="{ThemeResource CaptionTextBlockStyle}"
+                                                Foreground="{ThemeResource HiveTextSecondaryBrush}"
+                                                HorizontalAlignment="Right" />
+                                        </StackPanel>
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ListView.ItemTemplate>
+                    </ListView>
+                </Grid>
+            </Border>
+
+            <!-- Right Column: Independently scrollable detail & registration cards -->
+            <ScrollViewer Grid.Column="1" Padding="0,0,8,0">
+                <StackPanel Spacing="16" Padding="0,0,0,12">
                     <!-- Selected Asset Lifecycle & QR Inspection -->
-                    <Border
-                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                        BorderThickness="1"
-                        CornerRadius="8"
-                        Padding="16">
+                    <Border Style="{StaticResource HiveCardBorderStyle}">
                         <StackPanel Spacing="12">
-                            <TextBlock Text="Selected Asset Actions" Style="{ThemeResource SubtitleTextBlockStyle}" />
+                            <TextBlock Text="Selected Asset Actions" Style="{StaticResource HiveSectionHeadingTextBlockStyle}" />
 
                             <TextBlock
                                 Text="{x:Bind ViewModel.SelectedAssetHeaderText, Mode=OneWay}"
@@ -232,10 +222,10 @@
                             <TextBlock
                                 Text="{x:Bind ViewModel.SelectedAssetDetailText, Mode=OneWay}"
                                 Style="{ThemeResource CaptionTextBlockStyle}"
-                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                Foreground="{ThemeResource HiveTextSecondaryBrush}"
                                 TextWrapping="Wrap" />
 
-                            <StackPanel Orientation="Horizontal" Spacing="8" >
+                            <StackPanel Orientation="Horizontal" Spacing="8">
                                 <Button
                                     Content="Inspect QR URI"
                                     Command="{x:Bind ViewModel.InspectQrUriCommand}"
@@ -275,19 +265,19 @@
                                 </Grid.RowDefinitions>
 
                                 <StackPanel Grid.Row="0" Grid.Column="0" Spacing="1">
-                                    <TextBlock Text="Warranty" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    <TextBlock Text="Warranty" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
                                     <TextBlock Text="{x:Bind ViewModel.SelectedAssetWarrantyText, Mode=OneWay}" Style="{ThemeResource CaptionTextBlockStyle}" FontWeight="SemiBold" />
                                 </StackPanel>
                                 <StackPanel Grid.Row="0" Grid.Column="1" Spacing="1">
-                                    <TextBlock Text="Firmware" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    <TextBlock Text="Firmware" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
                                     <TextBlock Text="{x:Bind ViewModel.SelectedAssetFirmwareText, Mode=OneWay}" Style="{ThemeResource CaptionTextBlockStyle}" FontWeight="SemiBold" />
                                 </StackPanel>
                                 <StackPanel Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="2" Spacing="1">
-                                    <TextBlock Text="Verification Schedule" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    <TextBlock Text="Verification Schedule" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
                                     <TextBlock Text="{x:Bind ViewModel.SelectedAssetVerificationText, Mode=OneWay}" Style="{ThemeResource CaptionTextBlockStyle}" TextWrapping="Wrap" />
                                 </StackPanel>
                                 <StackPanel Grid.Row="2" Grid.Column="0" Grid.ColumnSpan="2" Spacing="1">
-                                    <TextBlock Text="Custody Notes" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    <TextBlock Text="Custody Notes" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
                                     <TextBlock Text="{x:Bind ViewModel.SelectedAssetNotesText, Mode=OneWay}" Style="{ThemeResource CaptionTextBlockStyle}" TextWrapping="Wrap" />
                                 </StackPanel>
                             </Grid>
@@ -306,7 +296,7 @@
                                         <DataTemplate x:DataType="vm:AssetAssignmentItemViewModel">
                                             <StackPanel Padding="2,4" Spacing="1">
                                                 <TextBlock Text="{x:Bind Header}" Style="{ThemeResource CaptionTextBlockStyle}" FontWeight="SemiBold" TextWrapping="Wrap" />
-                                                <TextBlock Text="{x:Bind Detail}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+                                                <TextBlock Text="{x:Bind Detail}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" TextWrapping="Wrap" />
                                             </StackPanel>
                                         </DataTemplate>
                                     </ListView.ItemTemplate>
@@ -327,7 +317,7 @@
                                         <DataTemplate x:DataType="vm:AssetEventItemViewModel">
                                             <StackPanel Padding="2,4" Spacing="1">
                                                 <TextBlock Text="{x:Bind Header}" Style="{ThemeResource CaptionTextBlockStyle}" FontWeight="SemiBold" TextWrapping="Wrap" />
-                                                <TextBlock Text="{x:Bind Detail}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+                                                <TextBlock Text="{x:Bind Detail}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" TextWrapping="Wrap" />
                                             </StackPanel>
                                         </DataTemplate>
                                     </ListView.ItemTemplate>
@@ -335,13 +325,13 @@
                             </Expander>
 
                             <Border
-                                Background="{ThemeResource LayerFillColorAltBrush}"
-                                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                                Background="{ThemeResource HiveSurfaceSubtleBrush}"
+                                BorderBrush="{ThemeResource HiveBorderBrush}"
                                 BorderThickness="1"
                                 CornerRadius="6"
                                 Padding="10">
                                 <StackPanel Spacing="4">
-                                    <TextBlock Text="Opaque QR URI" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                    <TextBlock Text="Opaque QR URI" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
                                     <TextBox
                                         Text="{x:Bind ViewModel.InspectedQrUri, Mode=OneWay}"
                                         IsReadOnly="True"
@@ -349,7 +339,7 @@
                                     <TextBlock
                                         Text="{x:Bind ViewModel.InspectedQrDetailText, Mode=OneWay}"
                                         Style="{ThemeResource CaptionTextBlockStyle}"
-                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                        Foreground="{ThemeResource HiveTextSecondaryBrush}"
                                         TextWrapping="Wrap" />
                                 </StackPanel>
                             </Border>
@@ -382,7 +372,7 @@
                                 Text="Read-only scope: asset registration and lifecycle mutations require Supervisor or Administrator permissions."
                                 Visibility="{x:Bind ViewModel.ReadOnlyAssetsNoticeVisibility, Mode=OneWay}"
                                 Style="{ThemeResource CaptionTextBlockStyle}"
-                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                Foreground="{ThemeResource HiveTextSecondaryBrush}"
                                 TextWrapping="Wrap" />
                         </StackPanel>
                     </Border>
@@ -390,17 +380,13 @@
                     <!-- Manual Asset Registration -->
                     <Border
                         Visibility="{x:Bind ViewModel.ManageAssetsVisibility, Mode=OneWay}"
-                        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                        BorderThickness="1"
-                        CornerRadius="8"
-                        Padding="16">
+                        Style="{StaticResource HiveCardBorderStyle}">
                         <StackPanel Spacing="10">
-                            <TextBlock Text="Manual Asset Registration" Style="{ThemeResource SubtitleTextBlockStyle}" />
+                            <TextBlock Text="Manual Asset Registration" Style="{StaticResource HiveSectionHeadingTextBlockStyle}" />
                             <TextBlock
                                 Text="Register lab hardware, write blockers, dongles, or spare equipment. Never register case exhibits."
                                 Style="{ThemeResource CaptionTextBlockStyle}"
-                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                Foreground="{ThemeResource HiveTextSecondaryBrush}"
                                 TextWrapping="Wrap" />
 
                             <TextBox
@@ -464,7 +450,7 @@
                         </StackPanel>
                     </Border>
                 </StackPanel>
-            </Grid>
-        </StackPanel>
-    </ScrollViewer>
+            </ScrollViewer>
+        </Grid>
+    </Grid>
 </Page>

@@ -1,6 +1,7 @@
 using Hive.App.Services;
 using Hive.App.ViewModels;
 using Hive.App.Views;
+using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 
 namespace Hive.App;
@@ -9,6 +10,7 @@ public partial class App : Application
 {
     private Window? _mainWindow;
     private static NotificationWidgetWindow? _widgetWindow;
+    private static bool _isExitingApplication;
 
     public static AppSettings Settings { get; } = AppSettings.Load();
     public static HiveApiClient ApiClient { get; } = new(Settings);
@@ -82,13 +84,18 @@ public partial class App : Application
         _mainWindow = mainWindow;
         MainWindowInstance = mainWindow;
         AppThemeService.ApplyToWindow(mainWindow, Settings.UiPreferences.ThemePreference);
+        mainWindow.ApplyBackdropFallback();
+        mainWindow.AppWindow.Closing += MainWindow_AppWindowClosing;
         mainWindow.Closed += MainWindow_Closed;
         _mainWindow.Activate();
+
+        EnsureNotificationWidgetVisible();
     }
 
     public static void ApplyThemePreferences()
     {
         AppThemeService.ApplyToWindow(MainWindowInstance, Settings.UiPreferences.ThemePreference);
+        MainWindowInstance?.ApplyBackdropFallback();
         AppThemeService.ApplyToWindow(_widgetWindow, Settings.UiPreferences.ThemePreference);
         SyncWidgetWithViewModel();
     }
@@ -140,9 +147,28 @@ public partial class App : Application
             return;
         }
 
+        EnsureNotificationWidgetVisible();
+    }
+
+    public static void EnsureNotificationWidgetVisible()
+    {
+        if (_isExitingApplication)
+        {
+            return;
+        }
+
+        if (_widgetWindow is not null)
+        {
+            SyncWidgetWithViewModel();
+            _widgetWindow.ShowAtTaskbar();
+            NotificationsViewModel.UpdateWidgetStatusLabel(isOpen: true, _widgetWindow.IsUsingTrayFallback);
+            return;
+        }
+
         var widget = new NotificationWidgetWindow();
         widget.SetExperimentalDockingEnabled(Settings.EnableExperimentalTaskbarDocking);
         widget.OpenNotificationsRequested += (_, _) => ActivateMainWindowToNotifications();
+        widget.ExitApplicationRequested += (_, _) => ExitApplication();
         widget.Closed += (_, _) =>
         {
             if (ReferenceEquals(_widgetWindow, widget))
@@ -157,6 +183,13 @@ public partial class App : Application
         SyncWidgetWithViewModel();
         widget.ShowAtTaskbar();
         NotificationsViewModel.UpdateWidgetStatusLabel(isOpen: true, widget.IsUsingTrayFallback);
+    }
+
+    public static void ExitApplication()
+    {
+        _isExitingApplication = true;
+        CloseNotificationWidget();
+        MainWindowInstance?.Close();
     }
 
     public static void ApplyExperimentalTaskbarDocking(bool enabled)
@@ -209,6 +242,7 @@ public partial class App : Application
 
         mainWindow.DispatcherQueue.TryEnqueue(() =>
         {
+            mainWindow.AppWindow.Show(true);
             mainWindow.Activate();
             mainWindow.NavigateTo(MainViewModel.PageKeys.Notifications);
         });
@@ -224,6 +258,7 @@ public partial class App : Application
 
         mainWindow.DispatcherQueue.TryEnqueue(async () =>
         {
+            mainWindow.AppWindow.Show(true);
             mainWindow.Activate();
             if (mainWindow.NavigateTo(MainViewModel.PageKeys.Notifications))
             {
@@ -232,8 +267,22 @@ public partial class App : Application
         });
     }
 
+    private static void MainWindow_AppWindowClosing(AppWindow sender, AppWindowClosingEventArgs args)
+    {
+        if (_isExitingApplication)
+        {
+            return;
+        }
+
+        // Keep floating alert widget active when the main window closes.
+        args.Cancel = true;
+        EnsureNotificationWidgetVisible();
+        sender.Hide();
+    }
+
     private static async void MainWindow_Closed(object sender, WindowEventArgs args)
     {
+        _isExitingApplication = true;
         CloseNotificationWidget();
         ToastNotifier.NotificationActivated -= ToastNotifier_NotificationActivated;
         ToastNotifier.Unregister();

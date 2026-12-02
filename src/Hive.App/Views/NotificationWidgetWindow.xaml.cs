@@ -44,6 +44,7 @@ public sealed partial class NotificationWidgetWindow : Window, IWidgetHost
     public TaskbarDockMode CurrentDockMode => _dockController.CurrentMode;
 
     public event EventHandler? OpenNotificationsRequested;
+    public event EventHandler? ExitApplicationRequested;
 
     public NotificationWidgetWindow()
     {
@@ -536,6 +537,12 @@ public sealed partial class NotificationWidgetWindow : Window, IWidgetHost
     {
         HideFlyout();
         OpenNotificationsRequested?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void ExitApplicationButton_Click(object sender, RoutedEventArgs e)
+    {
+        HideFlyout();
+        ExitApplicationRequested?.Invoke(this, EventArgs.Empty);
     }
 
     private void RootGrid_PointerEntered(object sender, PointerRoutedEventArgs e)
