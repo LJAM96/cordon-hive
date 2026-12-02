@@ -756,7 +756,7 @@ public sealed partial class WorkstationsViewModel : ObservableObject, IAuthState
             .ToArray();
 
         // In-place update: clearing the bound list resets the ComboBox selection on every refresh.
-        SiteFilterOptions.ReconcileTo([AllSitesOption, .. sites]);
+        SiteFilterOptions.ReconcileTo(sites.Prepend(AllSitesOption).ToList());
 
         if (_mainViewModel.ActiveSiteFilter is { } globalSite && SiteFilterOptions.Contains(globalSite) && previous == AllSitesOption)
         {
