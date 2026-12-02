@@ -162,6 +162,9 @@ public static class TaskbarZOrder
         }
     }
 
+    /// <summary>The primary taskbar window, or zero while Explorer is (re)starting.</summary>
+    public static IntPtr GetPrimaryTaskbar() => NativeMethods.FindWindowW("Shell_TrayWnd", null);
+
     public static bool IsTaskbarWindow(IntPtr hwnd)
     {
         var className = GetClassName(hwnd);

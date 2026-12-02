@@ -571,12 +571,29 @@ public sealed partial class NotificationWidgetWindow : Window, IWidgetHost
     }
 
     private int _zOrderTicks;
+    private IntPtr _lastTaskbarHwnd;
 
     private void ZOrderTimer_Tick(object? sender, object e)
     {
         if (++_zOrderTicks % 4 == 0)
         {
             ApplyGlyphTheme();
+        }
+
+        // Explorer restart: a new taskbar window appears (and the old owner link is cleared by Windows).
+        // Re-dock and re-own straight away instead of waiting for the 5 s placement watchdog.
+        var taskbar = TaskbarZOrder.GetPrimaryTaskbar();
+        if (taskbar != _lastTaskbarHwnd)
+        {
+            var previous = _lastTaskbarHwnd;
+            _lastTaskbarHwnd = taskbar;
+            if (previous != IntPtr.Zero && taskbar != IntPtr.Zero && !_disposed && _hasShown)
+            {
+                _dockController.OnExplorerRestarted();
+                _windowBounds = PixelRect.Empty;
+                RefreshPlacement();
+                return;
+            }
         }
 
         if (!_disposed && TaskbarZOrder.IsCoveredByTaskbar(WindowNative.GetWindowHandle(this)))

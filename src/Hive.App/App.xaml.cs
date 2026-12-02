@@ -217,8 +217,18 @@ public partial class App : Application
         {
             if (ReferenceEquals(_widgetWindow, widget))
             {
+                // Closed without going through CloseNotificationWidget (e.g. torn down by the shell):
+                // bring it straight back rather than leaving the user without the widget.
                 _widgetWindow = null;
                 NotificationsViewModel.UpdateWidgetStatusLabel(isOpen: false, isTrayFallback: false);
+                MainWindowInstance?.DispatcherQueue.TryEnqueue(async () =>
+                {
+                    await Task.Delay(1000);
+                    if (!_isExitingApplication && _widgetWindow is null)
+                    {
+                        EnsureNotificationWidgetVisible();
+                    }
+                });
             }
         };
 
