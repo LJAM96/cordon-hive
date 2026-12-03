@@ -1,7 +1,7 @@
 //! Read-only hardware inventory (Processor, Graphics, Memory, Disks, Network, System Board).
 //!
 //! Uses the registry, SMBIOS (`GetSystemFirmwareTable`), TBS and storage property queries only: no WMI, no
-//! `Win32_Product`, and never reads from any disk. Storage properties are queried on zero-access volume handles
+//! MSI product-class queries, and never reads from any disk. Storage properties are queried on zero-access volume handles
 //! (no media I/O), fixed volumes only, and volumes on external buses (USB, 1394, SD/MMC: write-blocked evidence
 //! media in a forensic lab) are skipped entirely. Thermal/SMART sensors are left unset.
 
