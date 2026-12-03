@@ -34,13 +34,6 @@
                 Message="{x:Bind ViewModel.FeedbackMessage, Mode=OneWay}"
                 AutomationProperties.Name="Software Centre Feedback Banner" />
 
-            <InfoBar
-                IsOpen="{x:Bind ViewModel.IsTargetProtected, Mode=OneWay}"
-                IsClosable="False"
-                Severity="Warning"
-                Title="Target Workstation in Protected Forensic Work Mode"
-                Message="{x:Bind ViewModel.TargetProtectionMessage, Mode=OneWay}"
-                AutomationProperties.Name="Target Workstation Protection Banner" />
 
             <ui:SkeletonPlaceholder
                 Label="Loading Software Centre catalogue and requests..."

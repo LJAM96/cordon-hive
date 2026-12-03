@@ -36,7 +36,7 @@ public sealed class SupportTicketItemViewModel
             ? $"Qty {dto.FulfilledQuantity}/{dto.RequestedQuantity}"
             : string.Empty;
         AccessibilityName =
-            $"{TicketNumber}, {Title}, Type {TicketType}, Severity {Severity}, Status {Status}, Approval {ApprovalState}, Site {SiteId}";
+            $"{TicketNumber}, {Title}, Type {TicketType}, Severity {Severity}, Status {Status}, Approval {ApprovalState}";
     }
 
     public SupportTicketDto Dto { get; }
@@ -63,7 +63,7 @@ public sealed class SupportDraftItemViewModel
         Draft = draft;
         ClientDraftId = draft.ClientDraftId;
         Title = string.IsNullOrWhiteSpace(draft.Request.Title) ? "(Untitled Draft)" : draft.Request.Title;
-        Summary = $"{draft.Request.TicketType} · {draft.Request.Severity} · Site {draft.Request.SiteId}";
+        Summary = $"{draft.Request.TicketType} · {draft.Request.Severity}";
         SavedLocalText = $"Saved {draft.SavedAtUtc.ToLocalTime():g}";
         ErrorText = string.IsNullOrWhiteSpace(draft.LastSyncError)
             ? (draft.AttemptCount > 0 ? $"Retry attempts: {draft.AttemptCount}" : "Queued offline (DPAPI encrypted)")
@@ -344,7 +344,7 @@ public sealed partial class SupportViewModel : ObservableObject, IAuthStateReset
 
     // Create ticket / equipment request form
     [ObservableProperty]
-    public partial string NewSiteId { get; set; } = string.Empty;
+    public partial string NewSiteId { get; set; } = LabSite.Id;
 
     [ObservableProperty]
     public partial string SelectedTicketType { get; set; } = nameof(SupportTicketType.Incident);
@@ -937,7 +937,7 @@ public sealed partial class SupportViewModel : ObservableObject, IAuthStateReset
             SetFeedback(
                 InfoBarSeverity.Error,
                 "Approval Not Permitted",
-                "Dual-control policy prevents approving your own request or acting outside your site scope.");
+                "Dual-control policy prevents approving your own request.");
             return;
         }
 
@@ -1182,7 +1182,7 @@ public sealed partial class SupportViewModel : ObservableObject, IAuthStateReset
             string.IsNullOrWhiteSpace(NewTitle) ||
             string.IsNullOrWhiteSpace(NewDescription))
         {
-            error = "Site ID, Title, and Description are required.";
+            error = "Title and Description are required.";
             return false;
         }
 
@@ -1298,7 +1298,7 @@ public sealed partial class SupportViewModel : ObservableObject, IAuthStateReset
         {
             foreach (var d in devices.OrderBy(x => x.Hostname, StringComparer.OrdinalIgnoreCase))
             {
-                DevicePickerChoices.Add(new SupportPickerChoice($"{d.Hostname} ({d.SiteId})", d.DeviceId.ToString("D")));
+                DevicePickerChoices.Add(new SupportPickerChoice($"{d.DisplayName} ({d.SiteId})", d.DeviceId.ToString("D")));
             }
         }
 
@@ -1398,7 +1398,7 @@ public sealed partial class SupportViewModel : ObservableObject, IAuthStateReset
         SelectedTicketHeaderText = $"{dto.TicketNumber} — {dto.Title}";
         SelectedTicketMetaText =
             $"Status: {dto.Status} · Approval: {dto.ApprovalState} · Type: {dto.TicketType} · Severity: {dto.Severity} · " +
-            $"Site: {dto.SiteId} · Reporter: {dto.ReporterDisplayName} · Assigned: {dto.AssignedToUserSid ?? "Unassigned"} · v{dto.RowVersion}";
+            $"Reporter: {dto.ReporterDisplayName} · Assigned: {dto.AssignedToUserSid ?? "Unassigned"} · v{dto.RowVersion}";
         SelectedTicketDescriptionText = dto.Description;
 
         if (dto.DiagnosticBundle is { } diag)

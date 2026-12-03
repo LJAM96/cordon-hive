@@ -150,7 +150,6 @@ public static class BenchmarkEndpoints
         HttpContext context,
         IDeviceRepository deviceRepository,
         IBenchmarkRepository benchmarkRepository,
-        IForensicOperationsRepository opsRepository,
         IDeploymentRepository deploymentRepository,
         BenchmarkProfileSigningService signingService,
         IOptions<BenchmarkOptions> optionsAccessor,
@@ -204,18 +203,13 @@ public static class BenchmarkEndpoints
             return HiveApiEndpoints.ValidationProblem($"{pathCode}: {pathMsg}");
         }
 
-        var activeOps = await opsRepository.ListOperationsAsync(
-            deviceId: device.DeviceId,
-            activeLockOnly: true,
-            allSites: true,
-            cancellationToken: cancellationToken);
         var activeDeployments = await deploymentRepository.ListActiveDeploymentsForDeviceAsync(device.DeviceId, cancellationToken);
         var hasActiveLease = activeDeployments.Any(d => d.Target.ActiveLeaseId.HasValue && d.Target.LeaseExpiresUtc > nowUtc);
 
         var safety = BenchmarkSafetyEvaluator.Evaluate(new BenchmarkSafetyInput(
             request.UserConsentConfirmed,
             device.ProtectedModeActive,
-            activeOps.Any(o => o.ProtectionLockActive),
+            false,
             hasActiveLease,
             envelope.Profile.MaxTempCelsius,
             envelope.Profile.MinFreeSpaceBytes,

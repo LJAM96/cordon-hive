@@ -35,6 +35,10 @@
                     Style="{ThemeResource TitleTextBlockStyle}"
                     AutomationProperties.Name="Workstation Detail Hostname" />
                 <TextBlock
+                    Text="{x:Bind ViewModel.ComputerNameText, Mode=OneWay}"
+                    Style="{ThemeResource CaptionTextBlockStyle}"
+                    Foreground="{ThemeResource HiveTextSecondaryBrush}" />
+                <TextBlock
                     Text="{x:Bind ViewModel.StatusMessage, Mode=OneWay}"
                     Style="{ThemeResource CaptionTextBlockStyle}"
                     Foreground="{ThemeResource HiveTextSecondaryBrush}"
@@ -57,7 +61,7 @@
 
             <Button
                 Grid.Column="3"
-                Content="Edit Assignment"
+                Content="Edit Name &amp; Assignment"
                 Click="EditAssignmentButton_Click"
                 IsEnabled="{x:Bind ViewModel.CanEditAssignment, Mode=OneWay}"
                 VerticalAlignment="Center"
@@ -71,7 +75,7 @@
                 AutomationProperties.Name="Refresh Workstation Detail" />
         </Grid>
 
-        <!-- Persistent Identity, Protection & Connectivity Header Card -->
+        <!-- Persistent Identity & Connectivity Header Card -->
         <Border
             Grid.Row="1"
             Background="{ThemeResource HiveSurfaceBrush}"
@@ -101,9 +105,8 @@
                 </StackPanel>
 
                 <StackPanel Grid.Row="0" Grid.Column="1" Spacing="2">
-                    <TextBlock Text="Asset &amp; Site" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
+                    <TextBlock Text="Asset" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
                     <TextBlock Text="{x:Bind ViewModel.AssetNumberDisplay, Mode=OneWay}" Style="{ThemeResource BodyStrongTextBlockStyle}" />
-                    <TextBlock Text="{x:Bind ViewModel.SiteIdDisplay, Mode=OneWay}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
                 </StackPanel>
 
                 <StackPanel Grid.Row="0" Grid.Column="2" Spacing="2">
@@ -113,12 +116,7 @@
                 </StackPanel>
 
                 <StackPanel Grid.Row="0" Grid.Column="3" Spacing="2">
-                    <TextBlock Text="Workload Protection &amp; Agent" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
-                    <StackPanel Orientation="Horizontal" Spacing="6">
-                        <FontIcon Glyph="{x:Bind ViewModel.ProtectionBadgeGlyph, Mode=OneWay}" FontSize="14" />
-                        <TextBlock Text="{x:Bind ViewModel.ProtectionBadgeText, Mode=OneWay}" Style="{ThemeResource BodyStrongTextBlockStyle}" />
-                    </StackPanel>
-                    <TextBlock Text="{x:Bind ViewModel.ProtectionReasonText, Mode=OneWay}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind ViewModel.ProtectionReasonText, Mode=OneWay}" />
+                    <TextBlock Text="Agent" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <TextBlock Text="{x:Bind ViewModel.AgentVersionDisplay, Mode=OneWay}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
                         <TextBlock Text="{x:Bind ViewModel.EnrollmentStateDisplay, Mode=OneWay}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
@@ -514,35 +512,11 @@
                             </StackPanel>
                         </Expander>
 
-                        <!-- Active Forensic Operations (E9) -->
-                        <Expander Header="Active Forensic Operations (E9)" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
-                            <StackPanel Spacing="8">
-                                <TextBlock Text="No active or locked forensic operations reported for this workstation." Visibility="{x:Bind ViewModel.EmptyDeviceOperationsVisibility, Mode=OneWay}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
-                                <ItemsControl ItemsSource="{x:Bind ViewModel.DeviceActiveOperations, Mode=OneWay}">
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate x:DataType="vm:DeviceOperationItemViewModel">
-                                            <Grid Padding="0,4" ColumnSpacing="10" AutomationProperties.Name="{x:Bind AccessibilityName}">
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="*" />
-                                                    <ColumnDefinition Width="Auto" />
-                                                </Grid.ColumnDefinitions>
-                                                <StackPanel Grid.Column="0" Spacing="2">
-                                                    <TextBlock Text="{x:Bind HeaderText}" Style="{ThemeResource BodyStrongTextBlockStyle}" />
-                                                    <TextBlock Text="{x:Bind StatusDetailText}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
-                                                </StackPanel>
-                                                <Border Grid.Column="1" VerticalAlignment="Center" Padding="8,3" CornerRadius="4" Background="{ThemeResource HiveWarningSurfaceBrush}">
-                                                    <TextBlock Text="{x:Bind LockBadgeText}" Style="{ThemeResource CaptionTextBlockStyle}" FontWeight="SemiBold" />
-                                                </Border>
-                                            </Grid>
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-                            </StackPanel>
-                        </Expander>
-
                         <!-- Assignment History -->
                         <Expander Header="Workstation Assignment History" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
                             <StackPanel Spacing="8">
+                                <TextBlock Text="{x:Bind ViewModel.AssignmentModeText, Mode=OneWay}" TextWrapping="Wrap" />
+                                <TextBlock Text="{x:Bind ViewModel.FrequentUsersText, Mode=OneWay}" TextWrapping="Wrap" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
                                 <TextBlock Text="No assignment history recorded." Visibility="{x:Bind ViewModel.EmptyAssignmentHistoryVisibility, Mode=OneWay}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
                                 <ItemsControl ItemsSource="{x:Bind ViewModel.AssignmentHistory, Mode=OneWay}">
                                     <ItemsControl.ItemTemplate>
@@ -610,7 +584,7 @@
                             <Border Visibility="{x:Bind ViewModel.RequestRdpVisibility, Mode=OneWay}" Background="{ThemeResource HiveSurfaceSubtleBrush}" BorderBrush="{ThemeResource HiveBorderBrush}" BorderThickness="1" CornerRadius="6" Padding="12">
                                 <StackPanel Spacing="8">
                                     <TextBlock Text="Collaborative Remote Assistance (User-Consented)" Style="{ThemeResource BodyStrongTextBlockStyle}" />
-                                    <TextBlock Text="Generates a user-consented Windows Remote Assistance (msra.exe) offer. Fails closed when offline, in Protected Forensic Work Mode, or without an active interactive session." Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" TextWrapping="Wrap" />
+                                    <TextBlock Text="Generates a user-consented Windows Remote Assistance (msra.exe) offer. Fails closed when offline or without an active interactive session." Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" TextWrapping="Wrap" />
                                     <Grid ColumnSpacing="8">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*" />
@@ -706,7 +680,6 @@
                                                     <TextBlock Text="{x:Bind FreshnessText}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" TextTrimming="CharacterEllipsis" />
                                                 </StackPanel>
                                                 <TextBlock Grid.Column="4" VerticalAlignment="Center" Text="{x:Bind ValidationRefText}" Style="{ThemeResource CaptionTextBlockStyle}" TextTrimming="CharacterEllipsis" />
-                                                <Button Grid.Column="5" VerticalAlignment="Center" Content="Force update" Visibility="{x:Bind ForceUpdateVisibility}" Click="ForceUpdateButton_Click" Style="{ThemeResource AccentButtonStyle}" AutomationProperties.Name="Force Update Controlled Release" />
                                             </Grid>
                                         </DataTemplate>
                                     </ListView.ItemTemplate>
@@ -714,23 +687,6 @@
                             </StackPanel>
                         </Border>
 
-                        <!-- Active Per-Device Deployment Progress -->
-                        <Border Background="{ThemeResource HiveSurfaceBrush}" BorderBrush="{ThemeResource HiveBorderBrush}" BorderThickness="1" CornerRadius="8" Padding="12">
-                            <StackPanel Spacing="6">
-                                <TextBlock Text="Deployment Jobs Targeting This Workstation" Style="{ThemeResource SubtitleTextBlockStyle}" />
-                                <TextBlock Text="No active or recent deployment targets for this workstation." Visibility="{x:Bind ViewModel.EmptyActiveDeploymentsVisibility, Mode=OneWay}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
-                                <ItemsControl ItemsSource="{x:Bind ViewModel.DeviceActiveDeployments, Mode=OneWay}">
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate x:DataType="vm:DeviceDeploymentTargetViewModel">
-                                            <StackPanel Padding="0,4" Spacing="1" AutomationProperties.Name="{x:Bind AccessibilityName}">
-                                                <TextBlock Text="{x:Bind HeaderText}" Style="{ThemeResource BodyStrongTextBlockStyle}" />
-                                                <TextBlock Text="{x:Bind DetailText}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" TextWrapping="Wrap" />
-                                            </StackPanel>
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-                            </StackPanel>
-                        </Border>
                     </StackPanel>
                 </ScrollViewer>
             </TabViewItem>
@@ -792,9 +748,6 @@
                                                 </Grid.ColumnDefinitions>
                                                 <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6">
                                                     <TextBlock Text="{x:Bind ImageName}" Style="{ThemeResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" />
-                                                    <Border Visibility="{x:Bind ProtectedBadgeVisibility}" Padding="5,1" CornerRadius="4" Background="{ThemeResource HiveWarningSurfaceBrush}">
-                                                        <TextBlock Text="Protected" FontSize="10" Foreground="{ThemeResource HiveWarningBrush}" />
-                                                    </Border>
                                                 </StackPanel>
                                                 <TextBlock Grid.Column="1" Text="{x:Bind PidDisplay}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
                                                 <TextBlock Grid.Column="2" Text="{x:Bind WorkingSetMibText}" HorizontalAlignment="Right" />

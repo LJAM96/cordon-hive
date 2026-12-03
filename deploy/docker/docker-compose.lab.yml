@@ -62,14 +62,21 @@ services:
       AdRoleMapping__RoleGroupMappings__Administrator__0: "${HIVE_ADMIN_SID_0:-}"
       AdRoleMapping__RoleGroupMappings__Administrator__1: "${HIVE_ADMIN_SID_1:-}"
       AdRoleMapping__RoleGroupMappings__Examiner__0: "${HIVE_EXAMINER_SID_0:-}"
+      # Who may reveal escrowed break-glass passwords (no one by default; Administrators cannot).
+      AdRoleMapping__RoleGroupMappings__BreakGlassCustodian__0: "${HIVE_BREAKGLASS_SID_0:-}"
       AdRoleMapping__AllSitesGroups__0: "${HIVE_ALL_SITES_SID_0:-}"
       AdRoleMapping__AllSitesGroups__1: "${HIVE_ALL_SITES_SID_1:-}"
       AdRoleMapping__AllSitesGroups__2: "${HIVE_ALL_SITES_SID_2:-}"
+      # Installer rollout: shared lab enrollment key (secret file, empty = off) and the app update feed.
+      Enrollment__LabEnrollmentSiteId: "${HIVE_LAB_ENROLLMENT_SITE:-}"
+      Updates__FeedDirectory: "/var/lib/hive/updates"
+      Power__AutoApproveWakeCapabilities: "${HIVE_AUTO_APPROVE_WAKE:-true}"
     entrypoint:
       - /bin/sh
       - -c
       - >-
         export ConnectionStrings__HivePostgres="Host=$${HIVE_DB_HOST};Port=5432;Database=cordon_hive;Username=hive_app;Password=$$(cat /run/secrets/db_password)";
+        export Enrollment__LabEnrollmentKey="$$(cat /run/secrets/lab_enrollment_key 2>/dev/null)";
         exec dotnet /app/Hive.Server.dll
     secrets:
       - db_password
@@ -82,8 +89,11 @@ services:
       - tls_cert
       - tls_key
       - internal_ca
+      - lab_enrollment_key
     volumes:
       - hive_artifacts:/var/lib/hive/artifacts
+      # Velopack release output from scripts/package-installer.ps1 (releases.win.json + *.nupkg).
+      - ${HIVE_UPDATES_DIR:-./updates}:/var/lib/hive/updates:ro
     read_only: true
     tmpfs:
       - /tmp:rw,noexec,nosuid,size=64m
@@ -115,6 +125,8 @@ secrets:
     file: ${HIVE_SECRETS_DIR}/tls_key
   internal_ca:
     file: ${HIVE_SECRETS_DIR}/internal_ca
+  lab_enrollment_key:
+    file: ${HIVE_SECRETS_DIR}/lab_enrollment_key
 
 volumes:
   hive_pgdata:

@@ -12,11 +12,25 @@ using Hive.Server.Services;
 
 namespace Hive.Server.Endpoints;
 
+public sealed class PowerOptions
+{
+    public const string SectionName = "Power";
+
+    /// <summary>
+    /// Lab deployments: approve each enrolled device's reported wired wake capability (as both a wake target
+    /// and a same-subnet relay) without an administrator click. The server still enforces every relay rule:
+    /// wired only, RFC 1918 subnet with a matching directed broadcast, same site, online, never an evidence
+    /// zone. Wi-Fi capabilities are never auto-approved. A changed MAC or subnet is re-approved automatically.
+    /// </summary>
+    public bool AutoApproveWakeCapabilities { get; set; }
+}
+
 public static class PowerEndpoints
 {
     private const int MaxReasonLength = 512;
     private const int MaxMessageLength = 1024;
     private const int MaxBulkTargets = 50;
+    private const string AutoApprovalActor = "auto-approval";
 
     public static RouteGroupBuilder MapPowerEndpoints(this RouteGroupBuilder api)
     {
@@ -56,6 +70,7 @@ public static class PowerEndpoints
     private static async Task<IResult> ReportWakeCapability(
         ReportWakeCapabilityRequest? request,
         HttpContext context,
+        Microsoft.Extensions.Options.IOptions<PowerOptions> powerOptions,
         IDeviceRepository deviceRepository,
         IPowerRepository powerRepository,
         IAuditRepository auditRepository,
@@ -136,6 +151,42 @@ public static class PowerEndpoints
                     isApproved = capability.IsApproved
                 })),
             cancellationToken);
+
+        if (powerOptions.Value.AutoApproveWakeCapabilities && capability.IsWiredEthernet && !capability.IsApproved)
+        {
+            capability = await powerRepository.ApproveCapabilityAsync(
+                device.DeviceId,
+                device.SiteId,
+                capability.MacAddress,
+                capability.SubnetCidr,
+                capability.BroadcastAddress,
+                isApprovedRelay: true,
+                relayZoneTag: null,
+                AutoApprovalActor,
+                nowUtc,
+                cancellationToken);
+
+            await auditRepository.AppendAsync(
+                AuditEvent.Create(
+                    "System",
+                    AutoApprovalActor,
+                    "WakeCapabilityApproved",
+                    "WakeCapability",
+                    device.DeviceId.ToString("D"),
+                    "Success",
+                    device.SiteId,
+                    CorrelationIdMiddleware.GetCorrelationId(context),
+                    nowUtc,
+                    JsonSerializer.Serialize(new
+                    {
+                        macAddress = capability.MacAddress,
+                        subnetCidr = capability.SubnetCidr,
+                        broadcastAddress = capability.BroadcastAddress,
+                        isApprovedRelay = capability.IsApprovedRelay,
+                        automatic = true
+                    })),
+                cancellationToken);
+        }
 
         return Results.Ok(capability);
     }

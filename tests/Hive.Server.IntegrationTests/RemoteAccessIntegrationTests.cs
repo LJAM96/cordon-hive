@@ -261,7 +261,7 @@ public sealed class RemoteAccessIntegrationTests
         Assert.Single(onlineRdp.ActiveSessions);
         Assert.Contains(onlineRdp.Warnings, w => w.Contains("Active session detected", StringComparison.Ordinal));
 
-        // 3. Heartbeat with ProtectedModeActive = true -> /rdp-request returns Allowed = false AND AssistedRdp reveal returns 409 Conflict
+        // 3. Protected Forensic Work Mode was removed: a protected flag from an older agent is ignored -> RDP stays allowed
         factory.Clock.Advance(TimeSpan.FromSeconds(15));
         const string protectionReason = "Active forensic imaging job in progress";
         var hbProtectedResp = await deviceClient.PostAsJsonAsync(
@@ -285,14 +285,8 @@ public sealed class RemoteAccessIntegrationTests
         Assert.Equal(HttpStatusCode.OK, protectedRdpResp.StatusCode);
         var protectedRdp = await protectedRdpResp.Content.ReadFromJsonAsync<RdpAuthorizationResponse>();
         Assert.NotNull(protectedRdp);
-        Assert.False(protectedRdp.Allowed);
-        Assert.True(protectedRdp.ProtectedModeActive);
-        Assert.Contains(protectionReason, protectedRdp.BlockedReason, StringComparison.Ordinal);
-
-        var assistedRevealResp = await custodianA.PostAsJsonAsync(
-            $"/api/v1/workstations/{ws.DeviceId}/escrow-credential/reveal",
-            new RevealEscrowCredentialRequest("Attempt assisted RDP during protected work", EscrowRevealPurposes.AssistedRdp));
-        Assert.Equal(HttpStatusCode.Conflict, assistedRevealResp.StatusCode);
+        Assert.True(protectedRdp.Allowed);
+        Assert.False(protectedRdp.ProtectedModeActive);
 
         // PhysicalSignIn reveal still returns 200 for physical console access
         var physicalRevealResp = await custodianA.PostAsJsonAsync(

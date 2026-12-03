@@ -596,12 +596,16 @@ public static class NotificationEndpoints
             keys.Add($"user:{actor.UserSid.Trim()}");
         }
 
-        var assignedDevices = await deviceRepository.ListAsync(
-            assignedUserSid: actor.UserSid,
-            allSites: true,
-            cancellationToken: cancellationToken);
+        var assignedDevices = new List<Hive.Domain.Devices.Device>();
+        foreach (var assigneeKey in actor.AssigneeKeys())
+        {
+            assignedDevices.AddRange(await deviceRepository.ListAsync(
+                assignedUserSid: assigneeKey,
+                allSites: true,
+                cancellationToken: cancellationToken));
+        }
 
-        foreach (var device in assignedDevices)
+        foreach (var device in assignedDevices.DistinctBy(d => d.DeviceId))
         {
             keys.Add($"device:{device.DeviceId:D}");
         }
@@ -609,7 +613,7 @@ public static class NotificationEndpoints
         return keys;
     }
 
-    private static async Task EnqueueNotificationChangedAsync(
+    internal static async Task EnqueueNotificationChangedAsync(
         IOutboxRepository outboxRepository,
         Guid notificationId,
         long revision,

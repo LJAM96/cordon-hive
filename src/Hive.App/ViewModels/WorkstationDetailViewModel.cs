@@ -17,7 +17,7 @@ namespace Hive.App.ViewModels;
 
 public sealed class DeviceSoftwareItemViewModel
 {
-    public DeviceSoftwareItemViewModel(DeviceProductComplianceDto dto, bool canDeployForceUpdate)
+    public DeviceSoftwareItemViewModel(DeviceProductComplianceDto dto)
     {
         ProductId = dto.ProductId;
         Name = dto.ProductName;
@@ -33,10 +33,6 @@ public sealed class DeviceSoftwareItemViewModel
         IsOutdatedOrNoncompliant = !string.Equals(dto.ComplianceStatus, "Compliant", StringComparison.OrdinalIgnoreCase) &&
                                    !string.Equals(dto.ComplianceStatus, "Exempt", StringComparison.OrdinalIgnoreCase);
         ApprovedReleaseId = dto.ApprovedReleaseId;
-        CanForceUpdate = canDeployForceUpdate &&
-                         string.Equals(dto.ComplianceStatus, "UpdateRequired", StringComparison.OrdinalIgnoreCase) &&
-                         dto.ApprovedReleaseId.HasValue;
-        ForceUpdateVisibility = CanForceUpdate ? Visibility.Visible : Visibility.Collapsed;
         AccessibilityName = $"{Name}, installed {ObservedVersionText}, approved {ApprovedVersionText}, status {StatusText}";
     }
 
@@ -55,8 +51,6 @@ public sealed class DeviceSoftwareItemViewModel
         IsControlled = false;
         IsOutdatedOrNoncompliant = false;
         ApprovedReleaseId = null;
-        CanForceUpdate = false;
-        ForceUpdateVisibility = Visibility.Collapsed;
         AccessibilityName = $"{Name}, {Publisher}, installed {ObservedVersionText}, uncontrolled application";
     }
 
@@ -73,8 +67,6 @@ public sealed class DeviceSoftwareItemViewModel
     public bool IsControlled { get; }
     public bool IsOutdatedOrNoncompliant { get; }
     public Guid? ApprovedReleaseId { get; }
-    public bool CanForceUpdate { get; }
-    public Visibility ForceUpdateVisibility { get; }
     public string AccessibilityName { get; }
 }
 
@@ -299,20 +291,9 @@ public sealed record DeviceAssignmentRecordViewModel(
     string DetailText,
     string AccessibilityName);
 
-public sealed record DeviceOperationItemViewModel(
-    string HeaderText,
-    string StatusDetailText,
-    string LockBadgeText,
-    string AccessibilityName);
-
 public sealed record DeviceBenchmarkItemViewModel(
     string HeaderText,
     string SummaryText,
-    string AccessibilityName);
-
-public sealed record DeviceDeploymentTargetViewModel(
-    string HeaderText,
-    string DetailText,
     string AccessibilityName);
 
 public sealed partial class WorkstationDetailViewModel : ObservableObject, IAuthStateResettable
@@ -376,16 +357,10 @@ public sealed partial class WorkstationDetailViewModel : ObservableObject, IAuth
     public partial string BenchmarksStatusMessage { get; set; } = "No benchmark runs loaded.";
 
     [ObservableProperty]
-    public partial Visibility EmptyDeviceOperationsVisibility { get; set; } = Visibility.Visible;
-
-    [ObservableProperty]
     public partial Visibility EmptyAssignmentHistoryVisibility { get; set; } = Visibility.Visible;
 
     [ObservableProperty]
     public partial Visibility EmptyBenchmarksVisibility { get; set; } = Visibility.Visible;
-
-    [ObservableProperty]
-    public partial Visibility EmptyActiveDeploymentsVisibility { get; set; } = Visibility.Visible;
 
     [ObservableProperty]
     public partial string StatusMessage { get; set; } = "Select a workstation to inspect.";
@@ -395,6 +370,20 @@ public sealed partial class WorkstationDetailViewModel : ObservableObject, IAuth
 
     [ObservableProperty]
     public partial string Hostname { get; set; } = "—";
+
+    /// <summary>"Computer name: B00005" when an alias is shown as the title; empty otherwise.</summary>
+    [ObservableProperty]
+    public partial string ComputerNameText { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string AssignmentModeText { get; set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string FrequentUsersText { get; set; } = string.Empty;
+
+    public string CurrentAliasRaw { get; private set; } = string.Empty;
+
+    public bool IsAutomaticAssignment { get; private set; } = true;
 
     [ObservableProperty]
     public partial string SiteIdDisplay { get; set; } = "—";
@@ -847,10 +836,8 @@ public sealed partial class WorkstationDetailViewModel : ObservableObject, IAuth
     public ObservableCollection<HardwareChangeItemViewModel> HardwareChanges { get; } = [];
     public ObservableCollection<HealthEventItemViewModel> HealthEvents { get; } = [];
     public ObservableCollection<WakeRequestItemViewModel> WakeRequests { get; } = [];
-    public ObservableCollection<DeviceOperationItemViewModel> DeviceActiveOperations { get; } = [];
     public ObservableCollection<DeviceAssignmentRecordViewModel> AssignmentHistory { get; } = [];
     public ObservableCollection<DeviceBenchmarkItemViewModel> DeviceBenchmarkRuns { get; } = [];
-    public ObservableCollection<DeviceDeploymentTargetViewModel> DeviceActiveDeployments { get; } = [];
 
     public WorkstationDetailViewModel(HiveApiClient apiClient, MainViewModel mainViewModel, AppSettings settings)
     {
@@ -925,7 +912,6 @@ public sealed partial class WorkstationDetailViewModel : ObservableObject, IAuth
             var wakeCapabilityTask = _apiClient.GetWakeCapabilityAsync(deviceId, cancellationToken);
             var wakeRequestsTask = _apiClient.GetWakeRequestsAsync(deviceId, cancellationToken);
             var complianceTask = _apiClient.GetWorkstationComplianceAsync(deviceId, cancellationToken);
-            var activeOpsTask = _apiClient.GetActiveForensicOperationsAsync(deviceId: deviceId, cancellationToken: cancellationToken);
             await Task.WhenAll(
                 detailTask,
                 telemetryTask,
@@ -936,8 +922,7 @@ public sealed partial class WorkstationDetailViewModel : ObservableObject, IAuth
                 healthTask,
                 wakeCapabilityTask,
                 wakeRequestsTask,
-                complianceTask,
-                activeOpsTask);
+                complianceTask);
 
             var detailResult = detailTask.Result;
             var telemetryResult = telemetryTask.Result;
@@ -949,7 +934,6 @@ public sealed partial class WorkstationDetailViewModel : ObservableObject, IAuth
             var wakeCapabilityResult = wakeCapabilityTask.Result;
             var wakeRequestsResult = wakeRequestsTask.Result;
             var complianceResult = complianceTask.Result;
-            var activeOpsResult = activeOpsTask.Result;
 
             if (!detailResult.IsSuccess || detailResult.Value is null)
             {
@@ -985,11 +969,20 @@ public sealed partial class WorkstationDetailViewModel : ObservableObject, IAuth
             var ticketsTask = _apiClient.GetSupportTicketsAsync(siteId: detail.SiteId, deviceId: deviceId, cancellationToken: cancellationToken);
             var notificationsTask = _apiClient.GetAdminNotificationsAsync(cancellationToken);
             var productsTask = _apiClient.GetSoftwareProductsAsync(cancellationToken);
-            var deploymentsTask = _apiClient.GetDeploymentsAsync(siteId: detail.SiteId, cancellationToken: cancellationToken);
             var benchmarksTask = _apiClient.GetBenchmarkRunsAsync(deviceId: deviceId, cancellationToken);
-            await Task.WhenAll(ticketsTask, notificationsTask, productsTask, deploymentsTask, benchmarksTask);
+            await Task.WhenAll(ticketsTask, notificationsTask, productsTask, benchmarksTask);
 
-            Hostname = detail.Hostname;
+            Hostname = detail.DisplayName;
+            CurrentAliasRaw = detail.Alias ?? string.Empty;
+            ComputerNameText = string.IsNullOrWhiteSpace(detail.Alias) ? string.Empty : $"Computer name: {detail.Hostname}";
+            IsAutomaticAssignment = !string.Equals(detail.AssignmentMode, "Manual", StringComparison.OrdinalIgnoreCase);
+            AssignmentModeText = IsAutomaticAssignment
+                ? "Assignment: automatic — the user who signed in most often in the last 30 days."
+                : "Assignment: set manually by an administrator.";
+            FrequentUsersText = detail.FrequentUsers is { Count: > 0 } frequent
+                ? "Most frequent sign-ins (30 days): " + string.Join(", ", frequent.Take(5).Select(f =>
+                    $"{FormatUser(f.DisplayName, f.AccountName, f.UserSid)} × {f.SignIns}"))
+                : "No sign-ins recorded in the last 30 days.";
             SiteIdDisplay = detail.SiteId;
             AssetNumberDisplay = string.IsNullOrWhiteSpace(detail.AssetNumber) ? "Unassigned" : detail.AssetNumber;
             AssignedUserDisplay = !string.IsNullOrWhiteSpace(detail.AssignedUserDisplayName)
@@ -1022,12 +1015,8 @@ public sealed partial class WorkstationDetailViewModel : ObservableObject, IAuth
                 ? $"Session {primarySession.SessionId}: {(string.IsNullOrWhiteSpace(primarySession.UserSid) ? "System" : primarySession.UserSid)} ({primarySession.SessionState})"
                 : "No interactive session";
 
-            var activeLockOp = activeOpsResult.IsSuccess && activeOpsResult.Value is { Count: > 0 } ops
-                ? ops.FirstOrDefault(o => o.ProtectionLockActive)
-                : null;
-            var hasActiveOpLock = activeLockOp is not null;
             var isOffline = connectivity == ConnectivityState.Offline;
-            _currentIsProtected = hasActiveOpLock;
+            _currentIsProtected = false;
             ProtectionBadgeText = isOffline && !_currentIsProtected
                 ? "Unknown"
                 : _currentIsProtected
@@ -1038,11 +1027,9 @@ public sealed partial class WorkstationDetailViewModel : ObservableObject, IAuth
                 : _currentIsProtected
                     ? "\uE72E"
                     : "\uE73E";
-            ProtectionReasonText = hasActiveOpLock
-                ? $"Active {activeLockOp!.OperationType}: {activeLockOp.ProductName} ({activeLockOp.Confidence})"
-                : isOffline
-                    ? "Protection state unknown while offline (fails closed)"
-                    : "No active forensic workload lock";
+            ProtectionReasonText = isOffline
+                ? "Protection state unknown while offline (fails closed)"
+                : "No protection lock";
 
             var protectedProcessSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             if (productsTask.Result.IsSuccess && productsTask.Result.Value is not null)
@@ -1072,21 +1059,68 @@ public sealed partial class WorkstationDetailViewModel : ObservableObject, IAuth
             ApplySoftwareCompliance(complianceResult);
             ApplyDeviceTickets(ticketsTask.Result);
             ApplyDeviceNotifications(notificationsTask.Result, deviceId, detail.AssignedUserSid, detail.SiteId);
-            ApplyActiveOperations(activeOpsResult);
             ApplyAssignmentHistory(detail.AssignmentHistory);
             ApplyDeviceBenchmarks(benchmarksTask.Result);
-            ApplyDeviceDeployments(deploymentsTask.Result, deviceId);
 
             OnPropertyChanged(nameof(UnassignedNotifyWarningVisibility));
             OnPropertyChanged(nameof(NotifyAudiencePreviewText));
             SendWorkstationNotificationCommand.NotifyCanExecuteChanged();
 
-            StatusMessage = $"Loaded {detail.Hostname} ({ConnectivityText}).";
+            StatusMessage = $"Loaded {detail.DisplayName} ({ConnectivityText}).";
         }
         finally
         {
             IsLoading = false;
         }
+    }
+
+    private static string FormatUser(string? displayName, string? accountName, string userSid)
+    {
+        if (!string.IsNullOrWhiteSpace(displayName) && !string.IsNullOrWhiteSpace(accountName))
+        {
+            return $"{displayName} ({accountName})";
+        }
+
+        return displayName ?? accountName ?? userSid;
+    }
+
+    /// <summary>
+    /// Saves the alias, assignment mode and asset/user assignment. In automatic mode the assigned user is left to
+    /// the server (most frequent sign-in); in manual mode the picked user is pinned.
+    /// </summary>
+    public async Task<string?> UpdateIdentityAndAssignmentAsync(
+        string? alias,
+        bool automatic,
+        string? assetNumber,
+        string? assignedUserSid,
+        CancellationToken cancellationToken = default)
+    {
+        if (SelectedDeviceId == Guid.Empty)
+        {
+            return "No workstation selected.";
+        }
+
+        var nextAsset = string.IsNullOrWhiteSpace(assetNumber) ? null : assetNumber.Trim();
+        var nextUser = automatic ? _currentAssignedUserSid : (string.IsNullOrWhiteSpace(assignedUserSid) ? null : assignedUserSid.Trim());
+        var assignmentChanged =
+            !string.Equals(nextAsset, string.IsNullOrWhiteSpace(_currentAssetNumber) ? null : _currentAssetNumber, StringComparison.Ordinal) ||
+            !string.Equals(nextUser, _currentAssignedUserSid, StringComparison.OrdinalIgnoreCase);
+
+        if (assignmentChanged)
+        {
+            var error = await UpdateAssignmentAsync(nextAsset, nextUser, cancellationToken);
+            if (error is not null)
+            {
+                return error;
+            }
+        }
+
+        var profile = await _apiClient.UpdateWorkstationProfileAsync(
+            SelectedDeviceId,
+            new UpdateDeviceProfileRequest(alias?.Trim(), automatic ? "Automatic" : "Manual"),
+            cancellationToken);
+        await LoadAsync(SelectedDeviceId, cancellationToken);
+        return profile.IsSuccess ? null : profile.ErrorMessage ?? "Failed to save the workstation name.";
     }
 
     public async Task<string?> UpdateAssignmentAsync(
@@ -1120,45 +1154,6 @@ public sealed partial class WorkstationDetailViewModel : ObservableObject, IAuth
 
         await LoadAsync(SelectedDeviceId, cancellationToken);
         return null;
-    }
-
-    public async Task ForceUpdateSoftwareAsync(
-        DeviceSoftwareItemViewModel item,
-        string reason,
-        CancellationToken cancellationToken = default)
-    {
-        if (SelectedDeviceId == Guid.Empty || item.ApprovedReleaseId is not Guid releaseId || string.IsNullOrWhiteSpace(_currentSiteId))
-        {
-            return;
-        }
-
-        var resp = await _apiClient.CreateDeploymentJobAsync(
-            new CreateDeploymentJobRequest(
-                _currentSiteId,
-                releaseId,
-                new[] { SelectedDeviceId },
-                "Mandatory",
-                Confirmed: true),
-            cancellationToken);
-
-        if (!resp.IsSuccess || resp.Value is null)
-        {
-            SoftwareFeedbackSeverity = InfoBarSeverity.Error;
-            SoftwareFeedbackTitle = $"Force Update Rejected — {item.Name}";
-            SoftwareFeedbackMessage = resp.ErrorMessage ?? "Server declined mandatory deployment request.";
-            IsSoftwareFeedbackOpen = true;
-            return;
-        }
-
-        var job = resp.Value;
-        var target = job.Targets.FirstOrDefault(t => t.DeviceId == SelectedDeviceId);
-        var stateNote = target is not null ? target.State : "Queued";
-        SoftwareFeedbackSeverity = InfoBarSeverity.Success;
-        SoftwareFeedbackTitle = $"Mandatory Update Queued — {item.Name} {item.ApprovedVersionText}";
-        SoftwareFeedbackMessage =
-            $"Deployment job {job.JobId:D} created (state: {stateNote}; reason: {reason.Trim()}). " +
-            "Protected workloads defer cleanly and offline machines execute upon reconnect via signed lease & broker verification.";
-        IsSoftwareFeedbackOpen = true;
     }
 
     [RelayCommand(CanExecute = nameof(CanSendWorkstationNotification))]
@@ -1261,7 +1256,7 @@ public sealed partial class WorkstationDetailViewModel : ObservableObject, IAuth
 
         if (!CanRequestRdp)
         {
-            SetRemoteAccessFeedback(InfoBarSeverity.Error, "Permission Denied", "Your role cannot initiate Remote Assistance for this site.");
+            SetRemoteAccessFeedback(InfoBarSeverity.Error, "Permission Denied", "Your role cannot initiate Remote Assistance.");
             return;
         }
 
@@ -1422,7 +1417,7 @@ public sealed partial class WorkstationDetailViewModel : ObservableObject, IAuth
             SetWakeFeedback(
                 InfoBarSeverity.Error,
                 "Permission Denied",
-                "Your role cannot request Wake on LAN for this site.");
+                "Your role cannot request Wake on LAN.");
             return;
         }
 
@@ -1531,16 +1526,16 @@ public sealed partial class WorkstationDetailViewModel : ObservableObject, IAuth
         CanPublishNotifications = ScopeAuthorizationService.CanPublishNotifications(actor);
 
         WakeScopeNote = CanRequestWake
-            ? "Requires an admin-approved wired MAC/subnet capability and an active online wired relay in the same site/subnet."
-            : "No Wake on LAN request permission for your role in this site (Administrator, Supervisor, or RemoteAccess required).";
+            ? "Requires an admin-approved wired MAC/subnet capability and an active online wired relay on the same subnet."
+            : "No Wake on LAN request permission for your role (Administrator, Supervisor, or RemoteAccess required).";
 
         if (!CanRequestRdp && !CanAccessBreakGlass && !CanManageEscrow)
         {
-            RemoteAccessScopeNote = "No LAN RDP or break-glass custody permissions for your role in this site.";
+            RemoteAccessScopeNote = "No LAN RDP or break-glass custody permissions for your role.";
         }
         else if (!CanAccessBreakGlass)
         {
-            RemoteAccessScopeNote = "Break-glass reveal and assisted RDP require explicit BreakGlassCustodian custody in this site.";
+            RemoteAccessScopeNote = "Break-glass reveal and assisted RDP require the BreakGlassCustodian role.";
         }
         else
         {
@@ -1804,7 +1799,7 @@ public sealed partial class WorkstationDetailViewModel : ObservableObject, IAuth
                 ? $"RDP blocked: {ProtectionReasonText}"
                 : CanRequestRdp
                     ? "Check server policy and launch LAN RDP"
-                    : "RDP requires Administrator, Supervisor, or RemoteAccess permission in this site.";
+                    : "RDP requires Administrator, Supervisor, or RemoteAccess permission.";
         }
         else if (Connectivity == ConnectivityState.Offline)
         {
@@ -1813,7 +1808,7 @@ public sealed partial class WorkstationDetailViewModel : ObservableObject, IAuth
             IsContextualRemoteActionEnabled = CanRequestWake && !IsWakeBusy;
             ContextualRemoteActionTooltip = CanRequestWake
                 ? "Send approved relay Wake on LAN permit (offline ≠ powered off)"
-                : "Wake on LAN requires Administrator, Supervisor, or RemoteAccess permission in this site.";
+                : "Wake on LAN requires Administrator, Supervisor, or RemoteAccess permission.";
         }
         else
         {
@@ -1864,12 +1859,11 @@ public sealed partial class WorkstationDetailViewModel : ObservableObject, IAuth
         }
 
         var actor = BuildCurrentActor();
-        var canForceUpdate = actor is not null && ScopeAuthorizationService.CanManageDeployments(actor, _currentSiteId);
         var summary = complianceResult.Value;
 
         foreach (var product in summary.Products.OrderBy(p => p.ProductName, StringComparer.OrdinalIgnoreCase))
         {
-            _allSoftwareItems.Add(new DeviceSoftwareItemViewModel(product, canForceUpdate));
+            _allSoftwareItems.Add(new DeviceSoftwareItemViewModel(product));
         }
 
         foreach (var unmanaged in summary.UnmanagedDiscovered.OrderBy(u => u.DisplayName, StringComparer.OrdinalIgnoreCase))
@@ -1976,34 +1970,18 @@ public sealed partial class WorkstationDetailViewModel : ObservableObject, IAuth
         EmptyDeviceNotificationsVisibility = DeviceNotifications.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    private void ApplyActiveOperations(ApiResult<IReadOnlyList<ForensicOperationDto>> opsResult)
-    {
-        DeviceActiveOperations.Clear();
-        if (opsResult.IsSuccess && opsResult.Value is not null)
-        {
-            foreach (var op in opsResult.Value)
-            {
-                var prog = op.ProgressPercent is { } p ? $" · {p:0.#}%" : string.Empty;
-                var eta = op.EtaSeconds is { } e ? $" · ETA {e}s" : string.Empty;
-                var lockText = op.ProtectionLockActive ? "LOCK ACTIVE" : "Unlocked";
-                var detail = $"{op.OperationType} · {op.Status} ({op.Confidence}){prog}{eta} · Updated {op.LastUpdatedAtUtc.ToLocalTime():g}";
-                DeviceActiveOperations.Add(new DeviceOperationItemViewModel(
-                    $"{op.ProductName} {op.ProductVersion}",
-                    detail,
-                    lockText,
-                    $"{op.ProductName}, {detail}, {lockText}"));
-            }
-        }
-
-        EmptyDeviceOperationsVisibility = DeviceActiveOperations.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-    }
-
     private void ApplyAssignmentHistory(IReadOnlyList<DeviceAssignmentHistoryDto> history)
     {
         AssignmentHistory.Clear();
         foreach (var rec in history.OrderByDescending(h => h.ValidFromUtc).Take(20))
         {
             var user = string.IsNullOrWhiteSpace(rec.UserSid) ? "Unassigned" : rec.UserSid;
+            if (string.Equals(rec.UserSid, _currentAssignedUserSid, StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(AssignedUserDisplay, "Unassigned", StringComparison.Ordinal))
+            {
+                user = AssignedUserDisplay;
+            }
+
             var toText = rec.ValidToUtc is { } end ? $" → {end.ToLocalTime():g}" : " (current)";
             var detail = $"By {rec.AssignedBySid} · {rec.ValidFromUtc.ToLocalTime():g}{toText}";
             AssignmentHistory.Add(new DeviceAssignmentRecordViewModel(user, detail, $"Assigned {user}, {detail}"));
@@ -2035,31 +2013,6 @@ public sealed partial class WorkstationDetailViewModel : ObservableObject, IAuth
         BenchmarksStatusMessage = DeviceBenchmarkRuns.Count == 0
             ? "No synthetic benchmark runs recorded for this workstation."
             : $"{DeviceBenchmarkRuns.Count} recent benchmark run(s).";
-    }
-
-    private void ApplyDeviceDeployments(ApiResult<IReadOnlyList<DeploymentJobDto>> depResult, Guid deviceId)
-    {
-        DeviceActiveDeployments.Clear();
-        if (depResult.IsSuccess && depResult.Value is not null)
-        {
-            foreach (var job in depResult.Value.OrderByDescending(j => j.CreatedUtc))
-            {
-                var target = job.Targets.FirstOrDefault(t => t.DeviceId == deviceId);
-                if (target is null)
-                {
-                    continue;
-                }
-
-                var deferText = target.DeferredUntilUtc is { } def ? $" (deferred until {def.ToLocalTime():g})" : string.Empty;
-                var detail = $"State: {target.State}{deferText} · Attempts: {target.AttemptCount} · {target.LastMessage ?? target.LastReasonCode ?? "Queued"} · {target.UpdatedUtc.ToLocalTime():g}";
-                DeviceActiveDeployments.Add(new DeviceDeploymentTargetViewModel(
-                    $"{job.ProductName} {job.Version} ({job.Policy})",
-                    detail,
-                    $"{job.ProductName} {job.Version}, {detail}"));
-            }
-        }
-
-        EmptyActiveDeploymentsVisibility = DeviceActiveDeployments.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void ApplyHistory(ApiResult<WorkstationHistoryResponse> historyResult)
@@ -2185,7 +2138,7 @@ public sealed partial class WorkstationDetailViewModel : ObservableObject, IAuth
         OsComplianceGlyph = os.ComplianceStatus switch
         {
             nameof(WindowsOsComplianceStatus.Compliant) => "\uE73E",
-            nameof(WindowsOsComplianceStatus.Outdated) or nameof(WindowsOsComplianceStatus.AheadUnapproved) => "\uE7BA",
+            nameof(WindowsOsComplianceStatus.Outdated) or nameof(WindowsOsComplianceStatus.AheadUnapproved) or nameof(WindowsOsComplianceStatus.UnsupportedEdition) => "\uE7BA",
             nameof(WindowsOsComplianceStatus.PolicyConflict) => "\uE783",
             nameof(WindowsOsComplianceStatus.Exempt) => "\uE72E",
             _ => "\uE9CE"
@@ -2338,6 +2291,11 @@ public sealed partial class WorkstationDetailViewModel : ObservableObject, IAuth
         _currentRowVersion = 0;
         _currentIsProtected = false;
         Hostname = "—";
+        ComputerNameText = string.Empty;
+        AssignmentModeText = string.Empty;
+        FrequentUsersText = string.Empty;
+        CurrentAliasRaw = string.Empty;
+        IsAutomaticAssignment = true;
         SiteIdDisplay = "—";
         AssetNumberDisplay = "—";
         AssignedUserDisplay = "Unassigned";
@@ -2423,10 +2381,8 @@ public sealed partial class WorkstationDetailViewModel : ObservableObject, IAuth
         HardwareChanges.Clear();
         HealthEvents.Clear();
         WakeRequests.Clear();
-        DeviceActiveOperations.Clear();
         AssignmentHistory.Clear();
         DeviceBenchmarkRuns.Clear();
-        DeviceActiveDeployments.Clear();
         _lastRecentSamples = [];
         _lastTelemetryOffline = true;
         CpuSparkValues = Array.Empty<double?>();
@@ -2436,10 +2392,8 @@ public sealed partial class WorkstationDetailViewModel : ObservableObject, IAuth
         ProtectionReasonText = "Status unknown";
         ContextualRemoteActionTooltip = "Check connectivity status";
         BenchmarksStatusMessage = "No benchmark runs loaded.";
-        EmptyDeviceOperationsVisibility = Visibility.Visible;
         EmptyAssignmentHistoryVisibility = Visibility.Visible;
         EmptyBenchmarksVisibility = Visibility.Visible;
-        EmptyActiveDeploymentsVisibility = Visibility.Visible;
         OnPropertyChanged(nameof(BreakGlassTabVisibility));
         OnPropertyChanged(nameof(CanDeleteEscrowVisibility));
         OnPropertyChanged(nameof(NotificationsComposerVisibility));

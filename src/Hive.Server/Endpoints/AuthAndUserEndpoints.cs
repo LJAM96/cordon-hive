@@ -203,6 +203,7 @@ public static class AuthAndUserEndpoints
         AgentUserSessionRequest request,
         HttpContext context,
         IUserAccountRepository userRepository,
+        IDeviceIdentityRepository identityRepository,
         IAuditRepository auditRepository,
         JwtTokenService jwtTokenService,
         IOptionsMonitor<AgentVouchedSignInOptions> vouchOptions,
@@ -248,7 +249,16 @@ public static class AuthAndUserEndpoints
 
         var mapping = AdRoleMapper.Map(roleMappingOptions.CurrentValue, userSid, groupSids);
         var username = AgentVouchedAccounts.UsernameFor(userSid);
-        var displayName = AgentVouchedAccounts.ResolveDisplayName(request.AccountName, userSid);
+        // The AD display name ("Luke Mulvaney") when the agent could read it, else DOMAIN\user.
+        var displayName = AgentVouchedAccounts.ResolveDisplayName(
+            DeviceIdentityEndpoints.CleanName(request.DisplayName) ?? request.AccountName, userSid);
+        await identityRepository.UpsertDirectoryUsersAsync(
+            [new DirectoryUser(
+                userSid,
+                DeviceIdentityEndpoints.CleanName(request.AccountName),
+                DeviceIdentityEndpoints.CleanName(request.DisplayName),
+                nowUtc)],
+            cancellationToken);
         var existing = await userRepository.GetByUsernameAsync(username, cancellationToken);
 
         async Task AuditAsync(string action, string outcome, string targetId, object details) =>
@@ -527,6 +537,7 @@ public static class AuthAndUserEndpoints
     private static async Task<IResult> ListUsers(
         HttpContext context,
         IUserAccountRepository userRepository,
+        IDeviceIdentityRepository identityRepository,
         CancellationToken cancellationToken)
     {
         var actor = context.User.ToActorIdentity();
@@ -536,7 +547,15 @@ public static class AuthAndUserEndpoints
         }
 
         var users = await userRepository.ListAsync(cancellationToken);
-        return Results.Ok(users.Select(ToUserAccountDto).ToArray());
+        var directory = await identityRepository.ListDirectoryUsersAsync(cancellationToken);
+        return Results.Ok(users
+            .Select(u => ToUserAccountDto(u) with
+            {
+                AccountName = directory.TryGetValue(u.SubjectId, out var entry)
+                    ? DeviceIdentityEndpoints.ShortAccountName(entry.AccountName)
+                    : null
+            })
+            .ToArray());
     }
 
     private static async Task<IResult> CreateUser(
@@ -739,7 +758,8 @@ public static class AuthAndUserEndpoints
             user.DisplayName,
             user.Roles.Select(r => r.ToString()).OrderBy(r => r, StringComparer.Ordinal).ToArray(),
             user.AllowedSiteIds.OrderBy(s => s, StringComparer.OrdinalIgnoreCase).ToArray(),
-            user.AllSitesAccess);
+            user.AllSitesAccess,
+            AgentVouchedAccounts.WindowsSidFor(user.Username));
 
         return new LoginResponse(
             issuedJwt.Token,

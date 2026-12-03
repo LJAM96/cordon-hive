@@ -37,8 +37,6 @@ public sealed partial class UsersPage : Page
         var displayNameBox = new TextBox { Header = "Display Name", PlaceholderText = "Jane Doe" };
         var passwordBox = new PasswordBox { Header = "Initial Password", PlaceholderText = "At least 12 characters" };
         var rolesBox = new TextBox { Header = "Roles (comma-separated)", Text = "Examiner", PlaceholderText = "Examiner, Supervisor, SoftwareAdmin" };
-        var sitesBox = new TextBox { Header = "Allowed Sites (comma-separated)", Text = "site-a" };
-        var allSitesToggle = new CheckBox { Content = "Grant all-sites access (*)" };
         var errorText = WorkstationDialogHelper.CreateErrorTextBlock();
 
         var panel = new StackPanel { Spacing = 10, MinWidth = 380 };
@@ -46,8 +44,6 @@ public sealed partial class UsersPage : Page
         panel.Children.Add(displayNameBox);
         panel.Children.Add(passwordBox);
         panel.Children.Add(rolesBox);
-        panel.Children.Add(sitesBox);
-        panel.Children.Add(allSitesToggle);
         panel.Children.Add(errorText);
 
         var dialog = new ContentDialog
@@ -68,14 +64,13 @@ public sealed partial class UsersPage : Page
             {
                 errorText.Visibility = Visibility.Collapsed;
                 var roles = ParseCsv(rolesBox.Text);
-                var sites = ParseCsv(sitesBox.Text);
                 var error = await ViewModel.CreateUserAsync(new CreateUserRequest(
                     usernameBox.Text.Trim(),
                     displayNameBox.Text.Trim(),
                     passwordBox.Password,
                     roles,
-                    sites,
-                    allSitesToggle.IsChecked == true));
+                    [LabSite.Id],
+                    AllSitesAccess: true));
 
                 if (error is not null)
                 {
@@ -106,8 +101,6 @@ public sealed partial class UsersPage : Page
         var dto = selected.Dto;
         var displayNameBox = new TextBox { Header = "Display Name", Text = dto.DisplayName };
         var rolesBox = new TextBox { Header = "Roles (comma-separated)", Text = string.Join(", ", dto.Roles) };
-        var sitesBox = new TextBox { Header = "Allowed Sites (comma-separated)", Text = string.Join(", ", dto.AllowedSiteIds) };
-        var allSitesToggle = new CheckBox { Content = "Grant all-sites access (*)", IsChecked = dto.AllSitesAccess };
         var activeToggle = new CheckBox { Content = "Account Active", IsChecked = dto.IsActive };
         var errorText = WorkstationDialogHelper.CreateErrorTextBlock();
 
@@ -115,8 +108,6 @@ public sealed partial class UsersPage : Page
         panel.Children.Add(new TextBlock { Text = $"Username: {dto.Username}", TextWrapping = TextWrapping.Wrap });
         panel.Children.Add(displayNameBox);
         panel.Children.Add(rolesBox);
-        panel.Children.Add(sitesBox);
-        panel.Children.Add(allSitesToggle);
         panel.Children.Add(activeToggle);
         panel.Children.Add(errorText);
 
@@ -142,8 +133,8 @@ public sealed partial class UsersPage : Page
                     new UpdateUserRequest(
                         displayNameBox.Text.Trim(),
                         ParseCsv(rolesBox.Text),
-                        ParseCsv(sitesBox.Text),
-                        allSitesToggle.IsChecked == true,
+                        [LabSite.Id],
+                        true,
                         activeToggle.IsChecked == true));
 
                 if (error is not null)

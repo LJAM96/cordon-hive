@@ -9,6 +9,7 @@ using Hive.Domain.Software;
 using Hive.Infrastructure.Repositories;
 using Hive.Server.Authentication;
 using Hive.Server.Middleware;
+using Hive.Server.Services;
 
 namespace Hive.Server.Endpoints;
 
@@ -32,6 +33,12 @@ public static partial class SoftwareEndpoints
             .RequireAuthorization(HiveAuthPolicies.UserOnly);
 
         api.MapPost("/software/products", CreateProduct)
+            .RequireAuthorization(HiveAuthPolicies.UserOnly);
+
+        api.MapGet("/software/update-policies", ListUpdatePolicies)
+            .RequireAuthorization(HiveAuthPolicies.UserOnly);
+
+        api.MapPut("/software/products/{id:guid}/update-policy", SetUpdatePolicy)
             .RequireAuthorization(HiveAuthPolicies.UserOnly);
 
         api.MapGet("/software/releases", ListReleases)
@@ -70,6 +77,8 @@ public static partial class SoftwareEndpoints
         IDeviceRepository deviceRepository,
         ISoftwareRepository softwareRepository,
         IOutboxRepository outboxRepository,
+        SoftwareUpdateRolloutService rolloutService,
+        ILoggerFactory loggerFactory,
         TimeProvider timeProvider,
         CancellationToken cancellationToken)
     {
@@ -125,6 +134,10 @@ public static partial class SoftwareEndpoints
                 existing.AssignedUserSid,
                 nowUtc),
             cancellationToken);
+
+        await ApplyUpdatePoliciesSafelyAsync(
+            () => rolloutService.ApplyForDeviceAsync(deviceId, CorrelationIdMiddleware.GetCorrelationId(context), cancellationToken),
+            loggerFactory);
 
         return Results.Ok(new InventorySnapshotResponse(sanitizedItems.Length, nowUtc));
     }
@@ -319,6 +332,8 @@ public static partial class SoftwareEndpoints
         HttpContext context,
         ISoftwareRepository softwareRepository,
         IAuditRepository auditRepository,
+        SoftwareUpdateRolloutService rolloutService,
+        ILoggerFactory loggerFactory,
         TimeProvider timeProvider,
         CancellationToken cancellationToken)
     {
@@ -374,6 +389,11 @@ public static partial class SoftwareEndpoints
                     notes = BoundOptional(request?.Notes, MaxDisplayNameLength)
                 })),
             cancellationToken);
+
+        await ApplyUpdatePoliciesSafelyAsync(
+            () => rolloutService.ApplyForProductAsync(
+                updated.ProductId, actor.UserSid, CorrelationIdMiddleware.GetCorrelationId(context), cancellationToken),
+            loggerFactory);
 
         return Results.Ok(ToReleaseDto(updated));
     }
@@ -891,6 +911,117 @@ public static partial class SoftwareEndpoints
         var trimmed = value.Trim();
         return trimmed.Length <= maxLength ? trimmed : trimmed[..maxLength];
     }
+
+    private static async Task<IResult> ListUpdatePolicies(
+        HttpContext context,
+        ISoftwareRepository softwareRepository,
+        ISoftwareUpdatePolicyRepository policyRepository,
+        CancellationToken cancellationToken)
+    {
+        var actor = context.User.ToActorIdentity();
+        if (!ScopeAuthorizationService.CanViewSoftwareCatalogue(actor))
+        {
+            return HiveApiEndpoints.ForbiddenProblem("Caller is not authorized to view the software catalogue.");
+        }
+
+        var products = await softwareRepository.ListProductsAsync(cancellationToken);
+        var settings = (await policyRepository.ListPoliciesAsync(cancellationToken)).ToDictionary(s => s.ProductId);
+        return Results.Ok(products
+            .Select(p => ToUpdatePolicyDto(p.ProductId, settings.GetValueOrDefault(p.ProductId)))
+            .ToArray());
+    }
+
+    private static async Task<IResult> SetUpdatePolicy(
+        Guid id,
+        SetSoftwareUpdatePolicyRequest? request,
+        HttpContext context,
+        ISoftwareRepository softwareRepository,
+        ISoftwareUpdatePolicyRepository policyRepository,
+        SoftwareUpdateRolloutService rolloutService,
+        IAuditRepository auditRepository,
+        ILoggerFactory loggerFactory,
+        TimeProvider timeProvider,
+        CancellationToken cancellationToken)
+    {
+        var actor = context.User.ToActorIdentity();
+        if (!ScopeAuthorizationService.CanManageSoftwareCatalogue(actor))
+        {
+            return HiveApiEndpoints.ForbiddenProblem("Caller is not authorized to manage the software catalogue.");
+        }
+
+        if (!SoftwareUpdatePolicies.TryParse(request?.Policy, out var policy))
+        {
+            return HiveApiEndpoints.ValidationProblem("Policy must be NotifyOnly or ForceUpdate.");
+        }
+
+        var product = await softwareRepository.GetProductByIdAsync(id, cancellationToken);
+        if (product is null)
+        {
+            return HiveApiEndpoints.Problem(
+                StatusCodes.Status404NotFound,
+                "Software product not found",
+                $"Software product '{id}' was not found.");
+        }
+
+        var nowUtc = timeProvider.GetUtcNow();
+        var previous = await policyRepository.GetPolicyAsync(id, cancellationToken);
+        var saved = await policyRepository.UpsertPolicyAsync(
+            new SoftwareUpdatePolicySetting(id, policy, actor.UserSid, nowUtc), cancellationToken);
+
+        var correlationId = CorrelationIdMiddleware.GetCorrelationId(context);
+        await auditRepository.AppendAsync(
+            AuditEvent.Create(
+                "User",
+                actor.UserSid,
+                "SoftwareUpdatePolicyChanged",
+                "SoftwareProduct",
+                id.ToString("D"),
+                "Success",
+                null,
+                correlationId,
+                nowUtc,
+                JsonSerializer.Serialize(new
+                {
+                    product = product.Name,
+                    from = (previous?.Policy ?? SoftwareUpdatePolicies.Default).ToString(),
+                    to = policy.ToString()
+                })),
+            cancellationToken);
+
+        // Switching to ForceUpdate brings PCs that are already behind up to date straight away.
+        var result = await ApplyUpdatePoliciesSafelyAsync(
+            () => rolloutService.ApplyForProductAsync(id, actor.UserSid, correlationId, cancellationToken),
+            loggerFactory);
+
+        return Results.Ok(new SetSoftwareUpdatePolicyResponse(
+            ToUpdatePolicyDto(id, saved),
+            result.Queued,
+            result.Notified));
+    }
+
+    /// <summary>Policy rollout never fails the request that triggered it; problems are logged.</summary>
+    internal static async Task<SoftwareUpdateRolloutResult> ApplyUpdatePoliciesSafelyAsync(
+        Func<Task<SoftwareUpdateRolloutResult>> apply,
+        ILoggerFactory loggerFactory)
+    {
+        try
+        {
+            return await apply();
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            loggerFactory.CreateLogger("Hive.Server.SoftwareUpdatePolicy")
+                .LogError(ex, "Applying software update policies failed.");
+            return SoftwareUpdateRolloutResult.None;
+        }
+    }
+
+    private static SoftwareUpdatePolicyDto ToUpdatePolicyDto(Guid productId, SoftwareUpdatePolicySetting? setting) =>
+        new(
+            productId,
+            (setting?.Policy ?? SoftwareUpdatePolicies.Default).ToString(),
+            setting?.UpdatedBySid,
+            setting?.UpdatedAtUtc);
 
     private static SoftwareProductDto ToProductDto(SoftwareProduct product) =>
         new(

@@ -46,16 +46,20 @@ fn is_loopback_host(url: &Url) -> bool {
 
 #[cfg(windows)]
 mod win32_http {
+    use std::io::Write;
     use std::mem::size_of;
+    use std::path::Path;
     use std::ptr;
 
     use hive_protocol::constants::{API_PREFIX, CORRELATION_ID_HEADER};
     use hive_protocol::dto::{
-        AgentUserSessionRequest, AgentWakePermitsResponse, EnrollDeviceRequest,
-        EnrollDeviceResponse, HealthEventBatchRequest, HealthEventBatchResponse, HeartbeatRequest,
-        HeartbeatResponse, InventorySnapshotRequest, InventorySnapshotResponse,
-        MetricsBatchRequest, MetricsBatchResponse, OsObservationRequest, ProblemDetailsDto,
-        ReportWakeAttemptRequest, WakeRequestDto,
+        AgentSyncResponse, DeploymentEventRequest, DeploymentLeaseResponse,
+        AgentSignInReportRequest, AgentUserSessionRequest, AgentWakePermitsResponse,
+        EnrollDeviceRequest,
+        EnrollDeviceResponse, HardwareObservationRequest, HealthEventBatchRequest,
+        HealthEventBatchResponse, HeartbeatRequest, HeartbeatResponse, InventorySnapshotRequest,
+        InventorySnapshotResponse, MetricsBatchRequest, MetricsBatchResponse, OsObservationRequest,
+        ProblemDetailsDto, ReportWakeAttemptRequest, ReportWakeCapabilityRequest, WakeRequestDto,
     };
     use serde::Serialize;
     use serde::de::DeserializeOwned;
@@ -72,6 +76,9 @@ mod win32_http {
     use super::{WinHttpConfig, validate_endpoint_url};
     use crate::pki::find_client_certificate;
     use crate::{AgentTransport, TransportError};
+
+    /// Receives a response body chunk by chunk.
+    type BodySink<'a> = dyn FnMut(&[u8]) -> Result<(), TransportError> + 'a;
 
     struct HInternetGuard(*mut core::ffi::c_void);
     impl Drop for HInternetGuard {
@@ -127,6 +134,20 @@ mod win32_http {
             relative_path: &str,
             cert_thumbprint: Option<&str>,
             body: Option<&Req>,
+        ) -> Result<Vec<u8>, TransportError> {
+            self.send_raw(api_base_url, method, relative_path, cert_thumbprint, body, None)
+        }
+
+        /// Sends a request. With `success_sink`, a 2xx body is streamed to it (and an empty Vec returned) instead
+        /// of being buffered; error bodies are always buffered so their problem details can be reported.
+        fn send_raw<Req: Serialize>(
+            &self,
+            api_base_url: &str,
+            method: &str,
+            relative_path: &str,
+            cert_thumbprint: Option<&str>,
+            body: Option<&Req>,
+            success_sink: Option<&mut BodySink<'_>>,
         ) -> Result<Vec<u8>, TransportError> {
             let base =
                 validate_endpoint_url(api_base_url, self.config.allow_insecure_http_for_loopback)?;
@@ -347,8 +368,14 @@ mod win32_http {
                 )));
             }
 
-            let response_bytes = read_winhttp_body(request)?;
             let status = status_code as u16;
+            if (200..300).contains(&status)
+                && let Some(sink) = success_sink
+            {
+                read_winhttp_body_into(request, sink)?;
+                return Ok(Vec::new());
+            }
+            let response_bytes = read_winhttp_body(request)?;
             if status == 401 || status == 403 {
                 return Err(TransportError::UnauthorizedOrForbidden {
                     status,
@@ -382,6 +409,17 @@ mod win32_http {
 
     fn read_winhttp_body(request: *mut core::ffi::c_void) -> Result<Vec<u8>, TransportError> {
         let mut body = Vec::new();
+        read_winhttp_body_into(request, &mut |chunk| {
+            body.extend_from_slice(chunk);
+            Ok(())
+        })?;
+        Ok(body)
+    }
+
+    fn read_winhttp_body_into(
+        request: *mut core::ffi::c_void,
+        sink: &mut dyn FnMut(&[u8]) -> Result<(), TransportError>,
+    ) -> Result<(), TransportError> {
         loop {
             let mut avail: u32 = 0;
             // SAFETY: Valid request handle after WinHttpReceiveResponse.
@@ -415,9 +453,9 @@ mod win32_http {
             if downloaded == 0 {
                 break;
             }
-            body.extend_from_slice(&buf[..downloaded as usize]);
+            sink(&buf[..downloaded as usize])?;
         }
-        Ok(body)
+        Ok(())
     }
 
     fn extract_problem_detail(bytes: &[u8]) -> String {
@@ -532,6 +570,45 @@ mod win32_http {
             self.send_json_unit(api_base_url, "PUT", "agent/os", cert_thumbprint, Some(obs))
         }
 
+        fn upload_hardware_observation(
+            &self,
+            api_base_url: &str,
+            cert_thumbprint: Option<&str>,
+            obs: &HardwareObservationRequest,
+        ) -> Result<(), TransportError> {
+            self.send_json_unit(
+                api_base_url,
+                "PUT",
+                "agent/hardware",
+                cert_thumbprint,
+                Some(obs),
+            )
+        }
+
+        fn report_wake_capability(
+            &self,
+            api_base_url: &str,
+            cert_thumbprint: Option<&str>,
+            capability: &ReportWakeCapabilityRequest,
+        ) -> Result<(), TransportError> {
+            self.send_json_unit(
+                api_base_url,
+                "PUT",
+                "agent/wake-capability",
+                cert_thumbprint,
+                Some(capability),
+            )
+        }
+
+        fn report_sign_ins(
+            &self,
+            api_base_url: &str,
+            cert_thumbprint: Option<&str>,
+            report: &AgentSignInReportRequest,
+        ) -> Result<(), TransportError> {
+            self.send_json_unit(api_base_url, "PUT", "agent/sign-ins", cert_thumbprint, Some(report))
+        }
+
         fn upload_health_events(
             &self,
             api_base_url: &str,
@@ -544,6 +621,21 @@ mod win32_http {
                 "agent/health-events",
                 cert_thumbprint,
                 Some(batch),
+            )
+        }
+
+        fn download_update_file(
+            &self,
+            api_base_url: &str,
+            cert_thumbprint: Option<&str>,
+            file_name: &str,
+        ) -> Result<Vec<u8>, TransportError> {
+            self.send_raw_json::<()>(
+                api_base_url,
+                "GET",
+                &format!("agent/updates/{file_name}"),
+                cert_thumbprint,
+                None,
             )
         }
 
@@ -560,6 +652,83 @@ mod win32_http {
                 cert_thumbprint,
                 Some(request),
             )
+        }
+
+        fn sync_deployments(
+            &self,
+            api_base_url: &str,
+            cert_thumbprint: Option<&str>,
+        ) -> Result<AgentSyncResponse, TransportError> {
+            self.send_json::<(), _>(api_base_url, "GET", "agent/sync", cert_thumbprint, None)
+        }
+
+        fn acquire_deployment_lease(
+            &self,
+            api_base_url: &str,
+            cert_thumbprint: Option<&str>,
+            target_id: Uuid,
+        ) -> Result<DeploymentLeaseResponse, TransportError> {
+            self.send_json::<(), _>(
+                api_base_url,
+                "POST",
+                &format!("agent/deployments/{target_id}/lease"),
+                cert_thumbprint,
+                None,
+            )
+        }
+
+        fn report_deployment_event(
+            &self,
+            api_base_url: &str,
+            cert_thumbprint: Option<&str>,
+            target_id: Uuid,
+            event: &DeploymentEventRequest,
+        ) -> Result<(), TransportError> {
+            self.send_json_unit(
+                api_base_url,
+                "POST",
+                &format!("agent/deployments/{target_id}/events"),
+                cert_thumbprint,
+                Some(event),
+            )
+        }
+
+        fn download_package(
+            &self,
+            api_base_url: &str,
+            cert_thumbprint: Option<&str>,
+            package_id: Uuid,
+            destination: &Path,
+            max_bytes: u64,
+        ) -> Result<u64, TransportError> {
+            let file = std::fs::File::create(destination).map_err(|e| {
+                TransportError::Transient(format!("create {}: {e}", destination.display()))
+            })?;
+            let mut writer = std::io::BufWriter::new(file);
+            let mut written: u64 = 0;
+            let mut sink = |chunk: &[u8]| -> Result<(), TransportError> {
+                written += chunk.len() as u64;
+                if written > max_bytes {
+                    return Err(TransportError::Transient(
+                        "package is larger than its signed size".into(),
+                    ));
+                }
+                writer
+                    .write_all(chunk)
+                    .map_err(|e| TransportError::Transient(format!("write package: {e}")))
+            };
+            self.send_raw::<()>(
+                api_base_url,
+                "GET",
+                &format!("packages/{package_id}/content"),
+                cert_thumbprint,
+                None,
+                Some(&mut sink),
+            )?;
+            writer
+                .flush()
+                .map_err(|e| TransportError::Transient(format!("write package: {e}")))?;
+            Ok(written)
         }
     }
 }

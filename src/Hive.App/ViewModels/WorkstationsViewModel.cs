@@ -170,9 +170,10 @@ public sealed partial class WorkstationItemViewModel : ObservableObject
         RowPadding = isCompactDensity ? new Thickness(8, 3, 8, 3) : new Thickness(8, 6, 8, 6);
 
         var asset = string.IsNullOrWhiteSpace(dto.AssetNumber) ? "Unassigned asset" : dto.AssetNumber.Trim();
-        PrimaryIdentityText = asset == "Unassigned asset" ? dto.Hostname : $"{asset} · {dto.Hostname}";
+        var hasAlias = !string.IsNullOrWhiteSpace(dto.Alias);
+        PrimaryIdentityText = asset == "Unassigned asset" ? dto.DisplayName : $"{asset} · {dto.DisplayName}";
         SecondaryIdentityText = asset == "Unassigned asset"
-            ? $"{dto.SiteId} · {dto.DeviceId:D}"
+            ? (hasAlias ? $"{dto.Hostname} · {dto.SiteId}" : $"{dto.SiteId} · {dto.DeviceId:D}")
             : $"{dto.Hostname} · {dto.SiteId}";
 
         EnrollmentState = string.IsNullOrWhiteSpace(dto.EnrollmentState) ? "Unknown" : dto.EnrollmentState;
@@ -297,22 +298,22 @@ public sealed partial class WorkstationItemViewModel : ObservableObject
                 "RDP",
                 "\uE8AF",
                 false,
-                "RDP requires Administrator, Supervisor, or RemoteAccess permission in this site."),
+                "RDP requires Administrator, Supervisor, or RemoteAccess permission."),
             ConnectivityState.Online => (
                 "RDP",
                 "\uE8AF",
                 true,
-                $"Check policy and launch LAN RDP to {dto.Hostname}"),
+                $"Check policy and launch LAN RDP to {dto.DisplayName}"),
             ConnectivityState.Offline when !canRequestWake => (
                 "Wake on LAN",
                 "\uE7E8",
                 false,
-                "Wake on LAN requires Administrator, Supervisor, or RemoteAccess permission in this site."),
+                "Wake on LAN requires Administrator, Supervisor, or RemoteAccess permission."),
             ConnectivityState.Offline => (
                 "Wake on LAN",
                 "\uE7E8",
                 true,
-                $"Send Wake on LAN magic packet for {dto.Hostname} (offline ≠ powered off)"),
+                $"Send Wake on LAN magic packet for {dto.DisplayName} (offline ≠ powered off)"),
             _ => (
                 "Recheck",
                 "\uE72C",
@@ -330,6 +331,9 @@ public sealed partial class WorkstationItemViewModel : ObservableObject
     public DeviceSummaryDto Dto { get; }
     public Guid DeviceId => Dto.DeviceId;
     public string Hostname => Dto.Hostname;
+
+    /// <summary>Alias when set, otherwise the computer name.</summary>
+    public string DisplayName => Dto.DisplayName;
     public string SiteId => Dto.SiteId;
     public DateTimeOffset? LastSeenUtc => Dto.LastSeenUtc;
     public string EnrollmentState { get; }
@@ -815,13 +819,11 @@ public sealed partial class WorkstationsViewModel : ObservableObject, IAuthState
             if (SelectedStatusFilterIndex == 2 && item.Connectivity != ConnectivityState.Stale) continue;
             if (SelectedStatusFilterIndex == 3 && item.Connectivity != ConnectivityState.Offline) continue;
 
-            if (SelectedProtectionFilterIndex == 1 && !item.IsProtected) continue;
-            if (SelectedProtectionFilterIndex == 2 && (item.IsProtected || item.IsProtectionUnknown)) continue;
-            if (SelectedProtectionFilterIndex == 3 && !item.IsProtectionUnknown) continue;
 
             if (!string.IsNullOrEmpty(query) &&
                 !item.PrimaryIdentityText.Contains(query, StringComparison.OrdinalIgnoreCase) &&
                 !item.Hostname.Contains(query, StringComparison.OrdinalIgnoreCase) &&
+                !item.DisplayName.Contains(query, StringComparison.OrdinalIgnoreCase) &&
                 !item.AssignedUserDisplay.Contains(query, StringComparison.OrdinalIgnoreCase) &&
                 !item.SiteId.Contains(query, StringComparison.OrdinalIgnoreCase))
             {

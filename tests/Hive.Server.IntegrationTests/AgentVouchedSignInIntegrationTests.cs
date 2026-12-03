@@ -223,4 +223,34 @@ public sealed class AgentVouchedSignInIntegrationTests
 
         Assert.Equal(HttpStatusCode.BadRequest, resp.StatusCode);
     }
+
+    [Fact]
+    public async Task AutomaticallyAssignedWindowsUser_SeesTheirWorkstation_WithAdDisplayName()
+    {
+        await using var factory = CreateFactory(enabled: true);
+        using var device = await EnrollDeviceClientAsync(factory, "THUMB-VOUCH-ASSIGN");
+
+        var signIns = await device.PutAsJsonAsync(
+            "/api/v1/agent/sign-ins",
+            new AgentSignInReportRequest([new AgentSignedInUserDto(OrdinaryUserSid, "CCU\\48348", "Luke Mulvaney", new DateTimeOffset(2026, 11, 27, 12, 30, 0, TimeSpan.Zero), "Active")]));
+        Assert.Equal(HttpStatusCode.NoContent, signIns.StatusCode);
+
+        var resp = await device.PostAsJsonAsync(
+            SessionsRoute,
+            new AgentUserSessionRequest(OrdinaryUserSid, "CCU\\48348", [ExaminerGroupSid], "Luke Mulvaney"));
+        Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
+        var session = (await resp.Content.ReadFromJsonAsync<LoginResponse>())!;
+        Assert.Equal("Luke Mulvaney", session.User.DisplayName);
+        Assert.Equal(OrdinaryUserSid, session.User.WindowsSid);
+
+        // The session carries the Windows SID, which is what automatic assignment records.
+        var jwt = new JwtSecurityTokenHandler().ReadJwtToken(session.AccessToken);
+        Assert.Contains(jwt.Claims, c => c.Type == "hive:windows_sid" && c.Value == OrdinaryUserSid);
+
+        using var admin = CreateAdminClient(factory);
+        var workstations = (await admin.GetFromJsonAsync<DeviceSummaryDto[]>("/api/v1/workstations"))!;
+        var assigned = Assert.Single(workstations);
+        Assert.Equal(OrdinaryUserSid, assigned.AssignedUserSid);
+        Assert.Equal("Luke Mulvaney (48348)", assigned.AssignedUserDisplayName);
+    }
 }

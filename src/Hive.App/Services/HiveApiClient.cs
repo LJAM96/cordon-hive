@@ -36,6 +36,8 @@ public sealed record ApiResult<T>(
         new(false, default, errorKind, statusCode, errorMessage);
 }
 
+public sealed record WorkstationProfileResponse(string? Alias, string AssignmentMode, string? AssignedUserSid);
+
 public sealed class HiveApiClient : IDisposable
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
@@ -122,6 +124,9 @@ public sealed class HiveApiClient : IDisposable
         StoreSessionTokens(session.AccessToken, session.RefreshToken, session.RefreshTokenExpiresAtUtc);
     }
 
+    /// <summary>Forgets the stored session locally (used when it does not belong to the signed-in Windows user).</summary>
+    public void DiscardSession() => ClearSession();
+
     public Task<ApiResult<LoginResponse>> RefreshAsync(CancellationToken ct = default) =>
         RefreshCoreAsync(expectedAccessToken: null, ct);
 
@@ -160,19 +165,65 @@ public sealed class HiveApiClient : IDisposable
     public Task<ApiResult<MeResponse>> GetMeAsync(CancellationToken cancellationToken = default) =>
         GetJsonAsync<MeResponse>($"{ProtocolConstants.ApiPrefix}/me", cancellationToken);
 
+    /// <summary>
+    /// User view: an administrator previewing the app as an ordinary user. Workstation, operation and ticket
+    /// lists are narrowed to this PC. Presentation only; the server still authorises every call.
+    /// </summary>
+    public bool RestrictToLocalWorkstation { get; set; }
+
     public Task<ApiResult<IReadOnlyList<DeviceSummaryDto>>> GetWorkstationsAsync(
         CancellationToken cancellationToken = default) =>
-        GetListAsync<DeviceSummaryDto>(
-            $"{ProtocolConstants.ApiPrefix}/workstations",
-            "workstation",
-            cancellationToken);
+        RestrictToLocalWorkstation
+            ? GetLocalWorkstationsAsync(cancellationToken)
+            : GetListAsync<DeviceSummaryDto>(
+                $"{ProtocolConstants.ApiPrefix}/workstations",
+                "workstation",
+                cancellationToken);
 
     public Task<ApiResult<IReadOnlyList<DeviceSummaryDto>>> GetMyWorkstationsAsync(
         CancellationToken cancellationToken = default) =>
-        GetListAsync<DeviceSummaryDto>(
-            $"{ProtocolConstants.ApiPrefix}/me/workstations",
-            "workstation",
-            cancellationToken);
+        RestrictToLocalWorkstation
+            ? GetLocalWorkstationsAsync(cancellationToken)
+            : GetListAsync<DeviceSummaryDto>(
+                $"{ProtocolConstants.ApiPrefix}/me/workstations",
+                "workstation",
+                cancellationToken);
+
+    /// <summary>This PC's workstation record (found by hostname), whether or not it is assigned to the caller.</summary>
+    private async Task<ApiResult<IReadOnlyList<DeviceSummaryDto>>> GetLocalWorkstationsAsync(CancellationToken ct)
+    {
+        var result = await GetListAsync<DeviceSummaryDto>(
+            $"{ProtocolConstants.ApiPrefix}/workstations", "workstation", ct).ConfigureAwait(false);
+        if (!result.IsSuccess)
+        {
+            result = await GetListAsync<DeviceSummaryDto>(
+                $"{ProtocolConstants.ApiPrefix}/me/workstations", "workstation", ct).ConfigureAwait(false);
+        }
+
+        return Narrow(result, d => IsLocalHostname(d.Hostname));
+    }
+
+    private async Task<HashSet<Guid>> GetLocalDeviceIdsAsync(CancellationToken ct)
+    {
+        var local = await GetLocalWorkstationsAsync(ct).ConfigureAwait(false);
+        return local.Value?.Select(d => d.DeviceId).ToHashSet() ?? [];
+    }
+
+    internal static bool IsLocalHostname(string? hostname)
+    {
+        if (string.IsNullOrWhiteSpace(hostname))
+        {
+            return false;
+        }
+
+        var shortName = hostname.Trim().Split('.')[0];
+        return string.Equals(shortName, Environment.MachineName, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static ApiResult<IReadOnlyList<T>> Narrow<T>(ApiResult<IReadOnlyList<T>> result, Func<T, bool> keep) =>
+        result.IsSuccess && result.Value is not null
+            ? result with { Value = result.Value.Where(keep).ToList() }
+            : result;
 
     public Task<ApiResult<DeviceDetailDto>> GetWorkstationDetailAsync(
         Guid deviceId,
@@ -237,6 +288,26 @@ public sealed class HiveApiClient : IDisposable
         SendJsonAsync<CreateSoftwareProductRequest, SoftwareProductDto>(
             HttpMethod.Post,
             $"{ProtocolConstants.ApiPrefix}/software/products",
+            request,
+            attachBearerToken: true,
+            allowRefreshRetry: true,
+            includeIdempotencyHeader: true,
+            cancellationToken);
+
+    public Task<ApiResult<IReadOnlyList<SoftwareUpdatePolicyDto>>> GetSoftwareUpdatePoliciesAsync(
+        CancellationToken cancellationToken = default) =>
+        GetListAsync<SoftwareUpdatePolicyDto>(
+            $"{ProtocolConstants.ApiPrefix}/software/update-policies",
+            "software update policies",
+            cancellationToken);
+
+    public Task<ApiResult<SetSoftwareUpdatePolicyResponse>> SetSoftwareUpdatePolicyAsync(
+        Guid productId,
+        SetSoftwareUpdatePolicyRequest request,
+        CancellationToken cancellationToken = default) =>
+        SendJsonAsync<SetSoftwareUpdatePolicyRequest, SetSoftwareUpdatePolicyResponse>(
+            HttpMethod.Put,
+            $"{ProtocolConstants.ApiPrefix}/software/products/{productId:D}/update-policy",
             request,
             attachBearerToken: true,
             allowRefreshRetry: true,
@@ -341,40 +412,6 @@ public sealed class HiveApiClient : IDisposable
         GetJsonAsync<DeviceComplianceSummaryDto>(
             $"{ProtocolConstants.ApiPrefix}/workstations/{deviceId:D}/compliance",
             cancellationToken);
-
-    public Task<ApiResult<IReadOnlyList<DeploymentJobDto>>> GetDeploymentsAsync(
-        string? siteId = null,
-        CancellationToken cancellationToken = default)
-    {
-        var path = string.IsNullOrWhiteSpace(siteId)
-            ? $"{ProtocolConstants.ApiPrefix}/deployments"
-            : $"{ProtocolConstants.ApiPrefix}/deployments?siteId={Uri.EscapeDataString(siteId.Trim())}";
-        return GetListAsync<DeploymentJobDto>(path, "deployments", cancellationToken);
-    }
-
-    public Task<ApiResult<DeploymentJobDto>> CreateDeploymentJobAsync(
-        CreateDeploymentJobRequest request,
-        CancellationToken cancellationToken = default) =>
-        SendJsonAsync<CreateDeploymentJobRequest, DeploymentJobDto>(
-            HttpMethod.Post,
-            $"{ProtocolConstants.ApiPrefix}/deployments",
-            request,
-            attachBearerToken: true,
-            allowRefreshRetry: true,
-            includeIdempotencyHeader: true,
-            cancellationToken);
-
-    public Task<ApiResult<bool>> CancelDeploymentJobAsync(
-        Guid jobId,
-        CancellationToken cancellationToken = default) =>
-        SendNoContentAsync(
-            HttpMethod.Post,
-            $"{ProtocolConstants.ApiPrefix}/deployments/{jobId:D}/cancel",
-            new { },
-            attachBearerToken: true,
-            allowRefreshRetry: true,
-            cancellationToken,
-            idempotencyKey: Guid.NewGuid().ToString("N"));
 
     public Task<ApiResult<IReadOnlyList<ComponentReleaseDto>>> GetComponentReleasesAsync(
         CancellationToken cancellationToken = default) =>
@@ -706,6 +743,20 @@ public sealed class HiveApiClient : IDisposable
             idempotencyKey,
             ct);
 
+    /// <summary>Sets a workstation's alias and/or assignment mode ("Automatic" or "Manual").</summary>
+    public Task<ApiResult<WorkstationProfileResponse>> UpdateWorkstationProfileAsync(
+        Guid deviceId,
+        UpdateDeviceProfileRequest request,
+        CancellationToken cancellationToken = default) =>
+        SendJsonAsync<UpdateDeviceProfileRequest, WorkstationProfileResponse>(
+            HttpMethod.Put,
+            $"{ProtocolConstants.ApiPrefix}/workstations/{deviceId:D}/profile",
+            request,
+            attachBearerToken: true,
+            allowRefreshRetry: true,
+            includeIdempotencyHeader: false,
+            cancellationToken);
+
     public async Task<ApiResult<DeviceSummaryDto?>> UpdateWorkstationAssignmentAsync(
         Guid deviceId,
         UpdateAssignmentRequest request,
@@ -902,7 +953,25 @@ public Task<ApiResult<OperationalStatusDto>> GetOperationalStatusAsync(
         var path = query.Count == 0
             ? $"{ProtocolConstants.ApiPrefix}/support/tickets"
             : $"{ProtocolConstants.ApiPrefix}/support/tickets?{string.Join('&', query)}";
-        return GetListAsync<SupportTicketDto>(path, "support tickets", cancellationToken);
+        return RestrictToLocalWorkstation
+            ? GetLocalSupportTicketsAsync(path, cancellationToken)
+            : GetListAsync<SupportTicketDto>(path, "support tickets", cancellationToken);
+    }
+
+    /// <summary>User view: tickets for this PC or reported by the signed-in Windows user.</summary>
+    private async Task<ApiResult<IReadOnlyList<SupportTicketDto>>> GetLocalSupportTicketsAsync(string path, CancellationToken ct)
+    {
+        var ticketsTask = GetListAsync<SupportTicketDto>(path, "support tickets", ct);
+        var localIds = await GetLocalDeviceIdsAsync(ct).ConfigureAwait(false);
+        string? mySid;
+        using (var identity = System.Security.Principal.WindowsIdentity.GetCurrent())
+        {
+            mySid = identity.User?.Value;
+        }
+
+        return Narrow(await ticketsTask.ConfigureAwait(false), t =>
+            (t.DeviceId is { } id && localIds.Contains(id)) ||
+            string.Equals(t.ReporterUserSid, mySid, StringComparison.OrdinalIgnoreCase));
     }
 
     public Task<ApiResult<SupportTicketDto>> GetSupportTicketAsync(
@@ -1248,39 +1317,6 @@ public Task<ApiResult<OperationalStatusDto>> GetOperationalStatusAsync(
 
         return GetTextAsync(path, cancellationToken);
     }
-
-    public Task<ApiResult<IReadOnlyList<ForensicOperationDto>>> GetActiveForensicOperationsAsync(
-        Guid? deviceId = null,
-        CancellationToken cancellationToken = default)
-    {
-        var path = deviceId.HasValue
-            ? $"{ProtocolConstants.ApiPrefix}/operations/active?deviceId={deviceId.Value:D}"
-            : $"{ProtocolConstants.ApiPrefix}/operations/active";
-        return GetListAsync<ForensicOperationDto>(path, "active forensic operations", cancellationToken);
-    }
-
-    public Task<ApiResult<IReadOnlyList<ForensicOperationDto>>> GetForensicOperationHistoryAsync(
-        Guid? deviceId = null,
-        CancellationToken cancellationToken = default)
-    {
-        var path = deviceId.HasValue
-            ? $"{ProtocolConstants.ApiPrefix}/operations/history?deviceId={deviceId.Value:D}"
-            : $"{ProtocolConstants.ApiPrefix}/operations/history";
-        return GetListAsync<ForensicOperationDto>(path, "forensic operation history", cancellationToken);
-    }
-
-    public Task<ApiResult<ForensicOperationDto>> ReleaseForensicOperationLockAsync(
-        Guid operationId,
-        ReleaseOperationLockRequest request,
-        CancellationToken cancellationToken = default) =>
-        SendJsonAsync<ReleaseOperationLockRequest, ForensicOperationDto>(
-            HttpMethod.Post,
-            $"{ProtocolConstants.ApiPrefix}/operations/{operationId:D}/release-lock",
-            request,
-            attachBearerToken: true,
-            allowRefreshRetry: true,
-            includeIdempotencyHeader: true,
-            cancellationToken);
 
     private async Task<ApiResult<TResponse>> UploadMultipartAsync<TResponse>(
         string relativePath,

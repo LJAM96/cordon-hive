@@ -76,6 +76,39 @@ pub fn run_enroll<S: AgentStore, T: AgentTransport>(
     transport: &T,
 ) -> Result<(), String> {
     let parsed = parse_enroll_args(args)?;
+    enroll_device(parsed, config, store, transport)
+}
+
+/// Unattended enrollment with the installer-provided token from config (no-op when none is configured).
+pub fn try_auto_enroll<S: AgentStore + ?Sized, T: AgentTransport + ?Sized>(
+    config: &AgentConfig,
+    store: &S,
+    transport: &T,
+) -> Option<Result<(), String>> {
+    let token = config
+        .enrollment_token
+        .as_deref()
+        .map(str::trim)
+        .filter(|t| !t.is_empty())?;
+    Some(enroll_device(
+        EnrollCliArgs {
+            token: token.to_string(),
+            asset_number: None,
+            api_base_url: None,
+            thumbprint: None,
+        },
+        config,
+        store,
+        transport,
+    ))
+}
+
+fn enroll_device<S: AgentStore + ?Sized, T: AgentTransport + ?Sized>(
+    parsed: EnrollCliArgs,
+    config: &AgentConfig,
+    store: &S,
+    transport: &T,
+) -> Result<(), String> {
     let api_base_url = parsed
         .api_base_url
         .as_deref()

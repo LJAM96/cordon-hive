@@ -31,6 +31,8 @@ pub struct CallerIdentity {
     pub group_sids: Vec<String>,
     /// `DOMAIN\user` when the SID can be resolved locally.
     pub account_name: Option<String>,
+    /// AD display name ("Luke Mulvaney"), read while impersonating the caller.
+    pub display_name: Option<String>,
 }
 
 impl CallerIdentity {
@@ -437,6 +439,9 @@ mod win32_pipe {
         // SAFETY: Valid token handle opened above.
         let _token_guard = unsafe { OwnedHandle::from_raw_handle(token) };
 
+        // The caller's directory display name is read with the caller's own credentials.
+        let display_name = crate::signed_in_users::current_thread_display_name();
+
         // Token queries are done; revert so SID lookups run as the service account, not the caller.
         drop(imp_guard);
 
@@ -486,6 +491,7 @@ mod win32_pipe {
             sid,
             group_sids,
             account_name,
+            display_name,
         })
     }
 

@@ -29,6 +29,21 @@ public sealed record SoftwareProductDto(
     IReadOnlyList<string> ProtectedProcessNames,
     DateTimeOffset CreatedAtUtc);
 
+/// <summary>A tool's update policy: "NotifyOnly" or "ForceUpdate".</summary>
+public sealed record SoftwareUpdatePolicyDto(
+    Guid ProductId,
+    string Policy,
+    string? UpdatedBySid,
+    DateTimeOffset? UpdatedAtUtc);
+
+public sealed record SetSoftwareUpdatePolicyRequest(string Policy);
+
+/// <summary>The saved policy, plus how many PCs were queued or notified straight away for the current release.</summary>
+public sealed record SetSoftwareUpdatePolicyResponse(
+    SoftwareUpdatePolicyDto Policy,
+    int QueuedDeviceCount,
+    int NotifiedDeviceCount);
+
 public sealed record CreateSoftwareProductRequest(
     string Name,
     string Publisher,

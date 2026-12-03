@@ -502,7 +502,8 @@ public sealed partial class SoftwareViewModel : ObservableObject, IAuthStateRese
         string publisher,
         string versionScheme,
         string matchPattern,
-        string? protectedProcessNamesCsv)
+        string? protectedProcessNamesCsv,
+        string updatePolicy = nameof(SoftwareUpdatePolicy.NotifyOnly))
     {
         if (!CanManageCatalogue)
         {
@@ -540,8 +541,59 @@ public sealed partial class SoftwareViewModel : ObservableObject, IAuthStateRese
             return msg;
         }
 
+        var policyNote = string.Empty;
+        if (updatePolicy == nameof(SoftwareUpdatePolicy.ForceUpdate))
+        {
+            var policyResult = await _apiClient.SetSoftwareUpdatePolicyAsync(
+                result.Value.ProductId, new SetSoftwareUpdatePolicyRequest(updatePolicy));
+            policyNote = policyResult.IsSuccess
+                ? " Updates will install automatically."
+                : $" The update policy could not be saved ({policyResult.ErrorMessage}); set it again with Update Policy.";
+        }
+
         await LoadAsync();
-        SetFeedback(InfoBarSeverity.Success, "Product Added", $"Added '{result.Value.Name}' ({result.Value.VersionScheme}).");
+        SetFeedback(InfoBarSeverity.Success, "Product Added", $"Added '{result.Value.Name}' ({result.Value.VersionScheme}).{policyNote}");
+        return null;
+    }
+
+    /// <summary>The tool's update policy ("NotifyOnly" or "ForceUpdate"); NotifyOnly if it can't be read.</summary>
+    public async Task<string> GetUpdatePolicyAsync(Guid productId)
+    {
+        var result = await _apiClient.GetSoftwareUpdatePoliciesAsync();
+        return result.Value?.FirstOrDefault(p => p.ProductId == productId)?.Policy
+               ?? nameof(SoftwareUpdatePolicy.NotifyOnly);
+    }
+
+    public async Task<string?> SetUpdatePolicyAsync(Guid productId, string policy)
+    {
+        if (!CanManageCatalogue)
+        {
+            const string denied = "Only SoftwareAdmin or Administrator roles can change update policies.";
+            SetFeedback(InfoBarSeverity.Error, "Permission Denied", denied);
+            return denied;
+        }
+
+        var result = await _apiClient.SetSoftwareUpdatePolicyAsync(productId, new SetSoftwareUpdatePolicyRequest(policy));
+        if (!result.IsSuccess || result.Value is null)
+        {
+            return result.ErrorMessage ?? "Unable to save the update policy.";
+        }
+
+        var name = Products.FirstOrDefault(p => p.ProductId == productId)?.Name ?? "The tool";
+        var saved = result.Value;
+        var detail = saved.Policy.Policy == nameof(SoftwareUpdatePolicy.ForceUpdate)
+            ? $"{name} will update automatically on lab PCs running an older version."
+            : $"Users of lab PCs running an older version of {name} will be told to update from Software Centre.";
+        if (saved.QueuedDeviceCount > 0)
+        {
+            detail += $" {saved.QueuedDeviceCount} PC(s) queued for the approved version now.";
+        }
+        else if (saved.NotifiedDeviceCount > 0)
+        {
+            detail += $" {saved.NotifiedDeviceCount} PC(s) notified now.";
+        }
+
+        SetFeedback(InfoBarSeverity.Success, "Update Policy Saved", detail);
         return null;
     }
 

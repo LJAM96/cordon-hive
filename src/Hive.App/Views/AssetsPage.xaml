@@ -90,7 +90,6 @@
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
                             <ComboBox
                                 Grid.Column="0"
@@ -113,13 +112,6 @@
                                 ItemsSource="{x:Bind ViewModel.ConditionFilterOptions}"
                                 SelectedItem="{x:Bind ViewModel.SelectedConditionFilter, Mode=TwoWay}"
                                 AutomationProperties.Name="Filter Assets by Condition" />
-                            <ComboBox
-                                Grid.Column="3"
-                                Header="Site"
-                                HorizontalAlignment="Stretch"
-                                ItemsSource="{x:Bind ViewModel.SiteFilterOptions, Mode=OneWay}"
-                                SelectedItem="{x:Bind ViewModel.SelectedSiteFilter, Mode=TwoWay}"
-                                AutomationProperties.Name="Filter Assets by Site" />
                         </Grid>
 
                         <ui:EmptyStatePanel
@@ -155,10 +147,6 @@
                                             </StackPanel>
 
                                             <StackPanel Orientation="Horizontal" Spacing="12">
-                                                <TextBlock Style="{ThemeResource CaptionTextBlockStyle}">
-                                                    <Run Text="Site: " />
-                                                    <Run Text="{x:Bind SiteId}" />
-                                                </TextBlock>
                                                 <TextBlock Style="{ThemeResource CaptionTextBlockStyle}">
                                                     <Run Text="Location: " />
                                                     <Run Text="{x:Bind LocationLabel}" />
@@ -401,12 +389,6 @@
                                 ItemsSource="{x:Bind ViewModel.CategoryOptions}"
                                 SelectedItem="{x:Bind ViewModel.SelectedCategory, Mode=TwoWay}"
                                 AutomationProperties.Name="New Asset Category" />
-
-                            <TextBox
-                                Header="Site ID"
-                                PlaceholderText="e.g. site-a"
-                                Text="{x:Bind ViewModel.NewSiteId, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                AutomationProperties.Name="New Asset Site ID" />
 
                             <Grid ColumnSpacing="10">
                                 <Grid.ColumnDefinitions>

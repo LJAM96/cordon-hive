@@ -4,7 +4,7 @@ use chrono::{DateTime, Utc};
 use hive_protocol::constants::IPC_PROTOCOL_VERSION;
 use hive_protocol::dto::{
     AgentUserSessionRequest, IpcAgentStatusResponse, IpcEnvelope, IpcHelloRequest,
-    IpcHelloResponse, IpcProtectionLockRequest, IpcProtectionLockResponse,
+    IpcHelloResponse, IpcProtectionLockResponse,
     IpcResilienceStatusResponse, IpcUserSessionResponse,
 };
 use hive_protocol::ipc::{deserialize_payload, serialize_payload};
@@ -133,6 +133,7 @@ impl<S: AgentStore + ?Sized> AgentIpcHandler<S> {
             user_sid: caller.sid.clone(),
             account_name: caller.account_name.clone(),
             group_sids: caller.group_sids.clone(),
+            display_name: caller.display_name.clone(),
         };
 
         match (broker.requester)(Some(&thumbprint), &request) {
@@ -290,72 +291,6 @@ impl<S: AgentStore + ?Sized> AgentIpcHandler<S> {
         self.reply_ok(req, &resp)
     }
 
-    fn handle_set_protection_lock(&self, req: &IpcEnvelope, caller_sid: &str) -> IpcEnvelope {
-        let parsed: IpcProtectionLockRequest = match deserialize_payload(&req.payload_json) {
-            Ok(v) => v,
-            Err(err) => {
-                return make_error_envelope(
-                    &req.correlation_id,
-                    "INVALID_PAYLOAD",
-                    &format!("Invalid protection lock payload: {err}"),
-                );
-            }
-        };
-
-        let reason_trimmed = parsed.reason_code.trim().to_string();
-        if parsed.enable && reason_trimmed.is_empty() {
-            return make_error_envelope(
-                &req.correlation_id,
-                "INVALID_PAYLOAD",
-                "reasonCode is required when enabling protection lock.",
-            );
-        }
-
-        let now = Utc::now();
-        // Always derive caller SID from OS impersonation, ignoring any client-supplied claims.
-        let lock_record = MaintenanceLockRecord {
-            manual_protected_mode: parsed.enable,
-            reason_code: reason_trimmed.clone(),
-            locked_by_sid: Some(caller_sid.to_string()),
-            updated_utc: Some(now),
-        };
-
-        if let Ok(json) = serde_json::to_string(&lock_record)
-            && let Err(err) = self
-                .store
-                .save_sync_cursor(MAINTENANCE_LOCK_CURSOR_KEY, &json, now)
-        {
-            return make_error_envelope(
-                &req.correlation_id,
-                "INTERNAL_ERROR",
-                &format!("Failed to persist protection lock: {err}"),
-            );
-        }
-
-        if let Ok(Some(mut state)) = self.store.get_device_state() {
-            state.protected_mode_active = parsed.enable;
-            state.updated_at_utc = now;
-            let _ = self.store.save_device_state(&state);
-        }
-
-        self.runtime_state.set_protection_lock(
-            parsed.enable,
-            if parsed.enable {
-                Some(reason_trimmed.clone())
-            } else {
-                None
-            },
-        );
-
-        let resp = IpcProtectionLockResponse {
-            protected_mode_active: parsed.enable,
-            reason_code: reason_trimmed,
-            locked_by_sid: Some(caller_sid.to_string()),
-            updated_utc: Some(now),
-        };
-        self.reply_ok(req, &resp)
-    }
-
     fn handle_get_resilience_status(&self, req: &IpcEnvelope) -> IpcEnvelope {
         let now = Utc::now();
         let queue_health = match self.store.get_queue_health(now) {
@@ -428,7 +363,6 @@ impl<S: AgentStore + ?Sized> IpcRequestHandler for AgentIpcHandler<S> {
             "get_status" => self.handle_get_status(&request),
             "get_local_telemetry" => self.handle_get_local_telemetry(&request),
             "get_protection_lock" => self.handle_get_protection_lock(&request),
-            "set_protection_lock" => self.handle_set_protection_lock(&request, caller_sid),
             "get_resilience_status" => self.handle_get_resilience_status(&request),
             REQUEST_USER_SESSION_MESSAGE => make_error_envelope(
                 &request.correlation_id,
@@ -590,7 +524,7 @@ mod tests {
                 <= 80
         );
 
-        // 4. get_resilience_status unblocked initially, then blocked after set_protection_lock
+        // 4. get_resilience_status is never blocked (Protected Forensic Work Mode was removed)
         let res1 =
             NamedPipeClient::send_request(&pipe_name, &req("get_resilience_status", "{}".into()))
                 .unwrap();
@@ -598,49 +532,8 @@ mod tests {
             serde_json::from_str(&res1.payload_json).unwrap();
         assert!(!res1_body.privileged_work_blocked);
 
-        // Include spoofed SID claim in JSON to prove server ignores it and uses OS caller SID.
-        let lock_payload =
-            r#"{"enable":true,"reasonCode":"maint-window","lockedBySid":"S-1-5-18-SPOOFED"}"#
-                .to_string();
-        let set_lock =
-            NamedPipeClient::send_request(&pipe_name, &req("set_protection_lock", lock_payload))
-                .unwrap();
-        let set_lock_body: IpcProtectionLockResponse =
-            serde_json::from_str(&set_lock.payload_json).unwrap();
-        assert!(set_lock_body.protected_mode_active);
-        assert_eq!(
-            set_lock_body.locked_by_sid.as_deref(),
-            Some(hello_body.authenticated_caller_sid.as_str())
-        );
-
-        let get_lock =
-            NamedPipeClient::send_request(&pipe_name, &req("get_protection_lock", "{}".into()))
-                .unwrap();
-        let get_lock_body: IpcProtectionLockResponse =
-            serde_json::from_str(&get_lock.payload_json).unwrap();
-        assert!(get_lock_body.protected_mode_active);
-        assert_eq!(get_lock_body.reason_code, "maint-window");
-
-        // Verify C# MaintenanceLock JSON schema compatibility ("manualProtectedMode")
-        let cursor_raw = store
-            .get_sync_cursor(MAINTENANCE_LOCK_CURSOR_KEY)
-            .unwrap()
-            .unwrap();
-        assert!(cursor_raw.contains("manualProtectedMode"));
-        let csharp_lock_json = r#"{"manualProtectedMode":true,"reasonCode":"cs-lock","lockedBySid":"S-1-5-18","updatedUtc":"2026-11-29T00:00:00Z"}"#;
-        let parsed_cs: MaintenanceLockRecord = serde_json::from_str(csharp_lock_json).unwrap();
-        assert!(parsed_cs.manual_protected_mode);
-        assert_eq!(parsed_cs.reason_code, "cs-lock");
-
-        let res2 =
-            NamedPipeClient::send_request(&pipe_name, &req("get_resilience_status", "{}".into()))
-                .unwrap();
-        let res2_body: IpcResilienceStatusResponse =
-            serde_json::from_str(&res2.payload_json).unwrap();
-        assert!(res2_body.privileged_work_blocked);
-
         // 5. Unsupported message types
-        for unsupported in ["request_eligible_update", "broker_install"] {
+        for unsupported in ["request_eligible_update", "broker_install", "set_protection_lock"] {
             let err_env =
                 NamedPipeClient::send_request(&pipe_name, &req(unsupported, "{}".into())).unwrap();
             assert_eq!(err_env.message_type, "error");

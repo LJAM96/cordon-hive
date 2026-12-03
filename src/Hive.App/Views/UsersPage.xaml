@@ -97,7 +97,6 @@
                                 </StackPanel>
 
                                 <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
-                                    <TextBlock Text="{x:Bind SiteScopeSummary}" Style="{ThemeResource CaptionTextBlockStyle}" />
                                     <TextBlock Text="{x:Bind AssignedWorkstationsSummary}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" TextTrimming="CharacterEllipsis" />
                                     <TextBlock Text="{x:Bind ActiveSessionsSummary}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" TextTrimming="CharacterEllipsis" />
                                 </StackPanel>

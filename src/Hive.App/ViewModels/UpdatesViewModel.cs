@@ -3,52 +3,11 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Hive.App.Services;
 using Hive.Contracts;
-using Hive.Domain.Deployments;
 using Hive.Domain.Identity;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
 namespace Hive.App.ViewModels;
-
-public sealed class ApplicableUpdateItemViewModel
-{
-    public ApplicableUpdateItemViewModel(DeploymentJobDto job, DeploymentTargetDto target)
-    {
-        JobId = job.JobId;
-        ProductName = job.ProductName;
-        Version = job.Version;
-        Hostname = target.Hostname;
-        State = target.State;
-        IsPendingReboot = string.Equals(target.State, nameof(DeploymentState.PendingReboot), StringComparison.OrdinalIgnoreCase);
-        ProgressPercent = target.State switch
-        {
-            nameof(DeploymentState.Pending) => 10.0,
-            nameof(DeploymentState.Staged) => 30.0,
-            nameof(DeploymentState.Downloading) => 50.0,
-            nameof(DeploymentState.Installing) => 75.0,
-            nameof(DeploymentState.Verifying) => 90.0,
-            nameof(DeploymentState.PendingReboot) => 95.0,
-            nameof(DeploymentState.Verified) => 100.0,
-            _ => 0.0
-        };
-        HeaderText = $"{job.ProductName} {job.Version} · {target.Hostname}";
-        StatusSummaryText = $"{target.State} · {job.Policy} · {(string.IsNullOrWhiteSpace(target.LastMessage) ? target.LastReasonCode ?? "Awaiting safe window" : target.LastMessage)}";
-        UpdatedLocalText = $"Updated {target.UpdatedUtc.ToLocalTime():g}";
-        AccessibilityName = $"{HeaderText}, {StatusSummaryText}";
-    }
-
-    public Guid JobId { get; }
-    public string ProductName { get; }
-    public string Version { get; }
-    public string Hostname { get; }
-    public string State { get; }
-    public bool IsPendingReboot { get; }
-    public double ProgressPercent { get; }
-    public string HeaderText { get; }
-    public string StatusSummaryText { get; }
-    public string UpdatedLocalText { get; }
-    public string AccessibilityName { get; }
-}
 
 public sealed class ComponentReleaseItemViewModel
 {
@@ -174,19 +133,7 @@ public sealed partial class UpdatesViewModel : ObservableObject, IAuthStateReset
     [NotifyPropertyChangedFor(nameof(CanResumeSelectedRing))]
     [NotifyPropertyChangedFor(nameof(CanApproveSelectedComponentRelease))]
     [NotifyPropertyChangedFor(nameof(CanRevokeSelectedComponentRelease))]
-    [NotifyCanExecuteChangedFor(nameof(EnableProtectionLockCommand))]
-    [NotifyCanExecuteChangedFor(nameof(DisableProtectionLockCommand))]
-    [NotifyCanExecuteChangedFor(nameof(ToggleProtectionLockCommand))]
     public partial bool IsBusy { get; set; }
-
-    [ObservableProperty]
-    public partial bool HasPendingReboot { get; set; }
-
-    [ObservableProperty]
-    public partial string ApplicableUpdatesEmptyMessage { get; set; } = "No pending software updates for your workstations.";
-
-    [ObservableProperty]
-    public partial Visibility EmptyApplicableUpdatesVisibility { get; set; } = Visibility.Visible;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ComponentLifecycleVisibility))]
@@ -205,47 +152,6 @@ public sealed partial class UpdatesViewModel : ObservableObject, IAuthStateReset
     [NotifyPropertyChangedFor(nameof(CanPauseSelectedRing))]
     [NotifyPropertyChangedFor(nameof(CanResumeSelectedRing))]
     public partial UpdateRingItemViewModel? SelectedUpdateRing { get; set; }
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CanEnableLock))]
-    [NotifyPropertyChangedFor(nameof(CanDisableLock))]
-    [NotifyPropertyChangedFor(nameof(CanToggleLock))]
-    [NotifyCanExecuteChangedFor(nameof(EnableProtectionLockCommand))]
-    [NotifyCanExecuteChangedFor(nameof(DisableProtectionLockCommand))]
-    [NotifyCanExecuteChangedFor(nameof(ToggleProtectionLockCommand))]
-    public partial bool IsIpcAvailable { get; set; }
-
-    [ObservableProperty]
-    public partial string IpcStatusTitle { get; set; } = "Checking Local Agent IPC...";
-
-    [ObservableProperty]
-    public partial string IpcStatusMessage { get; set; } = $"Connecting to {LocalAgentIpcClient.DefaultPipeName}...";
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ProtectedModeHeadline))]
-    [NotifyPropertyChangedFor(nameof(ProtectedModeGlyph))]
-    [NotifyPropertyChangedFor(nameof(ToggleActionLabel))]
-    [NotifyPropertyChangedFor(nameof(CanEnableLock))]
-    [NotifyPropertyChangedFor(nameof(CanDisableLock))]
-    [NotifyCanExecuteChangedFor(nameof(EnableProtectionLockCommand))]
-    [NotifyCanExecuteChangedFor(nameof(DisableProtectionLockCommand))]
-    [NotifyCanExecuteChangedFor(nameof(ToggleProtectionLockCommand))]
-    public partial bool ProtectedModeActive { get; set; }
-
-    [ObservableProperty]
-    public partial string ReasonCode { get; set; } = "Unavailable";
-
-    [ObservableProperty]
-    public partial string LockedBySid { get; set; } = "None";
-
-    [ObservableProperty]
-    public partial string UpdatedUtcDisplay { get; set; } = "Never";
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CanEnableLock))]
-    [NotifyCanExecuteChangedFor(nameof(EnableProtectionLockCommand))]
-    [NotifyCanExecuteChangedFor(nameof(ToggleProtectionLockCommand))]
-    public partial string ReasonCodeInput { get; set; } = "forensic_examination_active";
 
     [ObservableProperty]
     public partial string LastRefreshedLocalText { get; set; } = "Never";
@@ -274,7 +180,6 @@ public sealed partial class UpdatesViewModel : ObservableObject, IAuthStateReset
     [ObservableProperty]
     public partial Visibility EmptyAttemptsVisibility { get; set; } = Visibility.Visible;
 
-    public ObservableCollection<ApplicableUpdateItemViewModel> MyApplicableUpdates { get; } = [];
     public ObservableCollection<ComponentReleaseItemViewModel> ComponentReleases { get; } = [];
     public ObservableCollection<UpdateRingItemViewModel> UpdateRings { get; } = [];
     public ObservableCollection<ComponentRolloutAttemptItemViewModel> ComponentRolloutAttempts { get; } = [];
@@ -314,51 +219,12 @@ public sealed partial class UpdatesViewModel : ObservableObject, IAuthStateReset
 
     public void ClearSensitiveState()
     {
-        MyApplicableUpdates.Clear();
-        HasPendingReboot = false;
-        EmptyApplicableUpdatesVisibility = Visibility.Visible;
-        ApplicableUpdatesEmptyMessage = "Sign in to check applicable workstation software updates.";
         CanManageComponentLifecycle = false;
         ClearLifecycleCollections();
         SelectedComponentRelease = null;
         SelectedUpdateRing = null;
         OnPropertyChanged(nameof(SignedInAccountSummary));
     }
-
-    public bool CanEnableLock =>
-        !IsBusy &&
-        IsIpcAvailable &&
-        !ProtectedModeActive &&
-        !string.IsNullOrWhiteSpace(ReasonCodeInput);
-
-    public bool CanDisableLock =>
-        !IsBusy &&
-        IsIpcAvailable &&
-        ProtectedModeActive;
-
-    public bool CanToggleLock =>
-        !IsBusy &&
-        IsIpcAvailable &&
-        (ProtectedModeActive || !string.IsNullOrWhiteSpace(ReasonCodeInput));
-
-    public string ProtectedModeHeadline => !IsIpcAvailable
-        ? "UNKNOWN — Fail-Closed (Local Agent Unreachable)"
-        : ProtectedModeActive
-            ? "ACTIVE — Protected Forensic Work Mode"
-            : "INACTIVE — Standard Workload Safety Guard";
-
-    public string ProtectedModeGlyph => !IsIpcAvailable
-        ? "\uE7BA"
-        : ProtectedModeActive
-            ? "\uE72E"
-            : "\uE785";
-
-    public string ToggleActionLabel => ProtectedModeActive
-        ? "Disable Protection Lock"
-        : "Enable Protection Lock";
-
-    public string FailClosedPolicySummary =>
-        "Fail-closed deployment guarantee: Software deployments are automatically deferred whenever Protected Forensic Work Mode is active, local protection state is unknown, a protected forensic process is running, system disk free space is below the safety threshold (max of 2 GiB or 3x package size), or no valid server lease exists. Cordon Hive never terminates active forensic workloads and never triggers automatic reboots.";
 
     public string SignedInAccountSummary => _mainViewModel.CurrentUser is { } user
         ? $"Signed in: {user.DisplayName} ({user.UserSid})"
@@ -381,15 +247,6 @@ public sealed partial class UpdatesViewModel : ObservableObject, IAuthStateReset
             _hasCompletedInitialLoad = true;
         }
 
-        OnPropertyChanged(nameof(CanEnableLock));
-        OnPropertyChanged(nameof(CanDisableLock));
-        OnPropertyChanged(nameof(CanToggleLock));
-    }
-
-    partial void OnIsIpcAvailableChanged(bool value)
-    {
-        OnPropertyChanged(nameof(ProtectedModeHeadline));
-        OnPropertyChanged(nameof(ProtectedModeGlyph));
     }
 
     [RelayCommand]
@@ -403,15 +260,10 @@ public sealed partial class UpdatesViewModel : ObservableObject, IAuthStateReset
         {
             UpdateRoleCapabilities();
 
-            var ipcTask = _ipcClient.GetProtectionLockAsync();
-            var applicableTask = LoadApplicableUpdatesAsync();
-            Task lifecycleTask = CanManageComponentLifecycle
+            await (CanManageComponentLifecycle
                 ? LoadComponentLifecycleAsync()
-                : ResetNonAdminLifecycleAsync();
+                : ResetNonAdminLifecycleAsync());
 
-            await Task.WhenAll(ipcTask, applicableTask, lifecycleTask);
-
-            ApplyIpcResult(ipcTask.Result);
             LastRefreshedLocalText = $"Updated {DateTimeOffset.Now:g}";
             OnPropertyChanged(nameof(SignedInAccountSummary));
         }
@@ -442,72 +294,6 @@ public sealed partial class UpdatesViewModel : ObservableObject, IAuthStateReset
         ClearLifecycleCollections();
         LifecycleStatusText = "Component lifecycle controls restricted to Administrators and Software Admins.";
         return Task.CompletedTask;
-    }
-
-    private async Task LoadApplicableUpdatesAsync()
-    {
-        if (!_mainViewModel.IsSignedIn && !_apiClient.HasStoredSession)
-        {
-            MyApplicableUpdates.Clear();
-            HasPendingReboot = false;
-            EmptyApplicableUpdatesVisibility = Visibility.Visible;
-            ApplicableUpdatesEmptyMessage = "Sign in to inspect pending workstation updates.";
-            return;
-        }
-
-        try
-        {
-            var myWorkstationsTask = _apiClient.GetMyWorkstationsAsync();
-            var deploymentsTask = _apiClient.GetDeploymentsAsync();
-            await Task.WhenAll(myWorkstationsTask, deploymentsTask);
-
-            var ownedIds = new HashSet<Guid>();
-            if (myWorkstationsTask.Result.IsSuccess && myWorkstationsTask.Result.Value is not null)
-            {
-                foreach (var ws in myWorkstationsTask.Result.Value)
-                {
-                    ownedIds.Add(ws.DeviceId);
-                }
-            }
-
-            var localMachineName = Environment.MachineName;
-            MyApplicableUpdates.Clear();
-            if (deploymentsTask.Result.IsSuccess && deploymentsTask.Result.Value is not null)
-            {
-                foreach (var job in deploymentsTask.Result.Value.OrderByDescending(j => j.CreatedUtc))
-                {
-                    foreach (var target in job.Targets)
-                    {
-                        var matchesWorkstation = ownedIds.Contains(target.DeviceId) ||
-                                                 string.Equals(target.Hostname, localMachineName, StringComparison.OrdinalIgnoreCase);
-                        if (!matchesWorkstation)
-                        {
-                            continue;
-                        }
-
-                        var terminal = string.Equals(target.State, nameof(DeploymentState.Verified), StringComparison.OrdinalIgnoreCase) ||
-                                       string.Equals(target.State, nameof(DeploymentState.Cancelled), StringComparison.OrdinalIgnoreCase);
-                        if (!terminal)
-                        {
-                            MyApplicableUpdates.Add(new ApplicableUpdateItemViewModel(job, target));
-                        }
-                    }
-                }
-            }
-
-            HasPendingReboot = MyApplicableUpdates.Any(u => u.IsPendingReboot);
-            EmptyApplicableUpdatesVisibility = MyApplicableUpdates.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-            ApplicableUpdatesEmptyMessage = MyApplicableUpdates.Count == 0
-                ? "No pending software deployments for your assigned or local workstations."
-                : string.Empty;
-        }
-        catch (Exception)
-        {
-            MyApplicableUpdates.Clear();
-            HasPendingReboot = false;
-            EmptyApplicableUpdatesVisibility = Visibility.Visible;
-            ApplicableUpdatesEmptyMessage = "Unable to query applicable updates right now.";
-        }
     }
 
     [RelayCommand]
@@ -610,59 +396,6 @@ public sealed partial class UpdatesViewModel : ObservableObject, IAuthStateReset
 
             await LoadComponentLifecycleAsync();
             SetFeedback(InfoBarSeverity.Success, "Component Release Revoked", $"Revoked {SelectedComponentRelease?.HeaderText ?? "release"}.");
-        }
-        finally
-        {
-            IsBusy = false;
-        }
-    }
-
-    [RelayCommand(CanExecute = nameof(CanEnableLock))]
-    private Task EnableProtectionLockAsync() => SetProtectionLockAsync(enable: true);
-
-    [RelayCommand(CanExecute = nameof(CanDisableLock))]
-    private Task DisableProtectionLockAsync() => SetProtectionLockAsync(enable: false);
-
-    [RelayCommand(CanExecute = nameof(CanToggleLock))]
-    private Task ToggleProtectionLockAsync() => SetProtectionLockAsync(enable: !ProtectedModeActive);
-
-    public async Task SetProtectionLockAsync(bool enable)
-    {
-        var effectiveReason = string.IsNullOrWhiteSpace(ReasonCodeInput)
-            ? (enable ? "manual_forensic_lock" : "manual_forensic_lock_cleared")
-            : ReasonCodeInput.Trim();
-
-        if (enable && string.IsNullOrWhiteSpace(ReasonCodeInput))
-        {
-            SetFeedback(
-                InfoBarSeverity.Warning,
-                "Reason Code Required",
-                "Enter a reason code before enabling Protected Forensic Work Mode.");
-            return;
-        }
-
-        IsBusy = true;
-        try
-        {
-            var result = await _ipcClient.SetProtectionLockAsync(enable, effectiveReason);
-            ApplyIpcResult(result);
-
-            if (!result.IsAvailable || result.Value is null)
-            {
-                SetFeedback(
-                    InfoBarSeverity.Error,
-                    "Protection Lock Update Failed",
-                    result.StatusMessage);
-                return;
-            }
-
-            LastRefreshedLocalText = $"Updated {DateTimeOffset.Now:g}";
-            SetFeedback(
-                InfoBarSeverity.Success,
-                result.Value.ProtectedModeActive ? "Protection Lock Enabled" : "Protection Lock Disabled",
-                result.Value.ProtectedModeActive
-                    ? $"Protected Forensic Work Mode is active ({result.Value.ReasonCode}). Deployments will defer safely without terminating active workloads or rebooting."
-                    : $"Protected Forensic Work Mode is inactive ({result.Value.ReasonCode}). Standard Workload Safety Guard checks remain enforced.");
         }
         finally
         {
@@ -776,37 +509,6 @@ public sealed partial class UpdatesViewModel : ObservableObject, IAuthStateReset
         foreach (var item in items)
         {
             target.Add(item);
-        }
-    }
-
-    private void ApplyIpcResult(LocalIpcResult<IpcProtectionLockResponse> result)
-    {
-        if (!result.IsAvailable || result.Value is null)
-        {
-            IsIpcAvailable = false;
-            ProtectedModeActive = false;
-            IpcStatusTitle = "Local Agent IPC Unavailable (Fail-Closed)";
-            IpcStatusMessage = result.StatusMessage;
-            ReasonCode = "protection_state_unknown";
-            LockedBySid = "Unavailable";
-            UpdatedUtcDisplay = "Unavailable";
-            return;
-        }
-
-        var state = result.Value;
-        IsIpcAvailable = true;
-        ProtectedModeActive = state.ProtectedModeActive;
-        IpcStatusTitle = "Local Agent Connected (IPC)";
-        IpcStatusMessage = $"Connected to {LocalAgentIpcClient.DefaultPipeName}.";
-        ReasonCode = string.IsNullOrWhiteSpace(state.ReasonCode) ? "none" : state.ReasonCode;
-        LockedBySid = string.IsNullOrWhiteSpace(state.LockedBySid) ? "Not locked" : state.LockedBySid;
-        UpdatedUtcDisplay = state.UpdatedUtc is { } updated
-            ? $"{updated.ToLocalTime():g} (UTC {updated:u})"
-            : "Never";
-
-        if (state.ProtectedModeActive && !string.IsNullOrWhiteSpace(state.ReasonCode))
-        {
-            ReasonCodeInput = state.ReasonCode;
         }
     }
 

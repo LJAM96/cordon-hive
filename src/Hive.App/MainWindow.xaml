@@ -54,17 +54,6 @@
                     VerticalAlignment="Center" />
             </StackPanel>
 
-            <ComboBox
-                x:Name="SiteScopeComboBox"
-                Grid.Column="1"
-                MinWidth="130"
-                MaxWidth="200"
-                ItemsSource="{x:Bind ViewModel.AvailableSites, Mode=OneWay}"
-                SelectedItem="{x:Bind ViewModel.SelectedSiteScope, Mode=TwoWay}"
-                VerticalAlignment="Center"
-                ToolTipService.ToolTip="Authorized site scope filter"
-                AutomationProperties.Name="Authorized Site Scope Selector" />
-
             <AutoSuggestBox
                 x:Name="GlobalSearchBox"
                 Grid.Column="2"
@@ -111,11 +100,12 @@
                         <MenuFlyoutItem Text="{x:Bind ViewModel.SignedInUserSummary, Mode=OneWay}" IsEnabled="False" />
                         <MenuFlyoutItem Text="{x:Bind ViewModel.ScopeSummaryText, Mode=OneWay}" IsEnabled="False" />
                         <MenuFlyoutSeparator />
-                        <MenuFlyoutItem Text="{x:Bind ViewModel.SignInButtonLabel, Mode=OneWay}" Click="AccountSignInMenuItem_Click" />
-                        <MenuFlyoutItem Text="Change Password" Click="AccountChangePasswordMenuItem_Click" />
+                        <ToggleMenuFlyoutItem
+                            Text="User View (this PC only)"
+                            IsChecked="{x:Bind ViewModel.IsUserView, Mode=TwoWay}"
+                            Visibility="{x:Bind ViewModel.CanSwitchToUserView, Mode=OneWay}"
+                            AutomationProperties.Name="User View" />
                         <MenuFlyoutItem Text="Settings (Ctrl+,)" Click="AccountSettingsMenuItem_Click" />
-                        <MenuFlyoutSeparator />
-                        <MenuFlyoutItem Text="Sign Out" Click="AccountSignOutMenuItem_Click" IsEnabled="{x:Bind ViewModel.CanSignOut, Mode=OneWay}" />
                         <MenuFlyoutSeparator />
                         <MenuFlyoutItem Text="Exit Cordon Hive" Click="AccountExitMenuItem_Click" />
                     </MenuFlyout>
@@ -152,27 +142,12 @@
                         <InfoBar.ActionButton>
                             <Button
                                 x:Name="BannerActionButton"
-                                Content="{x:Bind ViewModel.BannerActionLabel, Mode=OneWay}"
+                                Content="Retry"
                                 Click="BannerActionButton_Click"
-                                AutomationProperties.Name="{x:Bind ViewModel.BannerActionLabel, Mode=OneWay}" />
+                                AutomationProperties.Name="Retry" />
                         </InfoBar.ActionButton>
                     </InfoBar>
 
-                    <InfoBar
-                        x:Name="MustChangePasswordInfoBar"
-                        Severity="Warning"
-                        IsClosable="False"
-                        IsOpen="{x:Bind ViewModel.MustChangePasswordBanner, Mode=OneWay}"
-                        Title="Password Change Required"
-                        Message="You signed in with a temporary password. Update your password before continuing normal operations."
-                        AutomationProperties.Name="Password Change Required Banner">
-                        <InfoBar.ActionButton>
-                            <Button
-                                Content="Change Password"
-                                Click="ChangePasswordBannerButton_Click"
-                                AutomationProperties.Name="Change Password" />
-                        </InfoBar.ActionButton>
-                    </InfoBar>
                 </StackPanel>
 
                 <Frame

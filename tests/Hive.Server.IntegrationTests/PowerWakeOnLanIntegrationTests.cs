@@ -380,6 +380,72 @@ public sealed class PowerWakeOnLanIntegrationTests
         approveResp.EnsureSuccessStatusCode();
     }
 
+    [Fact]
+    public async Task AutoApproval_ApprovesWiredCapabilities_AsTargetAndRelay_AndWakeSucceeds()
+    {
+        await using var factory = new HiveServerFactory { AutoApproveWakeCapabilities = true };
+        using var admin = factory.CreateUserClient("S-1-5-21-admin-auto", "Administrator", "site-a");
+
+        var target = await EnrollDeviceAsync(factory, admin, "site-a", "WS-AUTO-TGT", "THUMB-AUTO-TGT");
+        using var targetClient = factory.CreateDeviceClient("THUMB-AUTO-TGT");
+        var relay = await EnrollDeviceAsync(factory, admin, "site-a", "WS-AUTO-REL", "THUMB-AUTO-REL");
+        using var relayClient = factory.CreateDeviceClient("THUMB-AUTO-REL");
+        await SendHeartbeatAsync(relayClient, "WS-AUTO-REL");
+
+        foreach (var (client, mac) in new[] { (targetClient, "AA:BB:CC:00:00:01"), (relayClient, "AA:BB:CC:00:00:02") })
+        {
+            var resp = await client.PutAsJsonAsync(
+                "/api/v1/agent/wake-capability",
+                new ReportWakeCapabilityRequest("Ethernet", mac, "10.40.0.0/24", "10.40.0.255", "Supported", "Supported", "Supported", true));
+            Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
+            var dto = (await resp.Content.ReadFromJsonAsync<WakeCapabilityDto>())!;
+            Assert.True(dto.IsApproved);
+            Assert.True(dto.IsApprovedRelay);
+            Assert.Equal("auto-approval", dto.ApprovedBySid);
+        }
+
+        var wake = await admin.PostAsJsonAsync(
+            $"/api/v1/workstations/{target.DeviceId:D}/wake",
+            new CreateWakeRequest("Morning imaging"));
+        Assert.True(wake.IsSuccessStatusCode, await wake.Content.ReadAsStringAsync());
+        var created = (await wake.Content.ReadFromJsonAsync<WakeRequestDto>())!;
+        Assert.Equal(relay.DeviceId, created.AssignedRelayDeviceId);
+
+        // A moved device (new subnet) is re-approved automatically for its new network.
+        var moved = await targetClient.PutAsJsonAsync(
+            "/api/v1/agent/wake-capability",
+            new ReportWakeCapabilityRequest("Ethernet", "AA:BB:CC:00:00:01", "10.41.0.0/24", "10.41.0.255", "Supported", "Supported", "Supported", true));
+        var movedDto = (await moved.Content.ReadFromJsonAsync<WakeCapabilityDto>())!;
+        Assert.True(movedDto.IsApproved);
+        Assert.Equal("10.41.0.0/24", movedDto.SubnetCidr);
+    }
+
+    [Fact]
+    public async Task AutoApproval_NeverApprovesWireless_AndIsOffByDefault()
+    {
+        await using (var factory = new HiveServerFactory { AutoApproveWakeCapabilities = true })
+        {
+            using var admin = factory.CreateUserClient("S-1-5-21-admin-auto", "Administrator", "site-a");
+            await EnrollDeviceAsync(factory, admin, "site-a", "WS-AUTO-WIFI", "THUMB-AUTO-WIFI");
+            using var wifi = factory.CreateDeviceClient("THUMB-AUTO-WIFI");
+            var resp = await wifi.PutAsJsonAsync(
+                "/api/v1/agent/wake-capability",
+                new ReportWakeCapabilityRequest("Wi-Fi", "AA:BB:CC:00:00:03", "10.40.0.0/24", "10.40.0.255", "Supported", "Supported", "Supported", false));
+            Assert.False((await resp.Content.ReadFromJsonAsync<WakeCapabilityDto>())!.IsApproved);
+        }
+
+        await using (var factory = new HiveServerFactory())
+        {
+            using var admin = factory.CreateUserClient("S-1-5-21-admin-auto", "Administrator", "site-a");
+            await EnrollDeviceAsync(factory, admin, "site-a", "WS-MANUAL", "THUMB-MANUAL");
+            using var wired = factory.CreateDeviceClient("THUMB-MANUAL");
+            var resp = await wired.PutAsJsonAsync(
+                "/api/v1/agent/wake-capability",
+                new ReportWakeCapabilityRequest("Ethernet", "AA:BB:CC:00:00:04", "10.40.0.0/24", "10.40.0.255", "Supported", "Supported", "Supported", true));
+            Assert.False((await resp.Content.ReadFromJsonAsync<WakeCapabilityDto>())!.IsApproved);
+        }
+    }
+
     private static async Task SendHeartbeatAsync(HttpClient deviceClient, string hostname)
     {
         var hbResp = await deviceClient.PostAsJsonAsync(

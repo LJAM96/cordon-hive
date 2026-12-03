@@ -127,11 +127,7 @@ public sealed class HighAvailabilityIntegrationTests
         (await swApprover.PostAsJsonAsync($"/api/v1/software/releases/{rel.ReleaseId:D}/sign", new SignReleaseRequest())).EnsureSuccessStatusCode();
 
         // Create deployment job & acquire active lease
-        var jobResp = await swAdmin.PostAsJsonAsync(
-            "/api/v1/deployments",
-            new CreateDeploymentJobRequest("site-a", rel.ReleaseId, [recvDev.DeviceId], "Mandatory", Confirmed: true));
-        jobResp.EnsureSuccessStatusCode();
-        var job = (await jobResp.Content.ReadFromJsonAsync<DeploymentJobDto>())!;
+        var job = await DeploymentTestJobs.CreateAsync(factory, "site-a", rel.ReleaseId, [recvDev.DeviceId]);
         var targetId = job.Targets[0].TargetId;
         var leaseResp = await recvClient.PostAsync($"/api/v1/agent/deployments/{targetId:D}/lease", null);
         leaseResp.EnsureSuccessStatusCode();

@@ -364,7 +364,7 @@ public sealed class ExtensionsIntegrationTests
         Assert.Equal("no_active_user_session", noSessionOffer.DenyReason);
         Assert.Null(noSessionOffer.InvitationCommand);
 
-        // Heartbeat: online, active session, ProtectedModeActive = true -> denied
+        // Heartbeat: online, active session, ProtectedModeActive = true -> ignored (mode removed), so allowed
         factory.Clock.Advance(TimeSpan.FromSeconds(10));
         await SendHeartbeatAsync(
             deviceClient,
@@ -379,9 +379,7 @@ public sealed class ExtensionsIntegrationTests
         Assert.Equal(HttpStatusCode.OK, protectedResp.StatusCode);
         var protectedOffer = await protectedResp.Content.ReadFromJsonAsync<RemoteAssistanceOfferResponse>();
         Assert.NotNull(protectedOffer);
-        Assert.False(protectedOffer.Allowed);
-        Assert.Equal("protected_work_mode_active", protectedOffer.DenyReason);
-        Assert.Null(protectedOffer.InvitationCommand);
+        Assert.True(protectedOffer.Allowed);
 
         // Heartbeat: online, active session, ProtectedModeActive = false
         factory.Clock.Advance(TimeSpan.FromSeconds(10));
@@ -427,7 +425,7 @@ public sealed class ExtensionsIntegrationTests
             .ToArray();
         Assert.Equal(4, raAudits.Length);
         Assert.Contains(raAudits, e => e.Result == "Allowed" && (e.SummaryJson?.Contains(allowedReason, StringComparison.Ordinal) ?? false));
-        Assert.Equal(3, raAudits.Count(e => e.Result == "Denied"));
+        Assert.Equal(2, raAudits.Count(e => e.Result == "Denied"));
     }
 
     private static WebApplicationFactory<Program> CreateFactoryWithPublishers(HiveServerFactory baseFactory)

@@ -4,8 +4,9 @@ use std::time::Duration;
 
 use chrono::{DateTime, Utc};
 use hive_protocol::dto::{
-    HeartbeatRequest, InventorySnapshotRequest, MetricSampleDto, MetricsBatchRequest,
-    OsObservationRequest, ReportWakeAttemptRequest, SanitizedHealthEventDto,
+    HardwareObservationRequest, HeartbeatRequest, InventorySnapshotRequest, MetricSampleDto,
+    MetricsBatchRequest, OsObservationRequest, ReportWakeAttemptRequest,
+    ReportWakeCapabilityRequest, SanitizedHealthEventDto,
 };
 use hive_store::AgentStore;
 use hive_transport::{AgentTransport, TransportError};
@@ -23,13 +24,18 @@ use tokio::time::{Instant, MissedTickBehavior};
 use tokio_util::sync::CancellationToken;
 
 use crate::config::AgentConfig;
+
+const AUTO_ENROLL_RETRY_SECONDS: i64 = 60;
 use crate::health::AgentHealthCounters;
-use crate::ipc_server::{AgentIpcHandler, load_maintenance_lock};
+use crate::ipc_server::{
+    AgentIpcHandler, MAINTENANCE_LOCK_CURSOR_KEY, MaintenanceLockRecord, load_maintenance_lock,
+};
 use crate::runtime_state::AgentRuntimeState;
 
 pub const TELEMETRY_BATCH_ITEM_TYPE: &str = "telemetry_batch";
 pub const SOFTWARE_INVENTORY_ITEM_TYPE: &str = "software_inventory";
 pub const OS_OBSERVATION_ITEM_TYPE: &str = "os_observation";
+pub const HARDWARE_OBSERVATION_ITEM_TYPE: &str = "hardware_observation";
 pub const HEALTH_EVENTS_ITEM_TYPE: &str = "health_events";
 pub const FLEET_HEALTH_BOOKMARKS_CURSOR_KEY: &str = "fleet_health_bookmarks";
 const MAX_BUFFERED_SAMPLES: usize = 300;
@@ -155,24 +161,15 @@ async fn run_agent_runtime_internal<S, T>(
     let collector = Arc::new(WindowsTelemetryCollector::new());
     let machine_info = Arc::new(WindowsMachineInfoProvider::new());
     let runtime_state = Arc::new(AgentRuntimeState::default());
-    let persisted_lock = load_maintenance_lock(&*store);
-    let device_protected = store
-        .get_device_state()
-        .ok()
-        .flatten()
-        .is_some_and(|s| s.protected_mode_active);
-    if let Some(lock) = persisted_lock {
-        runtime_state.set_protection_lock(
-            lock.manual_protected_mode || device_protected,
-            Some(lock.reason_code),
-        );
-    } else if device_protected {
-        runtime_state.set_protection_lock(true, Some("persisted_device_lock".to_string()));
-    }
+    clear_legacy_protection_lock(&*store);
     let collector_permits = Arc::new(Semaphore::new(2));
-    let sample_seq = Arc::new(AtomicI64::new(0));
-    let inventory_seq = Arc::new(AtomicI64::new(0));
-    let fleet_seq = Arc::new(AtomicI64::new(0));
+    // Sequences are de-duplicated per (device, boot) on the server and the boot id is stable for the whole
+    // Windows boot, so a service restart (e.g. an agent update) must not restart them at 1: seed from the
+    // wall clock so every sequence after a restart is higher than any sent before it.
+    let sequence_seed = Utc::now().timestamp_millis().max(0);
+    let sample_seq = Arc::new(AtomicI64::new(sequence_seed));
+    let inventory_seq = Arc::new(AtomicI64::new(sequence_seed));
+    let fleet_seq = Arc::new(AtomicI64::new(sequence_seed));
     let pending_samples = Arc::new(Mutex::new(Vec::<MetricSampleDto>::new()));
     let pending_volumes = Arc::new(Mutex::new(None));
     let pending_processes = Arc::new(Mutex::new(None));
@@ -219,6 +216,8 @@ async fn run_agent_runtime_internal<S, T>(
         let runtime_state = Arc::clone(&runtime_state);
         let cancel = cancel.clone();
         let api_base_url = config.api_base_url.clone();
+        let auto_enroll_config = Arc::new(config.clone());
+        let last_auto_enroll = Arc::new(AtomicI64::new(0));
         let enable_wake_relay = config.enable_wake_relay;
         let enable_fleet = config.enable_fleet_intelligence_collection;
         let permits = Arc::clone(&collector_permits);
@@ -237,12 +236,27 @@ async fn run_agent_runtime_internal<S, T>(
                 let rs = Arc::clone(&runtime_state);
                 let ver = agent_version.clone();
                 let url = api_base_url.clone();
+                let enroll_cfg = Arc::clone(&auto_enroll_config);
+                let enroll_last = Arc::clone(&last_auto_enroll);
 
                 if let Ok(_permit) = permits.try_acquire() {
                     let cycle = tokio::task::spawn_blocking(move || {
                         let state = match st.get_device_state() {
                             Ok(Some(s)) => s,
-                            Ok(None) => return HeartbeatStep::Idle,
+                            Ok(None) => {
+                                // Not enrolled yet: enroll unattended with the installer-provided token,
+                                // at most once a minute so an unreachable server is not hammered.
+                                let now = Utc::now().timestamp();
+                                if now - enroll_last.load(Ordering::Relaxed) >= AUTO_ENROLL_RETRY_SECONDS {
+                                    enroll_last.store(now, Ordering::Relaxed);
+                                    if let Some(Err(e)) =
+                                        crate::enroll::try_auto_enroll(&enroll_cfg, &*st, &*tr)
+                                    {
+                                        tracing::warn!(error = %e, "unattended enrollment attempt failed");
+                                    }
+                                }
+                                return HeartbeatStep::Idle;
+                            }
                             Err(_) => return HeartbeatStep::TransientFail,
                         };
                         if is_terminal_enrollment_state(&state.enrollment_state) {
@@ -254,22 +268,6 @@ async fn run_agent_runtime_internal<S, T>(
                         if url.trim().is_empty() {
                             return HeartbeatStep::TransientFail;
                         }
-
-                        let (runtime_protected, runtime_reason) = rs.protection_status();
-                        let locked = state.protected_mode_active || runtime_protected;
-                        let lock_reason = if locked {
-                            runtime_reason.or_else(|| {
-                                load_maintenance_lock(&*st).and_then(|r| {
-                                    if r.reason_code.trim().is_empty() {
-                                        None
-                                    } else {
-                                        Some(r.reason_code)
-                                    }
-                                })
-                            })
-                        } else {
-                            None
-                        };
 
                         let mut caps = vec![
                             "p1-heartbeat".to_string(),
@@ -291,8 +289,9 @@ async fn run_agent_runtime_internal<S, T>(
                             capabilities: caps,
                             sessions: info.observed_sessions,
                             hostname: Some(info.hostname),
-                            protected_mode_active: locked,
-                            protected_mode_reason: lock_reason,
+                            // Protected Forensic Work Mode was removed; the field stays for protocol compatibility.
+                            protected_mode_active: false,
+                            protected_mode_reason: None,
                         };
 
                         match tr.send_heartbeat(&url, state.certificate_thumbprint.as_deref(), &req)
@@ -662,7 +661,16 @@ async fn run_agent_runtime_internal<S, T>(
                         let step = tokio::task::spawn_blocking(move || {
                             let info = mi.get_machine_info();
                             let os_obs = WindowsOsObservationCollector::new().collect(info.boot_id, next_seq);
-                            run_fleet_cycle(&*st, &*tr, &hl, &cfg_clone, &os_obs, &[], None)
+                            let step = run_fleet_cycle(&*st, &*tr, &hl, &cfg_clone, &os_obs, &[], None);
+                            if matches!(step, TelemetrySyncStep::RevokedOrHalted) {
+                                return step;
+                            }
+                            let hw = hive_windows::hardware::WindowsHardwareCollector::new()
+                                .collect(info.boot_id, next_seq);
+                            match run_hardware_cycle(&*st, &*tr, &hl, &cfg_clone, &hw) {
+                                TelemetrySyncStep::Success => step,
+                                other => other,
+                            }
                         })
                         .await
                         .unwrap_or(TelemetrySyncStep::TransientFail);
@@ -671,6 +679,167 @@ async fn run_agent_runtime_internal<S, T>(
                             cancel.cancel();
                             break;
                         }
+                    }
+                }
+            }
+        })
+    };
+
+    // App/agent self-update (installed via the machine-wide package only): first check shortly after start,
+    // when no one is logged on yet at boot, then on the configured interval.
+    let update_task = {
+        let transport = Arc::clone(&transport);
+        let cancel = cancel.clone();
+        let update_config = Arc::new(config.clone());
+        let interval = Duration::from_secs(
+            u64::try_from(config.update_check_interval_minutes.clamp(5, 24 * 60)).unwrap_or(30)
+                * 60,
+        );
+        tokio::spawn(async move {
+            if !enable_network_sync || update_config.app_install_root.is_none() {
+                return;
+            }
+            let mut delay = Duration::from_secs(45);
+            loop {
+                tokio::select! {
+                    _ = cancel.cancelled() => return,
+                    _ = tokio::time::sleep(delay) => {}
+                }
+                delay = interval;
+                let cfg = Arc::clone(&update_config);
+                let tr = Arc::clone(&transport);
+                match tokio::task::spawn_blocking(move || {
+                    crate::updater::check_and_apply(&cfg, &*tr)
+                })
+                .await
+                {
+                    Ok(Ok(crate::updater::UpdateOutcome::Staged(v))) => {
+                        tracing::info!(version = %v, "app update staged; applying once Hive is closed");
+                        // Retry soon so it applies shortly after the last user logs off.
+                        delay = Duration::from_secs(5 * 60).min(interval);
+                    }
+                    Ok(Ok(crate::updater::UpdateOutcome::Applying(v))) => {
+                        tracing::info!(version = %v, "applying app update");
+                    }
+                    Ok(Ok(_)) => {}
+                    Ok(Err(e)) => tracing::warn!(error = %e, "app update check failed"),
+                    Err(e) => tracing::warn!(error = %e, "app update task panicked"),
+                }
+            }
+        })
+    };
+
+    // Software installs queued by the server (Software Centre requests, tools set to Force Update).
+    let install_task = {
+        let transport = Arc::clone(&transport);
+        let cancel = cancel.clone();
+        let interval = config.software_install_poll_interval();
+        let settings = crate::installs::InstallSettings {
+            api_base_url: config.api_base_url.trim().to_string(),
+            cert_thumbprint: config.certificate_thumbprint.clone(),
+            package_dir: std::path::PathBuf::from(&config.software_package_directory),
+            pinned_key_id: config.trusted_release_signing_key_id.clone(),
+        };
+        let enabled = config.enable_software_installs;
+        tokio::spawn(async move {
+            if !enable_network_sync || !enabled {
+                return;
+            }
+            let memory = Arc::new(std::sync::Mutex::new(crate::installs::InstallMemory::default()));
+            let mut delay = Duration::from_secs(60);
+            loop {
+                tokio::select! {
+                    _ = cancel.cancelled() => return,
+                    _ = tokio::time::sleep(delay) => {}
+                }
+                delay = interval;
+                let tr = Arc::clone(&transport);
+                let st = settings.clone();
+                let mem = Arc::clone(&memory);
+                let result = tokio::task::spawn_blocking(move || {
+                    let mut memory = mem.lock().unwrap_or_else(|p| p.into_inner());
+                    crate::installs::run_install_cycle(
+                        &st,
+                        &*tr,
+                        &crate::installs::WindowsInstallHost,
+                        &mut memory,
+                        Utc::now(),
+                    )
+                })
+                .await;
+                match result {
+                    Ok(Ok(outcomes)) => {
+                        for (target_id, outcome) in outcomes {
+                            tracing::info!(%target_id, ?outcome, "software install step");
+                        }
+                    }
+                    Ok(Err(e)) => tracing::warn!(error = %e, "software install sync failed"),
+                    Err(e) => tracing::warn!(error = %e, "software install task panicked"),
+                }
+            }
+        })
+    };
+
+    // Lab workstation setup (Remote Desktop, Wake-on-LAN) and wake-capability reporting. Settings are
+    // re-applied every few hours so they self-heal; the capability is re-sent when it changes.
+    let setup_task = {
+        let cfg = config.clone();
+        let store = Arc::clone(&store);
+        let transport = Arc::clone(&transport);
+        let cancel = cancel.clone();
+        tokio::spawn(async move {
+            let reports_wake = cfg.configure_wake_on_lan || cfg.enable_wake_relay;
+            let applies_setup = cfg.configure_remote_desktop || cfg.configure_wake_on_lan;
+            let mut last_setup: Option<Instant> = None;
+            let mut last_report: Option<(ReportWakeCapabilityRequest, Instant)> = None;
+            let mut delay = Duration::from_secs(20);
+            loop {
+                tokio::select! {
+                    _ = cancel.cancelled() => return,
+                    _ = tokio::time::sleep(delay) => {}
+                }
+                delay = WAKE_CAPABILITY_CHECK_INTERVAL;
+
+                if enable_network_sync {
+                    let st = Arc::clone(&store);
+                    let tr = Arc::clone(&transport);
+                    let report_cfg = cfg.clone();
+                    let _ = tokio::task::spawn_blocking(move || {
+                        run_sign_in_report_cycle(
+                            &*st,
+                            &*tr,
+                            &report_cfg,
+                            hive_windows::signed_in_users::collect_signed_in_users,
+                        )
+                    })
+                    .await;
+                }
+
+                if applies_setup && last_setup.is_none_or(|t| t.elapsed() >= WORKSTATION_SETUP_INTERVAL) {
+                    last_setup = Some(Instant::now());
+                    let setup_cfg = cfg.clone();
+                    let _ =
+                        tokio::task::spawn_blocking(move || apply_workstation_setup(&setup_cfg))
+                            .await;
+                }
+
+                if reports_wake && enable_network_sync {
+                    let st = Arc::clone(&store);
+                    let tr = Arc::clone(&transport);
+                    let report_cfg = cfg.clone();
+                    let previous = last_report.clone();
+                    if let Ok(Some(sent)) = tokio::task::spawn_blocking(move || {
+                        run_wake_capability_cycle(
+                            &*st,
+                            &*tr,
+                            &report_cfg,
+                            hive_windows::workstation_setup::collect_wake_capability,
+                            previous.as_ref().map(|(c, at)| (c, at.elapsed())),
+                        )
+                    })
+                    .await
+                    {
+                        last_report = Some((sent, Instant::now()));
                     }
                 }
             }
@@ -688,6 +857,9 @@ async fn run_agent_runtime_internal<S, T>(
     let inv_abort = inv_task.abort_handle();
     let wake_abort = wake_task.abort_handle();
     let fleet_abort = fleet_task.abort_handle();
+    update_task.abort();
+    install_task.abort();
+    setup_task.abort();
 
     let drain_res = tokio::time::timeout(STOP_DRAIN_DEADLINE, async {
         let _ = hb_task.await;
@@ -821,6 +993,33 @@ fn upload_and_drain_telemetry_with_restore<S: AgentStore + ?Sized, T: AgentTrans
             let storage_err = enqueue_batch(store, batch, now).is_err();
             (TelemetrySyncStep::TransientFail, storage_err)
         }
+    }
+}
+
+/// Protected Forensic Work Mode was removed. A PC that had it switched on before upgrading would otherwise
+/// keep it in its local store, so clear the saved lock and device flag once at start-up.
+fn clear_legacy_protection_lock<S>(store: &S)
+where
+    S: AgentStore + ?Sized,
+{
+    let now = Utc::now();
+    if load_maintenance_lock(store).is_some_and(|lock| lock.manual_protected_mode) {
+        let cleared = MaintenanceLockRecord {
+            manual_protected_mode: false,
+            reason_code: String::new(),
+            locked_by_sid: None,
+            updated_utc: Some(now),
+        };
+        if let Ok(json) = serde_json::to_string(&cleared) {
+            let _ = store.save_sync_cursor(MAINTENANCE_LOCK_CURSOR_KEY, &json, now);
+        }
+    }
+    if let Ok(Some(mut state)) = store.get_device_state()
+        && state.protected_mode_active
+    {
+        state.protected_mode_active = false;
+        state.updated_at_utc = now;
+        let _ = store.save_device_state(&state);
     }
 }
 
@@ -998,6 +1197,120 @@ pub(crate) fn run_inventory_cycle<S: AgentStore + ?Sized, T: AgentTransport + ?S
     step
 }
 
+const WORKSTATION_SETUP_INTERVAL: Duration = Duration::from_secs(6 * 60 * 60);
+const WAKE_CAPABILITY_CHECK_INTERVAL: Duration = Duration::from_secs(15 * 60);
+/// Unchanged capabilities are re-sent this often so the server recovers if it lost the record.
+const WAKE_CAPABILITY_REFRESH: Duration = Duration::from_secs(12 * 60 * 60);
+
+fn apply_workstation_setup(cfg: &AgentConfig) {
+    use hive_windows::workstation_setup::{apply_remote_desktop, apply_wake_on_lan};
+    if cfg.configure_remote_desktop {
+        match apply_remote_desktop(
+            &cfg.remote_desktop_user_sids,
+            &cfg.remote_desktop_allowed_addresses,
+        ) {
+            Ok(result) => tracing::info!(%result, "remote desktop configuration applied"),
+            Err(error) => tracing::warn!(%error, "remote desktop configuration failed"),
+        }
+    }
+    if cfg.configure_wake_on_lan {
+        match apply_wake_on_lan() {
+            Ok(result) => tracing::info!(%result, "wake-on-lan configuration applied"),
+            Err(error) => tracing::warn!(%error, "wake-on-lan configuration failed"),
+        }
+    }
+}
+
+/// Reports the users signed in right now; the server counts distinct logons to assign the workstation to its
+/// most frequent user. Returns whether a report was sent.
+pub(crate) fn run_sign_in_report_cycle<S, T, C>(
+    store: &S,
+    transport: &T,
+    config: &AgentConfig,
+    collect: C,
+) -> bool
+where
+    S: AgentStore + ?Sized,
+    T: AgentTransport + ?Sized,
+    C: FnOnce() -> Vec<hive_protocol::dto::AgentSignedInUserDto>,
+{
+    let Some(state) = store.get_device_state().ok().flatten() else {
+        return false;
+    };
+    if !state.enrollment_state.eq_ignore_ascii_case("Active") || config.api_base_url.trim().is_empty() {
+        return false;
+    }
+    let users = collect();
+    if users.is_empty() {
+        return false;
+    }
+    let report = hive_protocol::dto::AgentSignInReportRequest { users };
+    match transport.report_sign_ins(&config.api_base_url, state.certificate_thumbprint.as_deref(), &report) {
+        Ok(()) => true,
+        Err(error) => {
+            tracing::warn!(%error, "sign-in report failed");
+            false
+        }
+    }
+}
+
+/// Sends this machine's wake capability when it changed since `previous` (or that report is old).
+/// Returns the capability the server accepted, if one was sent.
+pub(crate) fn run_wake_capability_cycle<S, T, C>(
+    store: &S,
+    transport: &T,
+    config: &AgentConfig,
+    collect: C,
+    previous: Option<(&ReportWakeCapabilityRequest, Duration)>,
+) -> Option<ReportWakeCapabilityRequest>
+where
+    S: AgentStore + ?Sized,
+    T: AgentTransport + ?Sized,
+    C: FnOnce() -> Option<ReportWakeCapabilityRequest>,
+{
+    let state = store.get_device_state().ok().flatten()?;
+    if !state.enrollment_state.eq_ignore_ascii_case("Active")
+        || config.api_base_url.trim().is_empty()
+    {
+        return None;
+    }
+    let capability = collect()?;
+    if previous.is_some_and(|(sent, age)| *sent == capability && age < WAKE_CAPABILITY_REFRESH) {
+        return None;
+    }
+    match transport.report_wake_capability(
+        &config.api_base_url,
+        state.certificate_thumbprint.as_deref(),
+        &capability,
+    ) {
+        Ok(()) => {
+            tracing::info!(
+                subnet = %capability.subnet_cidr,
+                interface = %capability.interface_name,
+                "wake capability reported"
+            );
+            Some(capability)
+        }
+        Err(error) => {
+            tracing::warn!(%error, "wake capability report failed");
+            None
+        }
+    }
+}
+
+/// The relay allowlist: the configured subnets, or (when none are configured) the relay's own wired subnet,
+/// which is the only one a directed broadcast from this machine reliably reaches.
+fn effective_relay_subnets(
+    config: &AgentConfig,
+    local_subnet: impl FnOnce() -> Option<String>,
+) -> Vec<String> {
+    if config.allowed_wake_relay_subnets.is_empty() {
+        local_subnet().into_iter().collect()
+    } else {
+        config.allowed_wake_relay_subnets.clone()
+    }
+}
+
 pub(crate) fn run_wake_relay_cycle<
     S: AgentStore + ?Sized,
     T: AgentTransport + ?Sized,
@@ -1058,10 +1371,15 @@ pub(crate) fn run_wake_relay_cycle_at<
         Err(_) => return TelemetrySyncStep::TransientFail,
     };
 
+    let allowed_subnets = if permits_resp.permits.is_empty() {
+        Vec::new()
+    } else {
+        effective_relay_subnets(config, hive_windows::workstation_setup::local_wake_subnet)
+    };
     for permit in &permits_resp.permits {
         let exec_res = executor.execute(
             config.enable_wake_relay,
-            &config.allowed_wake_relay_subnets,
+            &allowed_subnets,
             relay_device_id,
             permit,
             &permits_resp.permit_signing_public_key_pem,
@@ -1164,6 +1482,35 @@ pub(crate) fn run_fleet_cycle<S: AgentStore + ?Sized, T: AgentTransport + ?Sized
     }
 
     final_step
+}
+
+/// Uploads the hardware inventory (latest snapshot coalesced in the durable queue while offline).
+pub(crate) fn run_hardware_cycle<S: AgentStore + ?Sized, T: AgentTransport + ?Sized>(
+    store: &S,
+    transport: &T,
+    health: &AgentHealthCounters,
+    config: &AgentConfig,
+    hardware: &HardwareObservationRequest,
+) -> TelemetrySyncStep {
+    if !config.enable_fleet_intelligence_collection {
+        return TelemetrySyncStep::Success;
+    }
+    let (step, _) = upload_and_drain_typed(
+        store,
+        HARDWARE_OBSERVATION_ITEM_TYPE,
+        Some(HARDWARE_OBSERVATION_ITEM_TYPE),
+        hardware,
+        Utc::now(),
+        &config.api_base_url,
+        |tp, obs| {
+            transport.upload_hardware_observation(&config.api_base_url, tp, obs)?;
+            health
+                .fleet_observations_sent
+                .fetch_add(1, Ordering::Relaxed);
+            Ok(None)
+        },
+    );
+    step
 }
 
 fn enqueue_batch<S: AgentStore + ?Sized>(
@@ -1730,6 +2077,130 @@ mod tests {
                 .unwrap()
                 .as_deref(),
             Some("bm-2")
+        );
+    }
+
+    #[test]
+    fn hardware_cycle_uploads_only_when_fleet_collection_enabled() {
+        let store = InMemoryAgentStore::default();
+        store.save_device_state(&active_state()).unwrap();
+        let transport = FakeTransport::new();
+        let health = AgentHealthCounters::default();
+        let info = WindowsMachineInfoProvider::new().get_machine_info();
+        let hw = hive_windows::hardware::WindowsHardwareCollector::new().collect(info.boot_id, 1);
+
+        let mut cfg = AgentConfig {
+            api_base_url: "https://hive.synth.local".into(),
+            enable_fleet_intelligence_collection: false,
+            ..Default::default()
+        };
+        run_hardware_cycle(&store, &transport, &health, &cfg, &hw);
+        assert!(transport.recorded_hardware_observations().is_empty());
+
+        cfg.enable_fleet_intelligence_collection = true;
+        assert!(matches!(
+            run_hardware_cycle(&store, &transport, &health, &cfg, &hw),
+            TelemetrySyncStep::Success
+        ));
+        let sent = transport.recorded_hardware_observations();
+        assert_eq!(sent.len(), 1);
+        assert!(sent[0].cpu.is_some());
+    }
+
+    fn capability(subnet: &str) -> ReportWakeCapabilityRequest {
+        ReportWakeCapabilityRequest {
+            interface_name: "Ethernet".into(),
+            mac_address: "00:1B:21:AA:BB:CC".into(),
+            subnet_cidr: subnet.into(),
+            broadcast_address: "10.1.2.255".into(),
+            sleep_capability: "Supported".into(),
+            hibernate_capability: "Supported".into(),
+            shutdown_capability: "Supported".into(),
+            is_wired_ethernet: true,
+        }
+    }
+
+    #[test]
+    fn sign_ins_are_reported_only_when_enrolled_and_someone_is_signed_in() {
+        let store = InMemoryAgentStore::default();
+        let transport = FakeTransport::new();
+        let cfg = AgentConfig {
+            api_base_url: "https://hive.synth.local".into(),
+            ..Default::default()
+        };
+        let user = || {
+            vec![hive_protocol::dto::AgentSignedInUserDto {
+                user_sid: "S-1-5-21-1-2-3-1347".into(),
+                account_name: Some("CCU\\48348".into()),
+                display_name: Some("Luke Mulvaney".into()),
+                logon_at_utc: Some(Utc::now()),
+                session_state: "Active".into(),
+            }]
+        };
+
+        assert!(!run_sign_in_report_cycle(&store, &transport, &cfg, user));
+        store.save_device_state(&active_state()).unwrap();
+        assert!(!run_sign_in_report_cycle(&store, &transport, &cfg, Vec::new));
+        assert!(run_sign_in_report_cycle(&store, &transport, &cfg, user));
+
+        let reports = transport.recorded_sign_in_reports();
+        assert_eq!(reports.len(), 1);
+        assert_eq!(reports[0].users[0].display_name.as_deref(), Some("Luke Mulvaney"));
+    }
+
+    #[test]
+    fn wake_capability_is_reported_on_change_or_refresh_only() {
+        let store = InMemoryAgentStore::default();
+        let transport = FakeTransport::new();
+        let cfg = AgentConfig {
+            api_base_url: "https://hive.synth.local".into(),
+            configure_wake_on_lan: true,
+            ..Default::default()
+        };
+        let cap = capability("10.1.2.0/24");
+
+        // Not enrolled yet: nothing is sent.
+        assert!(
+            run_wake_capability_cycle(&store, &transport, &cfg, || Some(cap.clone()), None)
+                .is_none()
+        );
+        store.save_device_state(&active_state()).unwrap();
+
+        let sent = run_wake_capability_cycle(&store, &transport, &cfg, || Some(cap.clone()), None)
+            .unwrap();
+        assert_eq!(sent, cap);
+        let recent = Some((&sent, Duration::from_secs(60)));
+        assert!(
+            run_wake_capability_cycle(&store, &transport, &cfg, || Some(cap.clone()), recent)
+                .is_none()
+        );
+        assert!(run_wake_capability_cycle(&store, &transport, &cfg, || None, recent).is_none());
+
+        let moved = capability("10.9.9.0/24");
+        assert!(
+            run_wake_capability_cycle(&store, &transport, &cfg, || Some(moved.clone()), recent)
+                .is_some()
+        );
+        let stale = Some((&sent, WAKE_CAPABILITY_REFRESH));
+        assert!(
+            run_wake_capability_cycle(&store, &transport, &cfg, || Some(cap.clone()), stale)
+                .is_some()
+        );
+        assert_eq!(transport.recorded_wake_capabilities().len(), 3);
+    }
+
+    #[test]
+    fn relay_allowlist_defaults_to_the_local_subnet() {
+        let mut cfg = AgentConfig::default();
+        assert_eq!(
+            effective_relay_subnets(&cfg, || Some("10.1.2.0/24".into())),
+            vec!["10.1.2.0/24".to_string()]
+        );
+        assert!(effective_relay_subnets(&cfg, || None).is_empty());
+        cfg.allowed_wake_relay_subnets = vec!["192.168.5.0/24".into()];
+        assert_eq!(
+            effective_relay_subnets(&cfg, || Some("10.1.2.0/24".into())),
+            vec!["192.168.5.0/24".to_string()]
         );
     }
 }

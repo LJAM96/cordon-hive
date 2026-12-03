@@ -35,5 +35,7 @@
     <EmbeddedResource Include="Migrations\0017_QualityAssurance.sql" />
     <EmbeddedResource Include="Migrations\0018_ForensicOperations.sql" />
     <EmbeddedResource Include="Migrations\0019_Benchmarks.sql" />
+    <EmbeddedResource Include="Migrations\0020_DeviceIdentity.sql" />
+    <EmbeddedResource Include="Migrations\0021_SoftwareUpdatePolicy.sql" />
   </ItemGroup>
 </Project>

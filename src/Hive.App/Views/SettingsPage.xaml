@@ -15,17 +15,9 @@
                 Glyph="&#xE77B;"
                 Header="Account &amp; Session"
                 Description="{x:Bind MainVm.SignedInUserSummary, Mode=OneWay}">
-                <ui:SettingsCardControl.ActionContent>
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                        <Button Content="{x:Bind MainVm.SignInButtonLabel, Mode=OneWay}" Style="{ThemeResource AccentButtonStyle}" Click="SignInButton_Click" AutomationProperties.Name="Sign In" />
-                        <Button Content="Change Password" IsEnabled="{x:Bind MainVm.IsSignedIn, Mode=OneWay}" Click="ChangePasswordButton_Click" AutomationProperties.Name="Change Password" />
-                        <Button Content="Sign Out" IsEnabled="{x:Bind MainVm.CanSignOut, Mode=OneWay}" Click="SignOutButton_Click" AutomationProperties.Name="Sign Out" />
-                    </StackPanel>
-                </ui:SettingsCardControl.ActionContent>
                 <ui:SettingsCardControl.BodyContent>
                     <StackPanel Spacing="6">
                         <TextBlock Text="{x:Bind MainVm.ScopeSummaryText, Mode=OneWay}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
-                        <InfoBar Severity="Warning" IsClosable="False" IsOpen="{x:Bind MainVm.MustChangePasswordBanner, Mode=OneWay}" Title="Temporary Password Active" Message="Please update your password using Change Password." />
                         <TextBlock x:Name="AccountStatusText" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" TextWrapping="Wrap" />
                     </StackPanel>
                 </ui:SettingsCardControl.BodyContent>

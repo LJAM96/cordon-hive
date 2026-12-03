@@ -29,4 +29,6 @@ uuid.workspace = true
 windows-service.workspace = true
 
 [dev-dependencies]
+base64.workspace = true
+p256.workspace = true
 tempfile.workspace = true

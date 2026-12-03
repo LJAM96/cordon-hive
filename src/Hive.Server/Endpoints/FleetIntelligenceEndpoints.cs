@@ -248,7 +248,8 @@ public static partial class FleetIntelligenceEndpoints
             osObs?.Observation,
             policies,
             exceptions,
-            nowUtc);
+            nowUtc,
+            WindowsBaseline.Current);
 
         return Results.Ok(new WorkstationOsResponse(
             device.DeviceId,

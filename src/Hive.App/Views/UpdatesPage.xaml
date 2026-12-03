@@ -8,7 +8,7 @@
     <ScrollViewer>
         <StackPanel Spacing="16" Padding="0,0,12,16" MaxWidth="920" HorizontalAlignment="Left">
             <ui:PageHeader
-                Title="Updates &amp; Protection Lock"
+                Title="Updates"
                 Subtitle="{x:Bind ViewModel.SignedInAccountSummary, Mode=OneWay}">
                 <ui:PageHeader.ActionsContent>
                     <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
@@ -23,7 +23,7 @@
                             Style="{ThemeResource AccentButtonStyle}"
                             IsEnabled="{x:Bind ViewModel.IsNotBusy, Mode=OneWay}"
                             Command="{x:Bind ViewModel.RefreshCommand}"
-                            AutomationProperties.Name="Refresh Protection Lock State" />
+                            AutomationProperties.Name="Refresh Updates" />
                     </StackPanel>
                 </ui:PageHeader.ActionsContent>
             </ui:PageHeader>
@@ -33,143 +33,15 @@
                 Severity="{x:Bind ViewModel.FeedbackSeverity, Mode=OneWay}"
                 Title="{x:Bind ViewModel.FeedbackTitle, Mode=OneWay}"
                 Message="{x:Bind ViewModel.FeedbackMessage, Mode=OneWay}"
-                AutomationProperties.Name="Updates Protection Lock Status Banner" />
+                AutomationProperties.Name="Updates Status Banner" />
 
             <ui:SkeletonPlaceholder
-                Label="Checking protection lock, applicable updates, and lifecycle state..."
+                Label="Checking update lifecycle state..."
                 Visibility="{x:Bind ViewModel.LoadingVisibility, Mode=OneWay}"
                 ReduceMotion="{x:Bind ViewModel.ReduceMotion, Mode=OneWay}" />
 
-            <InfoBar
-                IsOpen="{x:Bind ViewModel.HasPendingReboot, Mode=OneWay}"
-                IsClosable="False"
-                Severity="Warning"
-                Title="Pending Reboot Required"
-                Message="One or more updates completed staging and require a manual workstation restart after saving active forensic work."
-                AutomationProperties.Name="Pending Reboot Banner" />
 
-            <Border
-                Background="{ThemeResource HiveSurfaceBrush}"
-                BorderBrush="{ThemeResource HiveBorderBrush}"
-                BorderThickness="1"
-                CornerRadius="8"
-                Padding="16">
-                <StackPanel Spacing="10">
-                    <TextBlock Text="My Applicable Updates" Style="{ThemeResource SubtitleTextBlockStyle}" />
-                    <ui:EmptyStatePanel
-                        Glyph="&#xE895;"
-                        Title="Workstations up to date"
-                        Description="{x:Bind ViewModel.ApplicableUpdatesEmptyMessage, Mode=OneWay}"
-                        Visibility="{x:Bind ViewModel.EmptyApplicableUpdatesVisibility, Mode=OneWay}" />
-                    <ListView
-                        ItemsSource="{x:Bind ViewModel.MyApplicableUpdates, Mode=OneWay}"
-                        SelectionMode="None"
-                        MaxHeight="240"
-                        AutomationProperties.Name="My Applicable Updates List">
-                        <ListView.ItemTemplate>
-                            <DataTemplate x:DataType="vm:ApplicableUpdateItemViewModel">
-                                <StackPanel Padding="4,8" Spacing="4" AutomationProperties.Name="{x:Bind AccessibilityName}">
-                                    <Grid ColumnSpacing="8">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="Auto" />
-                                        </Grid.ColumnDefinitions>
-                                        <TextBlock Grid.Column="0" Text="{x:Bind HeaderText}" Style="{ThemeResource BodyStrongTextBlockStyle}" />
-                                        <TextBlock Grid.Column="1" Text="{x:Bind State}" Style="{ThemeResource CaptionTextBlockStyle}" FontWeight="SemiBold" />
-                                    </Grid>
-                                    <ProgressBar Value="{x:Bind ProgressPercent}" Minimum="0" Maximum="100" />
-                                    <TextBlock Text="{x:Bind StatusSummaryText}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" TextWrapping="Wrap" />
-                                    <TextBlock Text="{x:Bind UpdatedLocalText}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
-                                </StackPanel>
-                            </DataTemplate>
-                        </ListView.ItemTemplate>
-                    </ListView>
-                </StackPanel>
-            </Border>
 
-            <Border
-                Background="{ThemeResource HiveSurfaceBrush}"
-                BorderBrush="{ThemeResource HiveBorderBrush}"
-                BorderThickness="1"
-                CornerRadius="8"
-                Padding="16">
-                <StackPanel Spacing="12">
-                    <StackPanel Orientation="Horizontal" Spacing="10">
-                        <FontIcon Glyph="{x:Bind ViewModel.ProtectedModeGlyph, Mode=OneWay}" FontSize="20" />
-                        <StackPanel Spacing="2">
-                            <TextBlock
-                                Text="{x:Bind ViewModel.ProtectedModeHeadline, Mode=OneWay}"
-                                Style="{ThemeResource SubtitleTextBlockStyle}"
-                                AutomationProperties.Name="Protected Forensic Work Mode Headline" />
-                            <TextBlock
-                                Text="{x:Bind ViewModel.IpcStatusMessage, Mode=OneWay}"
-                                Style="{ThemeResource CaptionTextBlockStyle}"
-                                Foreground="{ThemeResource HiveTextSecondaryBrush}" />
-                        </StackPanel>
-                    </StackPanel>
-
-                    <Grid ColumnSpacing="24" RowSpacing="8">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-
-                        <StackPanel Grid.Column="0" Spacing="2">
-                            <TextBlock Text="Reason Code" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
-                            <TextBlock Text="{x:Bind ViewModel.ReasonCode, Mode=OneWay}" Style="{ThemeResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" />
-                        </StackPanel>
-
-                        <StackPanel Grid.Column="1" Spacing="2">
-                            <TextBlock Text="Locked By SID" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
-                            <TextBlock Text="{x:Bind ViewModel.LockedBySid, Mode=OneWay}" Style="{ThemeResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" />
-                        </StackPanel>
-
-                        <StackPanel Grid.Column="2" Spacing="2">
-                            <TextBlock Text="Updated (Local / UTC)" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
-                            <TextBlock Text="{x:Bind ViewModel.UpdatedUtcDisplay, Mode=OneWay}" Style="{ThemeResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" />
-                        </StackPanel>
-                    </Grid>
-                </StackPanel>
-            </Border>
-
-            <Border
-                Background="{ThemeResource HiveSurfaceBrush}"
-                BorderBrush="{ThemeResource HiveBorderBrush}"
-                BorderThickness="1"
-                CornerRadius="8"
-                Padding="16">
-                <StackPanel Spacing="12">
-                    <TextBlock Text="Manual Protected Forensic Work Mode Control" Style="{ThemeResource SubtitleTextBlockStyle}" />
-
-                    <TextBox
-                        Header="Reason Code"
-                        Text="{x:Bind ViewModel.ReasonCodeInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                        PlaceholderText="e.g. forensic_examination_active"
-                        IsEnabled="{x:Bind ViewModel.IsNotBusy, Mode=OneWay}"
-                        AutomationProperties.Name="Protection Lock Reason Code" />
-
-                    <StackPanel Orientation="Horizontal" Spacing="10">
-                        <Button
-                            Content="Enable Protection Lock"
-                            Style="{ThemeResource AccentButtonStyle}"
-                            Command="{x:Bind ViewModel.EnableProtectionLockCommand}"
-                            AutomationProperties.Name="Enable Protection Lock" />
-                        <Button
-                            Content="Disable Protection Lock"
-                            Command="{x:Bind ViewModel.DisableProtectionLockCommand}"
-                            AutomationProperties.Name="Disable Protection Lock" />
-                    </StackPanel>
-                </StackPanel>
-            </Border>
-
-            <InfoBar
-                IsOpen="True"
-                IsClosable="False"
-                Severity="Informational"
-                Title="Fail-Closed Deferred Update Policy"
-                Message="{x:Bind ViewModel.FailClosedPolicySummary}"
-                AutomationProperties.Name="Fail-Closed Deferred Update Policy Notice" />
 
             <Border
                 Visibility="{x:Bind ViewModel.ComponentLifecycleVisibility, Mode=OneWay}"

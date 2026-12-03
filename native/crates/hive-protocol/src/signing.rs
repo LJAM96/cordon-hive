@@ -9,7 +9,9 @@ use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 use crate::datetime::dotnet_utc;
-use crate::dto::{PackageTransferGrantDto, WakeRelayPermitDto};
+use crate::dto::{
+    PackageTransferGrantDto, SignedManifestEnvelopeDto, SignedReleaseManifest, WakeRelayPermitDto,
+};
 
 pub fn build_enrollment_pop_challenge(
     token_hash: &str,
@@ -172,6 +174,83 @@ pub fn verify_transfer_grant(
         &grant.signature_base64,
     )
     .map_err(|_| "grant_signature_invalid")
+}
+
+pub const RELEASE_MANIFEST_ALGORITHM: &str = "ECDSA-P256-SHA256";
+
+/// A release manifest whose signature, expiry and package details have been checked.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct VerifiedReleaseManifest {
+    pub manifest: SignedReleaseManifest,
+    /// The package to download, taken from the signed download URL.
+    pub package_id: Uuid,
+}
+
+/// Verifies a signed release manifest the same way the server's `ReleaseManifestCrypto.Verify` does, and then
+/// reads the manifest from the signed canonical JSON (never from the unsigned readable copy).
+///
+/// `pinned_key_id`, when configured, must match the signing key; otherwise the key delivered with the envelope is
+/// accepted (the envelope itself only ever arrives over the mutually-authenticated agent channel).
+pub fn verify_release_manifest(
+    envelope: &SignedManifestEnvelopeDto,
+    pinned_key_id: Option<&str>,
+    utc_now: DateTime<Utc>,
+) -> Result<VerifiedReleaseManifest, &'static str> {
+    if envelope.algorithm != RELEASE_MANIFEST_ALGORITHM {
+        return Err("manifest_unsupported_algorithm");
+    }
+    if envelope.public_key_pem.trim().is_empty() || envelope.manifest_canonical_json.is_empty() {
+        return Err("manifest_missing");
+    }
+
+    let key_id = compute_key_id(&envelope.public_key_pem);
+    if let Some(pinned) = pinned_key_id.map(str::trim).filter(|p| !p.is_empty())
+        && !pinned.eq_ignore_ascii_case(&key_id)
+    {
+        return Err("manifest_untrusted_key");
+    }
+
+    verify_p256_p1363(
+        &envelope.public_key_pem,
+        envelope.manifest_canonical_json.as_bytes(),
+        &envelope.signature_base64,
+    )
+    .map_err(|_| "manifest_invalid_signature")?;
+
+    let manifest: SignedReleaseManifest = serde_json::from_str(&envelope.manifest_canonical_json)
+        .map_err(|_| "manifest_unreadable")?;
+
+    if !manifest.key_id.eq_ignore_ascii_case(&key_id) {
+        return Err("manifest_key_id_mismatch");
+    }
+    if manifest.expires_utc <= utc_now {
+        return Err("manifest_expired");
+    }
+    if manifest.package_sha256.len() != 64
+        || !manifest.package_sha256.bytes().all(|b| b.is_ascii_hexdigit())
+        || manifest.package_sha256.bytes().all(|b| b == b'0')
+        || manifest.package_size_bytes <= 0
+    {
+        return Err("manifest_package_missing");
+    }
+    let package_id = parse_package_content_url(&manifest.download_relative_url)
+        .filter(|id| !id.is_nil())
+        .ok_or("manifest_package_url_invalid")?;
+
+    Ok(VerifiedReleaseManifest {
+        manifest,
+        package_id,
+    })
+}
+
+/// Accepts only `/api/v1/packages/{guid}/content` (the server's package route), returning the package id.
+pub fn parse_package_content_url(url: &str) -> Option<Uuid> {
+    let rest = url.trim().strip_prefix("/api/v1/packages/")?;
+    let id = rest.strip_suffix("/content")?;
+    if id.len() != 36 {
+        return None;
+    }
+    Uuid::parse_str(id).ok()
 }
 
 /// Verifies an ECDSA P-256 + SHA-256 signature encoded as .NET IEEE P1363 `r || s` (64 raw bytes).

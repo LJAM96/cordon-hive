@@ -25,26 +25,6 @@
                 </ui:PageHeader.ActionsContent>
             </ui:PageHeader>
 
-            <!-- Prominent Protected Forensic Work Status Card -->
-            <Border Style="{StaticResource HiveCardBorderStyle}">
-                <Grid ColumnSpacing="14">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <StackPanel Grid.Column="0" Spacing="3">
-                        <TextBlock Text="Protected Forensic Work Mode" Style="{ThemeResource BodyStrongTextBlockStyle}" />
-                        <TextBlock Text="{x:Bind ViewModel.LocalProtectionDetail, Mode=OneWay}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" TextWrapping="Wrap" />
-                    </StackPanel>
-                    <ui:StatusIndicator
-                        Grid.Column="1"
-                        Label="{x:Bind ViewModel.LocalProtectionLabel, Mode=OneWay}"
-                        Glyph="&#xE72E;"
-                        Tone="{x:Bind ViewModel.LocalProtectionTone, Mode=OneWay}"
-                        VerticalAlignment="Center" />
-                </Grid>
-            </Border>
-
             <!-- Local Agent IPC Card -->
             <Border Style="{StaticResource HiveCardBorderStyle}">
                 <Grid ColumnSpacing="16" RowSpacing="6">

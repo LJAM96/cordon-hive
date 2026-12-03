@@ -2,6 +2,7 @@ using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Security.Cryptography.X509Certificates;
 using Hive.Domain.Devices;
+using Hive.Domain.Fleet;
 using Hive.Domain.Resilience;
 using Hive.Infrastructure.Migrations;
 using Hive.Infrastructure.Repositories;
@@ -66,6 +67,9 @@ builder.Services.Configure<TelemetryRetentionOptions>(
     builder.Configuration.GetSection(TelemetryRetentionOptions.SectionName));
 builder.Services.Configure<EnrollmentOptions>(
     builder.Configuration.GetSection(EnrollmentOptions.SectionName));
+builder.Services.Configure<PowerOptions>(builder.Configuration.GetSection(PowerOptions.SectionName));
+builder.Services.Configure<UpdateFeedOptions>(
+    builder.Configuration.GetSection(UpdateFeedOptions.SectionName));
 builder.Services.Configure<PublisherRegistryOptions>(
     builder.Configuration.GetSection(PublisherRegistryOptions.SectionName));
 builder.Services.Configure<PeerCacheOptions>(
@@ -126,6 +130,8 @@ if (usePostgres)
     builder.Services.AddSingleton<ISoftwareRepository, PostgresSoftwareRepository>();
     builder.Services.AddSingleton<INotificationRepository, PostgresNotificationRepository>();
     builder.Services.AddSingleton<IEscrowCredentialRepository, PostgresEscrowCredentialRepository>();
+    builder.Services.AddSingleton<IDeviceIdentityRepository, PostgresDeviceIdentityRepository>();
+    builder.Services.AddSingleton<ISoftwareUpdatePolicyRepository, PostgresSoftwareUpdatePolicyRepository>();
     builder.Services.AddSingleton<IDeploymentRepository, PostgresDeploymentRepository>();
     builder.Services.AddSingleton<IFleetIntelligenceRepository, PostgresFleetIntelligenceRepository>();
     builder.Services.AddSingleton<IComponentLifecycleRepository, PostgresComponentLifecycleRepository>();
@@ -153,6 +159,8 @@ else
     builder.Services.AddSingleton<ISoftwareRepository, InMemorySoftwareRepository>();
     builder.Services.AddSingleton<INotificationRepository, InMemoryNotificationRepository>();
     builder.Services.AddSingleton<IEscrowCredentialRepository, InMemoryEscrowCredentialRepository>();
+    builder.Services.AddSingleton<IDeviceIdentityRepository, InMemoryDeviceIdentityRepository>();
+    builder.Services.AddSingleton<ISoftwareUpdatePolicyRepository, InMemorySoftwareUpdatePolicyRepository>();
     builder.Services.AddSingleton<IDeploymentRepository, InMemoryDeploymentRepository>();
     builder.Services.AddSingleton<IFleetIntelligenceRepository, InMemoryFleetIntelligenceRepository>();
     builder.Services.AddSingleton<IComponentLifecycleRepository, InMemoryComponentLifecycleRepository>();
@@ -173,6 +181,7 @@ builder.Services.AddSingleton<DistributedWorkerLeaseCoordinator>();
 builder.Services.AddSingleton<IDistributedWorkerLeaseCoordinator>(sp => sp.GetRequiredService<DistributedWorkerLeaseCoordinator>());
 
 builder.Services.AddSingleton<EscrowVaultService>();
+builder.Services.AddSingleton<SoftwareUpdateRolloutService>();
 builder.Services.AddSingleton<INotificationPublisherContract, HiveNotificationPublisherService>();
 
 var useTestingHeaderAuth = builder.Environment.IsEnvironment("Testing") &&
@@ -312,6 +321,18 @@ builder.Services.AddAuthorization(options =>
 builder.Services.AddHostedService<OutboxDispatcherService>();
 builder.Services.AddSingleton<TelemetryRetentionHostedService>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<TelemetryRetentionHostedService>());
+
+// The lab's accepted Windows release (overridable with WindowsBaseline__Name / __BuildNumber / __AcceptedEditions__N).
+var baselineSection = builder.Configuration.GetSection("WindowsBaseline");
+if (baselineSection.Exists())
+{
+    var labBaseline = WindowsBaseline.Lab;
+    var editions = baselineSection.GetSection("AcceptedEditions").Get<string[]>();
+    WindowsBaseline.Current = new WindowsBaseline(
+        baselineSection["Name"] ?? labBaseline.Name,
+        editions is { Length: > 0 } ? editions : labBaseline.AcceptedEditions,
+        int.TryParse(baselineSection["BuildNumber"], out var baselineBuild) ? baselineBuild : labBaseline.BuildNumber);
+}
 
 var app = builder.Build();
 

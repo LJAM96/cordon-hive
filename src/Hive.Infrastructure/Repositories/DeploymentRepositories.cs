@@ -393,11 +393,12 @@ internal static class DeploymentRepositoryHelpers
     public static bool IsTerminalState(DeploymentState state) =>
         state is DeploymentState.Verified or DeploymentState.Failed or DeploymentState.Cancelled;
 
-    public static bool IsLeaseEligibleState(DeploymentState state) =>
-        state is DeploymentState.Pending
-            or DeploymentState.Downloading
-            or DeploymentState.Staged
-            or DeploymentState.Deferred;
+    /// <summary>
+    /// States from which the agent may take a lease: any non-terminal state. Besides starting an install, this lets
+    /// the agent renew after an install that outlasted its lease, and take a fresh lease to verify the result after
+    /// a restart or an interrupted install (→ Verifying → Verified). Every grant still passes the protection gate.
+    /// </summary>
+    public static bool IsLeaseEligibleState(DeploymentState state) => !IsTerminalState(state);
 
     public static bool RequiresActiveLease(DeploymentState state) =>
         state is DeploymentState.Installing

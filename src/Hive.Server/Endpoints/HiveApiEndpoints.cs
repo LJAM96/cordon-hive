@@ -20,6 +20,31 @@ public sealed class EnrollmentOptions
 
     public bool IsProofOfPossessionRequired(IHostEnvironment environment) =>
         RequireProofOfPossession ?? environment.IsProduction();
+
+    /// <summary>
+    /// Optional shared lab enrollment key (lab deployments only; off when empty). An agent presenting this key
+    /// as its enrollment token is enrolled into <see cref="LabEnrollmentSiteId"/> exactly as if an administrator had
+    /// minted a single-use token for it, so one installer can enroll every lab PC. Anyone holding the key can
+    /// enroll a device: rotate it to cut off old installers. Must be at least 32 characters.
+    /// </summary>
+    public string? LabEnrollmentKey { get; set; }
+
+    public string? LabEnrollmentSiteId { get; set; }
+
+    public bool IsLabEnrollmentKey(string presentedToken)
+    {
+        if (string.IsNullOrEmpty(LabEnrollmentKey) || LabEnrollmentKey.Length < MinimumLabKeyLength ||
+            string.IsNullOrWhiteSpace(LabEnrollmentSiteId))
+        {
+            return false;
+        }
+
+        return System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(
+            System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(presentedToken)),
+            System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(LabEnrollmentKey)));
+    }
+
+    public const int MinimumLabKeyLength = 32;
 }
 
 public static class HiveApiEndpoints
@@ -73,6 +98,7 @@ public static class HiveApiEndpoints
             .RequireAuthorization(HiveAuthPolicies.UserOnly);
 
         api.MapAuthAndUserEndpoints();
+        api.MapUpdateFeedEndpoints();
         api.MapSoftwareEndpoints();
         api.MapNotificationEndpoints();
         api.MapRemoteAccessEndpoints();
@@ -81,6 +107,7 @@ public static class HiveApiEndpoints
         api.MapFleetIntelligenceEndpoints();
         api.MapComponentLifecycleEndpoints();
         api.MapPowerEndpoints();
+        api.MapDeviceIdentityEndpoints();
         api.MapAssetEndpoints();
         api.MapSupportEndpoints();
         api.MapLaboratoryMapEndpoints();
@@ -88,7 +115,6 @@ public static class HiveApiEndpoints
         api.MapHighAvailabilityEndpoints();
         api.MapSoftwareCentreEndpoints();
         api.MapQualityAssuranceEndpoints();
-        api.MapForensicOperationsEndpoints();
         api.MapBenchmarkEndpoints();
         endpoints.MapOperationsEndpoints();
 
@@ -103,7 +129,8 @@ public static class HiveApiEndpoints
             actor.DisplayName,
             actor.Roles.Select(r => r.ToString()).OrderBy(r => r, StringComparer.Ordinal).ToArray(),
             actor.AllowedSiteIds.OrderBy(s => s, StringComparer.OrdinalIgnoreCase).ToArray(),
-            actor.AllSitesAccess);
+            actor.AllSitesAccess,
+            actor.WindowsSid);
 
         return Results.Ok(response);
     }
@@ -234,8 +261,27 @@ public static class HiveApiEndpoints
             }
         }
 
+        var redeemHash = tokenHash;
+        var options = enrollmentOptions.Value;
+        if (options.IsLabEnrollmentKey(request.Token))
+        {
+            // Shared lab key: mint a one-off token for the lab site and redeem it in the same request, so the
+            // normal single-use enrollment path (duplicate checks, outbox, audit) applies unchanged.
+            var labToken = new EnrollmentToken(
+                Guid.NewGuid(),
+                EnrollmentTokenHasher.ComputeSha256Hex(EnrollmentTokenHasher.GenerateRawToken()),
+                options.LabEnrollmentSiteId!.Trim(),
+                "lab-enrollment-key",
+                nowUtc,
+                nowUtc.AddMinutes(1),
+                null,
+                null);
+            await tokenRepository.CreateAsync(labToken, cancellationToken);
+            redeemHash = labToken.TokenHashSha256;
+        }
+
         var result = await tokenRepository.RedeemAndEnrollAsync(
-            tokenHash,
+            redeemHash,
             request.Hostname,
             request.CertificateThumbprint,
             request.AssetNumber,
@@ -334,8 +380,9 @@ public static class HiveApiEndpoints
             sessions,
             nowUtc,
             cancellationToken,
-            request.ProtectedModeActive,
-            request.ProtectedModeReason);
+            // Protected Forensic Work Mode was removed: ignore the flag from agents that predate its removal.
+            false,
+            null);
 
         if (updated is null)
         {
@@ -473,21 +520,27 @@ public static class HiveApiEndpoints
         IDeviceRepository deviceRepository,
         ITelemetryRepository telemetryRepository,
         IUserAccountRepository userRepository,
-        IForensicOperationsRepository opsRepository,
+        IDeviceIdentityRepository identityRepository,
         TimeProvider timeProvider,
         CancellationToken cancellationToken)
     {
         var actor = context.User.ToActorIdentity();
-        var devices = await deviceRepository.ListAsync(
-            assignedUserSid: actor.UserSid,
-            allSites: true,
-            cancellationToken: cancellationToken);
+        var devices = new List<Device>();
+        foreach (var key in actor.AssigneeKeys())
+        {
+            devices.AddRange(await deviceRepository.ListAsync(
+                assignedUserSid: key,
+                allSites: true,
+                cancellationToken: cancellationToken));
+        }
+
+        devices = devices.DistinctBy(d => d.DeviceId).ToList();
 
         var summaries = await BuildDeviceSummariesAsync(
             devices,
             telemetryRepository,
             userRepository,
-            opsRepository,
+            identityRepository,
             timeProvider.GetUtcNow(),
             cancellationToken);
         return Results.Ok(summaries);
@@ -499,7 +552,7 @@ public static class HiveApiEndpoints
         IDeviceRepository deviceRepository,
         ITelemetryRepository telemetryRepository,
         IUserAccountRepository userRepository,
-        IForensicOperationsRepository opsRepository,
+        IDeviceIdentityRepository identityRepository,
         TimeProvider timeProvider,
         CancellationToken cancellationToken)
     {
@@ -524,7 +577,7 @@ public static class HiveApiEndpoints
             devices,
             telemetryRepository,
             userRepository,
-            opsRepository,
+            identityRepository,
             timeProvider.GetUtcNow(),
             cancellationToken);
         return Results.Ok(summaries);
@@ -535,6 +588,7 @@ public static class HiveApiEndpoints
         HttpContext context,
         IDeviceRepository deviceRepository,
         IUserAccountRepository userRepository,
+        IDeviceIdentityRepository identityRepository,
         TimeProvider timeProvider,
         CancellationToken cancellationToken)
     {
@@ -552,9 +606,31 @@ public static class HiveApiEndpoints
 
         var sessions = await deviceRepository.GetSessionsAsync(id, cancellationToken);
         var history = await deviceRepository.GetAssignmentHistoryAsync(id, cancellationToken);
-        var userMap = await BuildUserDisplayNameMapAsync(userRepository, cancellationToken);
+        var userMap = await BuildUserDisplayNameMapAsync(userRepository, identityRepository, cancellationToken);
         var assignedDisplay = ResolveUserDisplayName(device.AssignedUserSid, userMap);
-        return Results.Ok(ToDetailDto(device, sessions, history, timeProvider.GetUtcNow(), assignedDisplay));
+        var nowUtc = timeProvider.GetUtcNow();
+        var profile = await identityRepository.GetProfileAsync(id, cancellationToken) ?? DeviceProfile.Default(id);
+        var directory = await identityRepository.ListDirectoryUsersAsync(cancellationToken);
+        var counts = await identityRepository.CountSignInsAsync(id, nowUtc - DeviceIdentityEndpoints.AssignmentWindow, cancellationToken);
+        var frequentUsers = counts
+            .Take(10)
+            .Select(c =>
+            {
+                directory.TryGetValue(c.UserSid, out var entry);
+                return new DeviceSignInSummaryDto(
+                    c.UserSid,
+                    DeviceIdentityEndpoints.ShortAccountName(entry?.AccountName),
+                    entry?.DisplayName,
+                    c.SignIns,
+                    c.LastLogonAtUtc);
+            })
+            .ToArray();
+        return Results.Ok(ToDetailDto(device, sessions, history, nowUtc, assignedDisplay) with
+        {
+            Alias = profile.Alias,
+            AssignmentMode = profile.AssignmentMode,
+            FrequentUsers = frequentUsers
+        });
     }
 
     private static async Task<IResult> GetWorkstationTelemetry(
@@ -626,6 +702,7 @@ public static class HiveApiEndpoints
         UpdateAssignmentRequest request,
         HttpContext context,
         IDeviceRepository deviceRepository,
+        IDeviceIdentityRepository identityRepository,
         IAuditRepository auditRepository,
         IOutboxRepository outboxRepository,
         TimeProvider timeProvider,
@@ -676,6 +753,15 @@ public static class HiveApiEndpoints
 
         var updated = result.Device;
         var correlationId = CorrelationIdMiddleware.GetCorrelationId(context);
+
+        // An administrator choosing the user pins the assignment; automatic assignment stops changing it.
+        if (!string.Equals(existing.AssignedUserSid, updated.AssignedUserSid, StringComparison.OrdinalIgnoreCase))
+        {
+            var profile = await identityRepository.GetProfileAsync(id, cancellationToken) ?? DeviceProfile.Default(id);
+            await identityRepository.UpsertProfileAsync(
+                profile with { AssignmentMode = DeviceAssignmentModes.Manual, UpdatedBySid = actor.UserSid, UpdatedAtUtc = nowUtc },
+                cancellationToken);
+        }
 
         await auditRepository.AppendAsync(
             AuditEvent.Create(
@@ -858,7 +944,7 @@ public static class HiveApiEndpoints
         IReadOnlyList<Device> devices,
         ITelemetryRepository telemetryRepository,
         IUserAccountRepository userRepository,
-        IForensicOperationsRepository opsRepository,
+        IDeviceIdentityRepository identityRepository,
         DateTimeOffset nowUtc,
         CancellationToken cancellationToken)
     {
@@ -867,15 +953,8 @@ public static class HiveApiEndpoints
             return Array.Empty<DeviceSummaryDto>();
         }
 
-        var userDisplayMap = await BuildUserDisplayNameMapAsync(userRepository, cancellationToken);
-        var activeOps = await opsRepository.ListOperationsAsync(
-            activeLockOnly: true,
-            allSites: true,
-            cancellationToken: cancellationToken);
-        var activeProtectedOpsByDevice = activeOps
-            .Where(op => op.ProtectionLockActive)
-            .GroupBy(op => op.DeviceId)
-            .ToDictionary(g => g.Key, g => g.First().ProductName);
+        var userDisplayMap = await BuildUserDisplayNameMapAsync(userRepository, identityRepository, cancellationToken);
+        var profiles = await identityRepository.ListProfilesAsync(cancellationToken);
 
         var summaries = new DeviceSummaryDto[devices.Count];
         for (var i = 0; i < devices.Count; i++)
@@ -914,10 +993,10 @@ public static class HiveApiEndpoints
                 }
             }
 
-            var hasOpLock = activeProtectedOpsByDevice.TryGetValue(device.DeviceId, out var activeProduct);
-            var isProtected = device.ProtectedModeActive || hasOpLock;
-            var protectedReason = device.ProtectedModeReason ?? (hasOpLock ? $"Active forensic operation ({activeProduct})" : null);
+            var isProtected = device.ProtectedModeActive;
+            var protectedReason = device.ProtectedModeReason;
             var assignedDisplay = ResolveUserDisplayName(device.AssignedUserSid, userDisplayMap);
+            var profile = profiles.TryGetValue(device.DeviceId, out var p) ? p : DeviceProfile.Default(device.DeviceId);
 
             summaries[i] = new DeviceSummaryDto(
                 device.DeviceId,
@@ -944,7 +1023,9 @@ public static class HiveApiEndpoints
                 fullestVolume?.FreeBytes,
                 fullestVolume?.TotalBytes,
                 latestSample?.SampledAtUtc,
-                fullestVolume?.ObservedAtUtc);
+                fullestVolume?.ObservedAtUtc,
+                profile.Alias,
+                profile.AssignmentMode);
         }
 
         return summaries;
@@ -952,21 +1033,47 @@ public static class HiveApiEndpoints
 
     private static async Task<Dictionary<string, string>> BuildUserDisplayNameMapAsync(
         IUserAccountRepository userRepository,
+        IDeviceIdentityRepository identityRepository,
         CancellationToken cancellationToken)
     {
         var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+        // Every Windows user an agent has seen ("Luke Mulvaney (48348)"), including users without a Hive role.
+        foreach (var entry in (await identityRepository.ListDirectoryUsersAsync(cancellationToken)).Values)
+        {
+            var label = DirectoryLabel(entry);
+            if (label is not null)
+            {
+                map[entry.UserSid] = label;
+            }
+        }
+
         var users = await userRepository.ListAsync(cancellationToken);
         foreach (var user in users)
         {
             if (!string.IsNullOrWhiteSpace(user.DisplayName))
             {
-                map[user.SubjectId] = user.DisplayName;
+                // Directory labels (with the account name) win for Windows accounts.
+                map.TryAdd(user.SubjectId, user.DisplayName);
                 map[user.Username] = user.DisplayName;
                 map[user.UserId.ToString("D")] = user.DisplayName;
             }
         }
 
         return map;
+    }
+
+    internal static string? DirectoryLabel(DirectoryUser entry)
+    {
+        var account = DeviceIdentityEndpoints.ShortAccountName(entry.AccountName);
+        var display = entry.DisplayName;
+        if (!string.IsNullOrWhiteSpace(display) && !string.IsNullOrWhiteSpace(account) &&
+            !string.Equals(display, account, StringComparison.OrdinalIgnoreCase))
+        {
+            return $"{display} ({account})";
+        }
+
+        return string.IsNullOrWhiteSpace(display) ? account : display;
     }
 
     private static string? ResolveUserDisplayName(

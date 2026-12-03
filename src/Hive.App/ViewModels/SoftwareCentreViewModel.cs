@@ -336,7 +336,7 @@ public sealed partial class SoftwareCentreViewModel : ObservableObject, IAuthSta
         }
 
         FeatureBannerText = catalogResult.Value.FeatureStatus.SelfServiceExecutionEnabled
-            ? "Self-Service Execution: Enabled (P5 signed MSI & protected-workload guard active)"
+            ? "Self-Service Execution: Enabled (signed MSI packages)"
             : "Self-Service Execution: Disabled by policy (Catalogue & Approval Request Mode)";
 
         var knownCategories = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "All" };
@@ -427,8 +427,8 @@ public sealed partial class SoftwareCentreViewModel : ObservableObject, IAuthSta
         {
             IsTargetProtected = true;
             TargetProtectionMessage = string.IsNullOrWhiteSpace(device.ProtectedModeReason)
-                ? $"{device.Hostname} has Protected Forensic Work Mode active. Non-essential installations or restarts are deferred."
-                : $"{device.Hostname}: {device.ProtectedModeReason}";
+                ? $"{device.DisplayName} has Protected Forensic Work Mode active. Non-essential installations or restarts are deferred."
+                : $"{device.DisplayName}: {device.ProtectedModeReason}";
         }
         else
         {

@@ -79,7 +79,7 @@ public sealed class ValidationExceptionItemViewModel
     public ValidationExceptionItemViewModel(ValidationExceptionDto dto, string productName)
     {
         ExceptionId = dto.ExceptionId;
-        var scope = dto.DeviceId is { } did ? $"{dto.SiteId} · Device {did.ToString("D")[..8]}" : $"{dto.SiteId} (Site-wide)";
+        var scope = dto.DeviceId is { } did ? $"Device {did.ToString("D")[..8]}" : "Lab-wide";
         var state = dto.RevokedAtUtc.HasValue
             ? $"Revoked ({dto.RevokedReason ?? "administrative"})"
             : dto.ExpiresAtUtc <= DateTimeOffset.UtcNow

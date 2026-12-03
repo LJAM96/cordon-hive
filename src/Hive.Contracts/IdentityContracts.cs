@@ -5,4 +5,5 @@ public sealed record MeResponse(
     string DisplayName,
     IReadOnlyList<string> Roles,
     IReadOnlyList<string> AllowedSiteIds,
-    bool AllSitesAccess);
+    bool AllSitesAccess,
+    string? WindowsSid = null);

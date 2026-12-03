@@ -20,7 +20,8 @@ public sealed record LoginResponse(
 public sealed record AgentUserSessionRequest(
     string UserSid,
     string? AccountName,
-    IReadOnlyList<string>? GroupSids);
+    IReadOnlyList<string>? GroupSids,
+    string? DisplayName = null);
 
 public sealed record RefreshTokenRequest(
     string RefreshToken);
@@ -41,7 +42,8 @@ public sealed record UserAccountDto(
     bool AllSitesAccess,
     bool IsActive,
     bool MustChangePassword,
-    DateTimeOffset CreatedAtUtc);
+    DateTimeOffset CreatedAtUtc,
+    string? AccountName = null);
 
 public sealed record CreateUserRequest(
     string Username,

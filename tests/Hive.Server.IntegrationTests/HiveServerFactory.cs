@@ -26,6 +26,8 @@ public sealed class HiveServerFactory : WebApplicationFactory<Program>
 
     public bool EnablePeerPackageCache { get; init; }
 
+    public bool AutoApproveWakeCapabilities { get; init; }
+
     public int? MaxReconnectPerMinuteFleet { get; init; }
 
     public int? MaxReconnectPerMinutePerDevice { get; init; }
@@ -53,6 +55,11 @@ public sealed class HiveServerFactory : WebApplicationFactory<Program>
         if (RequireEnrollmentProofOfPossession)
         {
             builder.UseSetting("Enrollment:RequireProofOfPossession", "true");
+        }
+
+        if (AutoApproveWakeCapabilities)
+        {
+            builder.UseSetting("Power:AutoApproveWakeCapabilities", "true");
         }
 
         if (EnablePeerPackageCache)

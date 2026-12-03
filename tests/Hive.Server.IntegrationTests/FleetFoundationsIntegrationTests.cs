@@ -183,7 +183,8 @@ public sealed class FleetFoundationsIntegrationTests
         Assert.Equal("Draft", policy1.State);
 
         var notApplicableOs = (await siteAdmin.GetFromJsonAsync<WorkstationOsResponse>($"/api/v1/workstations/{enrolled.DeviceId:D}/os"))!;
-        Assert.Equal("NotApplicable", notApplicableOs.ComplianceStatus);
+        // No active policy yet, so the lab baseline (Windows 11 Pro / Pro for Workstations 25H2) applies; Enterprise isn't accepted.
+        Assert.Equal("UnsupportedEdition", notApplicableOs.ComplianceStatus);
         Assert.Equal("Protected", notApplicableOs.LatestObservation!.BitLockerStatus);
 
         // 4. Activate policy -> Compliant

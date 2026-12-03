@@ -19,9 +19,44 @@ public sealed record ActorIdentity(
     IReadOnlySet<string> AllowedSiteIds,
     bool AllSitesAccess,
     bool IsDevice = false,
-    Guid? DeviceId = null)
+    Guid? DeviceId = null,
+    string? WindowsSid = null)
 {
     public bool HasRole(HiveRole role) => Roles.Contains(role);
+
+    /// <summary>
+    /// Whether a device assignment names this user: by Hive subject id ("hive-user:{id}" or the bare id) or by the
+    /// Windows SID of an agent-vouched account (automatic assignment records Windows SIDs).
+    /// </summary>
+    public bool IsAssignee(string? assignedUserSid)
+    {
+        if (string.IsNullOrWhiteSpace(assignedUserSid))
+        {
+            return false;
+        }
+
+        var assigned = assignedUserSid.Trim();
+        return string.Equals(UserSid, assigned, StringComparison.OrdinalIgnoreCase) ||
+               string.Equals(UserSid, $"hive-user:{assigned}", StringComparison.OrdinalIgnoreCase) ||
+               (!string.IsNullOrWhiteSpace(WindowsSid) && string.Equals(WindowsSid, assigned, StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>Every identifier a device may be assigned to this user by.</summary>
+    public IReadOnlyList<string> AssigneeKeys()
+    {
+        var keys = new List<string>();
+        if (!string.IsNullOrWhiteSpace(UserSid))
+        {
+            keys.Add(UserSid.Trim());
+        }
+
+        if (!string.IsNullOrWhiteSpace(WindowsSid))
+        {
+            keys.Add(WindowsSid.Trim());
+        }
+
+        return keys;
+    }
 
     public bool HasAnyRole(params HiveRole[] roles) => roles.Any(Roles.Contains);
 
@@ -55,7 +90,7 @@ public static class ScopeAuthorizationService
 
         return actor.HasRole(HiveRole.Examiner) &&
                !string.IsNullOrWhiteSpace(assignedUserSid) &&
-               string.Equals(actor.UserSid, assignedUserSid, StringComparison.OrdinalIgnoreCase);
+               actor.IsAssignee(assignedUserSid);
     }
 
     public static bool CanManageAssignment(ActorIdentity actor, string siteId) =>
@@ -149,7 +184,7 @@ public static class ScopeAuthorizationService
 
         return !string.IsNullOrWhiteSpace(assignedUserSid) &&
                actor.Roles.Count > 0 &&
-               string.Equals(actor.UserSid, assignedUserSid, StringComparison.OrdinalIgnoreCase);
+               actor.IsAssignee(assignedUserSid);
     }
 
     /// <summary>
@@ -315,7 +350,7 @@ public static class ScopeAuthorizationService
 
         return actor.HasRole(HiveRole.Examiner) &&
                !string.IsNullOrWhiteSpace(assignedUserSid) &&
-               string.Equals(actor.UserSid, assignedUserSid, StringComparison.OrdinalIgnoreCase);
+               actor.IsAssignee(assignedUserSid);
     }
 
     public static bool CanManageSoftwareCentreCatalog(ActorIdentity actor, string siteId) =>
@@ -377,7 +412,7 @@ public static class ScopeAuthorizationService
 
         return actor.HasRole(HiveRole.Examiner) &&
                !string.IsNullOrWhiteSpace(assignedUserSid) &&
-               string.Equals(actor.UserSid, assignedUserSid, StringComparison.OrdinalIgnoreCase);
+               actor.IsAssignee(assignedUserSid);
     }
 
     public static bool CanManageAdapterRegistry(ActorIdentity actor) =>

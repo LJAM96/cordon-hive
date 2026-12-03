@@ -302,6 +302,48 @@ mod reg_win32 {
         if s.is_empty() { None } else { Some(s) }
     }
 
+    /// Raw value bytes of any type (e.g. REG_QWORD / REG_BINARY sizes), at most 4 KiB.
+    pub(crate) fn read_reg_bytes(hkey: HKEY, value_name: &str) -> Option<Vec<u8>> {
+        let name_w: Vec<u16> = value_name
+            .encode_utf16()
+            .chain(std::iter::once(0))
+            .collect();
+        let mut val_type: u32 = 0;
+        let mut cb_data: u32 = 0;
+        // SAFETY: Probes value byte size.
+        let rc1 = unsafe {
+            RegQueryValueExW(
+                hkey,
+                name_w.as_ptr(),
+                ptr::null_mut(),
+                &mut val_type,
+                ptr::null_mut(),
+                &mut cb_data,
+            )
+        };
+        if rc1 != ERROR_SUCCESS || cb_data == 0 || cb_data > 4096 {
+            return None;
+        }
+        let mut bytes = vec![0u8; cb_data as usize];
+        let mut actual = cb_data;
+        // SAFETY: `bytes` holds `cb_data` bytes.
+        let rc2 = unsafe {
+            RegQueryValueExW(
+                hkey,
+                name_w.as_ptr(),
+                ptr::null_mut(),
+                &mut val_type,
+                bytes.as_mut_ptr(),
+                &mut actual,
+            )
+        };
+        if rc2 != ERROR_SUCCESS {
+            return None;
+        }
+        bytes.truncate(actual as usize);
+        Some(bytes)
+    }
+
     pub(crate) fn read_reg_dword(hkey: HKEY, value_name: &str) -> Option<u32> {
         let name_w: Vec<u16> = value_name
             .encode_utf16()
@@ -429,7 +471,9 @@ mod reg_win32 {
 use reg_win32::{collect_msix_all_user_store, collect_registry_uninstall};
 
 #[cfg(windows)]
-pub(crate) use reg_win32::{open_key_readonly, read_reg_dword, read_reg_string};
+pub(crate) use reg_win32::{
+    enum_subkeys, open_key_readonly, read_reg_bytes, read_reg_dword, read_reg_string,
+};
 
 #[cfg(not(windows))]
 fn collect_registry_uninstall(

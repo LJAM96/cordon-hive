@@ -102,19 +102,11 @@
                 <StackPanel Spacing="12">
                     <Grid ColumnSpacing="12" RowSpacing="8">
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="160" />
+                            <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="220" />
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-
-                        <ComboBox
-                            Grid.Column="0"
-                            Header="Site Filter"
-                            HorizontalAlignment="Stretch"
-                            ItemsSource="{x:Bind ViewModel.SiteFilterOptions, Mode=OneWay}"
-                            SelectedItem="{x:Bind ViewModel.SelectedSiteFilter, Mode=TwoWay}"
-                            AutomationProperties.Name="Filter Laboratory Map by Site" />
 
                         <ComboBox
                             Grid.Column="1"
@@ -203,11 +195,6 @@
                             IsOn="{x:Bind ViewModel.ShowResourcesOverlay, Mode=TwoWay}"
                             AutomationProperties.Name="Toggle Workstation Resources Overlay" />
 
-                        <ToggleSwitch
-                            Header="Operations Overlay (E9)"
-                            Visibility="{x:Bind ViewModel.OperationsOverlayToggleVisibility, Mode=OneWay}"
-                            IsOn="{x:Bind ViewModel.ShowOperationsOverlay, Mode=TwoWay}"
-                            AutomationProperties.Name="Toggle Forensic Operations Overlay" />
                     </StackPanel>
 
                     <TextBlock
@@ -253,7 +240,7 @@
                             </Grid>
 
                             <TextBlock
-                                Text="No floor plans available in your site scope."
+                                Text="No floor plans have been added yet."
                                 Visibility="{x:Bind ViewModel.EmptyFloorPlansVisibility, Mode=OneWay}"
                                 Foreground="{ThemeResource HiveTextSecondaryBrush}" />
 
@@ -576,15 +563,9 @@
 
                             <Grid ColumnSpacing="8">
                                 <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
-                                <TextBox
-                                    Grid.Column="0"
-                                    Header="Site ID"
-                                    PlaceholderText="e.g. site-a"
-                                    Text="{x:Bind ViewModel.NewLocationSiteId, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                    AutomationProperties.Name="New Location Site ID" />
                                 <ComboBox
                                     Grid.Column="1"
                                     Header="Kind"
@@ -641,7 +622,7 @@
                             <Grid ColumnSpacing="8">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="120" />
+                                    <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
                                 <TextBox
                                     Grid.Column="0"
@@ -649,12 +630,6 @@
                                     PlaceholderText="e.g. Digital Forensics Lab 2"
                                     Text="{x:Bind ViewModel.NewFloorPlanTitle, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                     AutomationProperties.Name="New Floor Plan Title" />
-                                <TextBox
-                                    Grid.Column="1"
-                                    Header="Site ID"
-                                    PlaceholderText="site-a"
-                                    Text="{x:Bind ViewModel.NewFloorPlanSiteId, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                    AutomationProperties.Name="New Floor Plan Site ID" />
                             </Grid>
 
                             <Grid ColumnSpacing="8">

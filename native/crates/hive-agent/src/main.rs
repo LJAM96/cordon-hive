@@ -1,10 +1,12 @@
 mod config;
 mod enroll;
 mod health;
+mod installs;
 mod ipc_server;
 mod runtime_state;
 mod scheduler;
 mod service;
+mod updater;
 
 use std::sync::Arc;
 use std::time::Duration;

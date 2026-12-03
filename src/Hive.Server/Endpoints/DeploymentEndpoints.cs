@@ -32,18 +32,6 @@ public static class DeploymentEndpoints
         api.MapPost("/software/releases/{releaseId:guid}/sign", SignRelease)
             .RequireAuthorization(HiveAuthPolicies.UserOnly);
 
-        api.MapGet("/deployments", ListDeploymentJobs)
-            .RequireAuthorization(HiveAuthPolicies.UserOnly);
-
-        api.MapGet("/deployments/{jobId:guid}", GetDeploymentJob)
-            .RequireAuthorization(HiveAuthPolicies.UserOnly);
-
-        api.MapPost("/deployments", CreateDeploymentJob)
-            .RequireAuthorization(HiveAuthPolicies.UserOnly);
-
-        api.MapPost("/deployments/{jobId:guid}/cancel", CancelDeploymentJob)
-            .RequireAuthorization(HiveAuthPolicies.UserOnly);
-
         api.MapGet("/agent/sync", GetAgentSync)
             .RequireAuthorization(HiveAuthPolicies.DeviceOnly);
 
@@ -227,6 +215,8 @@ public static class DeploymentEndpoints
         IDeploymentRepository deploymentRepository,
         ReleaseSigningService signingService,
         IAuditRepository auditRepository,
+        SoftwareUpdateRolloutService rolloutService,
+        ILoggerFactory loggerFactory,
         TimeProvider timeProvider,
         CancellationToken cancellationToken)
     {
@@ -355,301 +345,12 @@ public static class DeploymentEndpoints
                 })),
             cancellationToken);
 
+        await SoftwareEndpoints.ApplyUpdatePoliciesSafelyAsync(
+            () => rolloutService.ApplyForProductAsync(
+                product.ProductId, actor.UserSid, CorrelationIdMiddleware.GetCorrelationId(context), cancellationToken),
+            loggerFactory);
+
         return Results.Ok(ToEnvelopeDto(envelope));
-    }
-
-    private static async Task<IResult> ListDeploymentJobs(
-        string? siteId,
-        HttpContext context,
-        IDeploymentRepository deploymentRepository,
-        IDeviceRepository deviceRepository,
-        CancellationToken cancellationToken)
-    {
-        var actor = context.User.ToActorIdentity();
-        var trimmedSiteId = string.IsNullOrWhiteSpace(siteId) ? null : siteId.Trim();
-
-        if (trimmedSiteId is not null)
-        {
-            if (!ScopeAuthorizationService.CanViewDeployments(actor, trimmedSiteId))
-            {
-                return HiveApiEndpoints.ForbiddenProblem("Caller is not authorized to view deployments for the requested site.");
-            }
-        }
-        else if (actor.IsDevice || !actor.HasAnyRole(
-                     HiveRole.SoftwareAdmin,
-                     HiveRole.SoftwareApprover,
-                     HiveRole.Supervisor,
-                     HiveRole.Administrator,
-                     HiveRole.Auditor))
-        {
-            return HiveApiEndpoints.ForbiddenProblem("Caller is not authorized to view deployments.");
-        }
-
-        var jobs = await deploymentRepository.ListJobsAsync(
-            trimmedSiteId,
-            actor.AllowedSiteIds,
-            actor.AllSitesAccess,
-            cancellationToken);
-
-        var devices = await deviceRepository.ListAsync(
-            siteId: trimmedSiteId,
-            allowedSiteIds: actor.AllowedSiteIds,
-            allSites: actor.AllSitesAccess,
-            cancellationToken: cancellationToken);
-        var hostnames = devices.ToDictionary(d => d.DeviceId, d => d.Hostname);
-
-        return Results.Ok(jobs.Select(j => ToJobDto(j, hostnames)).ToArray());
-    }
-
-    private static async Task<IResult> GetDeploymentJob(
-        Guid jobId,
-        HttpContext context,
-        IDeploymentRepository deploymentRepository,
-        IDeviceRepository deviceRepository,
-        CancellationToken cancellationToken)
-    {
-        var jobWithTargets = await deploymentRepository.GetJobWithTargetsAsync(jobId, cancellationToken);
-        if (jobWithTargets is null)
-        {
-            return HiveApiEndpoints.Problem(
-                StatusCodes.Status404NotFound,
-                "Deployment job not found",
-                $"Deployment job '{jobId}' was not found.");
-        }
-
-        var actor = context.User.ToActorIdentity();
-        if (!ScopeAuthorizationService.CanViewDeployments(actor, jobWithTargets.Job.SiteId))
-        {
-            return HiveApiEndpoints.ForbiddenProblem("Caller is not authorized to view deployments in this site.");
-        }
-
-        var devices = await deviceRepository.ListAsync(
-            siteId: jobWithTargets.Job.SiteId,
-            allSites: true,
-            cancellationToken: cancellationToken);
-        var hostnames = devices.ToDictionary(d => d.DeviceId, d => d.Hostname);
-
-        return Results.Ok(ToJobDto(jobWithTargets, hostnames));
-    }
-
-    private static async Task<IResult> CreateDeploymentJob(
-        CreateDeploymentJobRequest? request,
-        HttpContext context,
-        IDeviceRepository deviceRepository,
-        ISoftwareRepository softwareRepository,
-        IDeploymentRepository deploymentRepository,
-        IAuditRepository auditRepository,
-        TimeProvider timeProvider,
-        CancellationToken cancellationToken)
-    {
-        if (request is null || string.IsNullOrWhiteSpace(request.SiteId))
-        {
-            return HiveApiEndpoints.ValidationProblem("SiteId is required.");
-        }
-
-        var siteId = request.SiteId.Trim();
-        var actor = context.User.ToActorIdentity();
-        if (!ScopeAuthorizationService.CanManageDeployments(actor, siteId))
-        {
-            return HiveApiEndpoints.ForbiddenProblem("Caller is not authorized to manage deployments for this site.");
-        }
-
-        if (!request.Confirmed)
-        {
-            return HiveApiEndpoints.ValidationProblem("Deployment creation must be explicitly confirmed (Confirmed=true).");
-        }
-
-        if (!Enum.TryParse<DeploymentPolicy>(request.Policy?.Trim(), ignoreCase: true, out var policy) ||
-            !Enum.IsDefined(policy))
-        {
-            return HiveApiEndpoints.ValidationProblem("Policy must be one of Mandatory, Optional, NotifyOnly, or RingPilot.");
-        }
-
-        if (request.TargetDeviceIds is null || request.TargetDeviceIds.Count == 0 ||
-            request.TargetDeviceIds.Any(id => id == Guid.Empty))
-        {
-            return HiveApiEndpoints.ValidationProblem("At least one valid target device ID is required.");
-        }
-
-        var distinctDeviceIds = request.TargetDeviceIds.Distinct().ToArray();
-
-        var release = await softwareRepository.GetReleaseByIdAsync(request.ReleaseId, cancellationToken);
-        if (release is null)
-        {
-            return HiveApiEndpoints.Problem(
-                StatusCodes.Status404NotFound,
-                "Software release not found",
-                $"Software release '{request.ReleaseId}' was not found.");
-        }
-
-        if (release.ApprovalState != ReleaseApprovalState.Approved)
-        {
-            return HiveApiEndpoints.Problem(
-                StatusCodes.Status409Conflict,
-                "Release not approved",
-                $"Software release '{release.ReleaseId}' is '{release.ApprovalState}' and must be Approved before deployment.");
-        }
-
-        var nowUtc = timeProvider.GetUtcNow();
-        var envelope = await deploymentRepository.GetSignedManifestAsync(release.ReleaseId, cancellationToken);
-        if (envelope is null)
-        {
-            return HiveApiEndpoints.Problem(
-                StatusCodes.Status409Conflict,
-                "Release not signed",
-                $"Software release '{release.ReleaseId}' does not have a signed deployment manifest.");
-        }
-
-        if (!ReleaseManifestCrypto.Verify(envelope, out var verifyReason, utcNow: nowUtc))
-        {
-            return HiveApiEndpoints.Problem(
-                StatusCodes.Status409Conflict,
-                "Signed manifest invalid",
-                $"Signed manifest for release '{release.ReleaseId}' failed verification ({verifyReason}).");
-        }
-
-        var targetDevices = new List<Device>(distinctDeviceIds.Length);
-        foreach (var deviceId in distinctDeviceIds)
-        {
-            var device = await deviceRepository.GetByIdAsync(deviceId, cancellationToken);
-            if (device is null)
-            {
-                return HiveApiEndpoints.ValidationProblem($"Target device '{deviceId}' was not found.");
-            }
-
-            if (!actor.CanAccessSite(device.SiteId))
-            {
-                return HiveApiEndpoints.ForbiddenProblem($"Caller is not authorized to deploy to device '{deviceId}' in site '{device.SiteId}'.");
-            }
-
-            if (!string.Equals(device.SiteId, siteId, StringComparison.OrdinalIgnoreCase))
-            {
-                return HiveApiEndpoints.ValidationProblem(
-                    $"Target device '{deviceId}' belongs to site '{device.SiteId}', not '{siteId}'.");
-            }
-
-            if (device.EnrollmentState != EnrollmentState.Active)
-            {
-                return HiveApiEndpoints.Problem(
-                    StatusCodes.Status409Conflict,
-                    "Target device not active",
-                    $"Target device '{deviceId}' is in enrollment state '{device.EnrollmentState}'.");
-            }
-
-            targetDevices.Add(device);
-        }
-
-        var product = await softwareRepository.GetProductByIdAsync(release.ProductId, cancellationToken);
-        var jobId = Guid.NewGuid();
-        var job = new DeploymentJob(
-            jobId,
-            siteId,
-            release.ReleaseId,
-            product?.Name ?? envelope.Manifest.ProductName,
-            release.VersionRaw,
-            policy,
-            actor.UserSid,
-            nowUtc);
-
-        var targets = targetDevices
-            .Select(d => new DeploymentTarget(
-                Guid.NewGuid(),
-                jobId,
-                d.DeviceId,
-                DeploymentState.Pending,
-                AttemptCount: 0,
-                ActiveLeaseId: null,
-                LeaseExpiresUtc: null,
-                LastReasonCode: "deployment_queued",
-                LastMessage: "Queued for agent synchronization.",
-                DeferredUntilUtc: null,
-                UpdatedUtc: nowUtc))
-            .ToArray();
-
-        await deploymentRepository.CreateJobAsync(job, targets, cancellationToken);
-
-        await auditRepository.AppendAsync(
-            AuditEvent.Create(
-                "User",
-                actor.UserSid,
-                "DeploymentJobCreated",
-                "DeploymentJob",
-                job.Id.ToString("D"),
-                "Success",
-                job.SiteId,
-                CorrelationIdMiddleware.GetCorrelationId(context),
-                nowUtc,
-                JsonSerializer.Serialize(new
-                {
-                    releaseId = job.ReleaseId,
-                    policy = job.Policy.ToString(),
-                    targetCount = targets.Length
-                })),
-            cancellationToken);
-
-        var hostnames = targetDevices.ToDictionary(d => d.DeviceId, d => d.Hostname);
-        var dto = ToJobDto(new DeploymentJobWithTargets(job, targets), hostnames);
-        return Results.Created($"{ProtocolConstants.ApiPrefix}/deployments/{job.Id:D}", dto);
-    }
-
-    private static async Task<IResult> CancelDeploymentJob(
-        Guid jobId,
-        HttpContext context,
-        IDeploymentRepository deploymentRepository,
-        IDeviceRepository deviceRepository,
-        IAuditRepository auditRepository,
-        TimeProvider timeProvider,
-        CancellationToken cancellationToken)
-    {
-        var existing = await deploymentRepository.GetJobWithTargetsAsync(jobId, cancellationToken);
-        if (existing is null)
-        {
-            return HiveApiEndpoints.Problem(
-                StatusCodes.Status404NotFound,
-                "Deployment job not found",
-                $"Deployment job '{jobId}' was not found.");
-        }
-
-        var actor = context.User.ToActorIdentity();
-        if (!ScopeAuthorizationService.CanManageDeployments(actor, existing.Job.SiteId))
-        {
-            return HiveApiEndpoints.ForbiddenProblem("Caller is not authorized to cancel deployments in this site.");
-        }
-
-        var nowUtc = timeProvider.GetUtcNow();
-        var updated = await deploymentRepository.CancelJobTargetsAsync(jobId, nowUtc, cancellationToken);
-        if (updated is null)
-        {
-            return HiveApiEndpoints.Problem(
-                StatusCodes.Status404NotFound,
-                "Deployment job not found",
-                $"Deployment job '{jobId}' was not found.");
-        }
-
-        await auditRepository.AppendAsync(
-            AuditEvent.Create(
-                "User",
-                actor.UserSid,
-                "DeploymentJobCancelled",
-                "DeploymentJob",
-                updated.Job.Id.ToString("D"),
-                "Success",
-                updated.Job.SiteId,
-                CorrelationIdMiddleware.GetCorrelationId(context),
-                nowUtc,
-                JsonSerializer.Serialize(new
-                {
-                    cancelledCount = updated.Targets.Count(t => t.State == DeploymentState.Cancelled)
-                })),
-            cancellationToken);
-
-        var devices = await deviceRepository.ListAsync(
-            siteId: updated.Job.SiteId,
-            allSites: true,
-            cancellationToken: cancellationToken);
-        var hostnames = devices.ToDictionary(d => d.DeviceId, d => d.Hostname);
-
-        return Results.Ok(ToJobDto(updated, hostnames));
     }
 
     private static async Task<IResult> GetAgentSync(
@@ -989,22 +690,6 @@ public static class DeploymentEndpoints
             target.LastMessage,
             target.DeferredUntilUtc,
             target.UpdatedUtc);
-
-    private static DeploymentJobDto ToJobDto(
-        DeploymentJobWithTargets jobWithTargets,
-        IReadOnlyDictionary<Guid, string> hostnames) =>
-        new(
-            jobWithTargets.Job.Id,
-            jobWithTargets.Job.SiteId,
-            jobWithTargets.Job.ReleaseId,
-            jobWithTargets.Job.ProductName,
-            jobWithTargets.Job.Version,
-            jobWithTargets.Job.Policy.ToString(),
-            jobWithTargets.Job.CreatedBySid,
-            jobWithTargets.Job.CreatedUtc,
-            jobWithTargets.Targets
-                .Select(t => ToTargetDto(t, hostnames.GetValueOrDefault(t.DeviceId, "unknown")))
-                .ToArray());
 
     private sealed class PackageContentResult : IResult
     {

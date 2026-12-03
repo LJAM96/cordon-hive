@@ -47,19 +47,6 @@ impl AgentRuntimeState {
         inner.last_central_timestamp_utc = Some(central_utc);
     }
 
-    pub fn set_protection_lock(&self, active: bool, reason: Option<String>) {
-        let mut inner = self.inner.lock().unwrap();
-        inner.protected_mode_active = active;
-        inner.protected_mode_reason = reason.and_then(|r| {
-            let trimmed = r.trim().to_string();
-            if trimmed.is_empty() {
-                None
-            } else {
-                Some(trimmed)
-            }
-        });
-    }
-
     pub fn protection_status(&self) -> (bool, Option<String>) {
         let inner = self.inner.lock().unwrap();
         (

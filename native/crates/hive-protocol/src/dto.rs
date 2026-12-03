@@ -329,6 +329,20 @@ pub struct AgentWakePermitsResponse {
     pub permits: Vec<WakeRelayPermitDto>,
 }
 
+/// `PUT /api/v1/agent/wake-capability` body (mirrors C# `ReportWakeCapabilityRequest`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReportWakeCapabilityRequest {
+    pub interface_name: String,
+    pub mac_address: String,
+    pub subnet_cidr: String,
+    pub broadcast_address: String,
+    pub sleep_capability: String,
+    pub hibernate_capability: String,
+    pub shutdown_capability: String,
+    pub is_wired_ethernet: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ReportWakeAttemptRequest {
@@ -417,6 +431,29 @@ pub struct AgentUserSessionRequest {
     pub user_sid: String,
     pub account_name: Option<String>,
     pub group_sids: Vec<String>,
+    /// AD display name ("Luke Mulvaney"), read with the caller's own credentials.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub display_name: Option<String>,
+}
+
+/// A Windows user signed in on this device (mirrors C# `AgentSignedInUserDto`), read from the session's own
+/// token by the agent.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentSignedInUserDto {
+    pub user_sid: String,
+    pub account_name: Option<String>,
+    pub display_name: Option<String>,
+    #[serde(with = "dotnet_utc_opt")]
+    pub logon_at_utc: Option<DateTime<Utc>>,
+    pub session_state: String,
+}
+
+/// `PUT /api/v1/agent/sign-ins` body (mirrors C# `AgentSignInReportRequest`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentSignInReportRequest {
+    pub users: Vec<AgentSignedInUserDto>,
 }
 
 /// `request_user_session` IPC reply (mirrors C# `IpcUserSessionResponse`). `session` is the server's
@@ -568,4 +605,93 @@ pub struct ProblemDetailsDto {
     pub title: Option<String>,
     pub status: Option<i32>,
     pub detail: Option<String>,
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Software installs (Software Centre requests and Force Update policies): `GET agent/sync`,
+// `POST agent/deployments/{targetId}/lease`, `POST agent/deployments/{targetId}/events`.
+// ---------------------------------------------------------------------------------------------------------------
+
+/// Signed release manifest as the server sends it. Only `manifest_canonical_json` is trusted (after the signature
+/// over it is verified); the readable `manifest` copy is ignored.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SignedManifestEnvelopeDto {
+    #[serde(default)]
+    pub manifest: serde_json::Value,
+    pub manifest_canonical_json: String,
+    pub signature_base64: String,
+    pub algorithm: String,
+    pub public_key_pem: String,
+}
+
+/// The release manifest fields covered by the signature (parsed from the canonical JSON).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SignedReleaseManifest {
+    pub release_id: Uuid,
+    pub product_id: Uuid,
+    pub product_name: String,
+    pub version: String,
+    pub installer_type: String,
+    pub package_sha256: String,
+    pub package_size_bytes: i64,
+    pub download_relative_url: String,
+    pub silent_args: String,
+    pub verification_type: String,
+    pub verification_target: String,
+    pub expected_version: String,
+    #[serde(default)]
+    pub protected_processes: Vec<String>,
+    pub reboot_allowed: bool,
+    pub install_profile: String,
+    #[serde(with = "dotnet_utc")]
+    pub issued_utc: DateTime<Utc>,
+    #[serde(with = "dotnet_utc")]
+    pub expires_utc: DateTime<Utc>,
+    pub key_id: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentPendingDeploymentDto {
+    pub target_id: Uuid,
+    pub job_id: Uuid,
+    pub release_id: Uuid,
+    pub policy: String,
+    pub state: String,
+    pub envelope: SignedManifestEnvelopeDto,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentSyncResponse {
+    #[serde(with = "dotnet_utc")]
+    pub server_utc: DateTime<Utc>,
+    #[serde(default)]
+    pub pending_deployments: Vec<AgentPendingDeploymentDto>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DeploymentLeaseResponse {
+    pub granted: bool,
+    pub target_id: Uuid,
+    pub lease_id: Option<Uuid>,
+    #[serde(default, with = "dotnet_utc_opt")]
+    pub lease_expires_utc: Option<DateTime<Utc>>,
+    pub reason_code: String,
+    pub message: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DeploymentEventRequest {
+    pub state: String,
+    pub reason_code: String,
+    pub message: Option<String>,
+    pub lease_id: Option<Uuid>,
+    pub exit_code: Option<i32>,
+    #[serde(with = "dotnet_utc_opt")]
+    pub deferred_until_utc: Option<DateTime<Utc>>,
 }

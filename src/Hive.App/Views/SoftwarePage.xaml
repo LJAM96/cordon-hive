@@ -31,6 +31,13 @@
                         Click="AddProductButton_Click"
                         AutomationProperties.Name="Add Software Product" />
                     <Button
+                        Content="Update Policy"
+                        Visibility="{x:Bind ViewModel.ManageCatalogueVisibility, Mode=OneWay}"
+                        IsEnabled="{x:Bind ViewModel.IsNotBusy, Mode=OneWay}"
+                        Click="UpdatePolicyButton_Click"
+                        ToolTipService.ToolTip="Choose whether each tool only notifies users or updates automatically"
+                        AutomationProperties.Name="Edit Software Update Policy" />
+                    <Button
                         Content="Draft Release"
                         Visibility="{x:Bind ViewModel.ManageCatalogueVisibility, Mode=OneWay}"
                         IsEnabled="{x:Bind ViewModel.IsNotBusy, Mode=OneWay}"
@@ -141,10 +148,6 @@
 
                                         <StackPanel Grid.Column="0" Spacing="2">
                                             <TextBlock Text="{x:Bind Hostname}" Style="{ThemeResource BodyStrongTextBlockStyle}" />
-                                            <TextBlock
-                                                Text="{x:Bind SiteId}"
-                                                Style="{ThemeResource CaptionTextBlockStyle}"
-                                                Foreground="{ThemeResource HiveTextSecondaryBrush}" />
                                             <TextBlock
                                                 Text="{x:Bind SummaryCountsText}"
                                                 Style="{ThemeResource CaptionTextBlockStyle}"

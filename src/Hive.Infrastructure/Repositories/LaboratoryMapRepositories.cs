@@ -411,7 +411,7 @@ internal static class LaboratoryMapOverlayEnricher
             return nameof(ComplianceStatus.Compliant);
         }
 
-        if (activeOsPolicies.Count > 0)
+        if (activeOsPolicies.Count > 0 || WindowsBaseline.Current is not null)
         {
             var osObs = await fleetRepository.GetOsObservationAsync(device.DeviceId, cancellationToken);
             if (osObs is null)
@@ -420,7 +420,7 @@ internal static class LaboratoryMapOverlayEnricher
             }
 
             var osExceptions = await fleetRepository.ListExceptionsForDeviceAsync(device.DeviceId, cancellationToken);
-            var eval = WindowsOsPolicyEvaluator.Evaluate(device.SiteId, osObs.Observation, activeOsPolicies, osExceptions, nowUtc);
+            var eval = WindowsOsPolicyEvaluator.Evaluate(device.SiteId, osObs.Observation, activeOsPolicies, osExceptions, nowUtc, WindowsBaseline.Current);
             return eval.Status.ToString();
         }
 

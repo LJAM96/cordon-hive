@@ -7,6 +7,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use thiserror::Error;
 
+/// RFC 1918 ranges: Remote Desktop is only reachable from private (lab/campus) addresses by default.
+pub const DEFAULT_REMOTE_DESKTOP_ADDRESSES: &str = "10.0.0.0/8,172.16.0.0/12,192.168.0.0/16";
+
 #[derive(Debug, Error)]
 pub enum ConfigError {
     #[error("configuration validation failed: {0}")]
@@ -33,6 +36,29 @@ pub struct AgentConfig {
     pub portable_apps: Vec<PortableAppRuleDto>,
     pub database_path: String,
     pub certificate_thumbprint: Option<String>,
+    /// Enrollment token (or shared lab enrollment key) written by the installer. While the device is not
+    /// enrolled the agent enrolls itself with it, retrying until the server is reachable.
+    pub enrollment_token: Option<String>,
+    /// Velopack install root of the Hive app (folder holding Update.exe and current\), written by the
+    /// installer. When set, the agent keeps the app (and through its update hook, itself) up to date.
+    pub app_install_root: Option<String>,
+    pub update_check_interval_minutes: i32,
+    /// Install software the server queues for this PC (Software Centre requests, tools set to Force Update).
+    pub enable_software_installs: bool,
+    pub software_install_poll_minutes: i32,
+    /// Where verified install packages are kept until installed.
+    pub software_package_directory: String,
+    /// When set, release manifests must be signed by this key id (first 16 hex chars of SHA-256 of the
+    /// server's DeploymentSigning public key PEM); otherwise the key delivered over the agent channel is used.
+    pub trusted_release_signing_key_id: Option<String>,
+    /// Keep Remote Desktop enabled (NLA required, firewall scoped to `remote_desktop_allowed_addresses`) and
+    /// `remote_desktop_user_sids` in the local Remote Desktop Users group. Written by the lab installer.
+    pub configure_remote_desktop: bool,
+    pub remote_desktop_user_sids: Vec<String>,
+    pub remote_desktop_allowed_addresses: String,
+    /// Arm wired adapters for magic-packet wake (no adapter restart), disable Fast Startup, and report the
+    /// wake capability to the server.
+    pub configure_wake_on_lan: bool,
     pub user_pipe_name: String,
     pub max_queue_items: i32,
     pub max_queue_bytes: i64,
@@ -67,6 +93,17 @@ impl Default for AgentConfig {
             portable_apps: Vec::new(),
             database_path: base.join("agent.db").to_string_lossy().into_owned(),
             certificate_thumbprint: None,
+            enrollment_token: None,
+            app_install_root: None,
+            update_check_interval_minutes: 30,
+            enable_software_installs: true,
+            software_install_poll_minutes: 5,
+            software_package_directory: base.join("packages").to_string_lossy().into_owned(),
+            trusted_release_signing_key_id: None,
+            configure_remote_desktop: false,
+            remote_desktop_user_sids: Vec::new(),
+            remote_desktop_allowed_addresses: DEFAULT_REMOTE_DESKTOP_ADDRESSES.to_string(),
+            configure_wake_on_lan: false,
             user_pipe_name: USER_PIPE_NAME.to_string(),
             max_queue_items: 1000,
             max_queue_bytes: 16 * 1024 * 1024,
@@ -100,6 +137,17 @@ impl From<AgentOptionsDto> for AgentConfig {
             portable_apps: dto.portable_apps,
             database_path: dto.database_path,
             certificate_thumbprint: dto.certificate_thumbprint,
+            enrollment_token: None,
+            app_install_root: None,
+            update_check_interval_minutes: 30,
+            enable_software_installs: true,
+            software_install_poll_minutes: 5,
+            software_package_directory: AgentConfig::default().software_package_directory,
+            trusted_release_signing_key_id: None,
+            configure_remote_desktop: false,
+            remote_desktop_user_sids: Vec::new(),
+            remote_desktop_allowed_addresses: DEFAULT_REMOTE_DESKTOP_ADDRESSES.to_string(),
+            configure_wake_on_lan: false,
             user_pipe_name: dto.user_pipe_name,
             max_queue_items: dto.max_queue_items,
             max_queue_bytes: dto.max_queue_bytes,
@@ -194,6 +242,10 @@ impl AgentConfig {
         apply_env_overrides(&mut cfg, env_lookup)?;
         cfg.validate()?;
         Ok(cfg)
+    }
+
+    pub fn software_install_poll_interval(&self) -> Duration {
+        Duration::from_secs(self.software_install_poll_minutes.clamp(1, 24 * 60) as u64 * 60)
     }
 
     pub fn heartbeat_interval(&self) -> Duration {
@@ -420,6 +472,44 @@ mod tests {
         cfg.local_sample_interval_seconds = 999;
         assert_eq!(cfg.heartbeat_interval(), Duration::from_secs(5));
         assert_eq!(cfg.local_sample_interval(), Duration::from_secs(60));
+    }
+
+    #[test]
+    fn load_reads_installer_enrollment_token() {
+        let dir = TempDir::new().unwrap();
+        let path = dir.path().join("appsettings.json");
+        std::fs::write(
+            &path,
+            r#"{"Agent":{"ApiBaseUrl":"https://hive.lab.local","EnrollmentToken":"lab-key"}}"#,
+        )
+        .unwrap();
+
+        let cfg = AgentConfig::load_with_paths(&[path], &|_| None).unwrap();
+
+        assert_eq!(cfg.enrollment_token.as_deref(), Some("lab-key"));
+        assert_eq!(AgentConfig::default().enrollment_token, None);
+    }
+
+    #[test]
+    fn load_reads_installer_workstation_setup() {
+        let dir = TempDir::new().unwrap();
+        let path = dir.path().join("appsettings.json");
+        std::fs::write(
+            &path,
+            r#"{"Agent":{"ConfigureRemoteDesktop":true,"RemoteDesktopUserSids":["S-1-5-21-1-2-3-1143"],"ConfigureWakeOnLan":true,"EnableWakeRelay":true}}"#,
+        )
+        .unwrap();
+
+        let cfg = AgentConfig::load_with_paths(&[path], &|_| None).unwrap();
+
+        assert!(cfg.configure_remote_desktop && cfg.configure_wake_on_lan && cfg.enable_wake_relay);
+        assert_eq!(cfg.remote_desktop_user_sids, vec!["S-1-5-21-1-2-3-1143"]);
+        assert_eq!(
+            cfg.remote_desktop_allowed_addresses,
+            DEFAULT_REMOTE_DESKTOP_ADDRESSES
+        );
+        let defaults = AgentConfig::default();
+        assert!(!defaults.configure_remote_desktop && !defaults.configure_wake_on_lan);
     }
 
     #[test]

@@ -131,6 +131,11 @@ public sealed class JwtTokenService
             new(ClaimTypes.Name, user.DisplayName)
         };
 
+        if (AgentVouchedAccounts.WindowsSidFor(user.Username) is { } windowsSid)
+        {
+            claims.Add(new Claim(HiveClaimTypes.WindowsSid, windowsSid));
+        }
+
         foreach (var role in user.Roles.OrderBy(r => r.ToString(), StringComparer.Ordinal))
         {
             claims.Add(new Claim(HiveClaimTypes.Role, role.ToString()));

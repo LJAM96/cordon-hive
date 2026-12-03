@@ -221,16 +221,7 @@ public sealed class HardeningAndRecoveryIntegrationTests
             new SignReleaseRequest());
         signResp.EnsureSuccessStatusCode();
 
-        var jobResp = await swAdmin.PostAsJsonAsync(
-            "/api/v1/deployments",
-            new CreateDeploymentJobRequest(
-                "site-a",
-                release.ReleaseId,
-                new[] { dev1.DeviceId, dev2.DeviceId },
-                "Mandatory",
-                Confirmed: true));
-        Assert.Equal(HttpStatusCode.Created, jobResp.StatusCode);
-        var job = (await jobResp.Content.ReadFromJsonAsync<DeploymentJobDto>())!;
+        var job = await DeploymentTestJobs.CreateAsync(factory, "site-a", release.ReleaseId, [dev1.DeviceId, dev2.DeviceId]);
 
         var target1 = job.Targets.Single(t => t.DeviceId == dev1.DeviceId);
         var target2 = job.Targets.Single(t => t.DeviceId == dev2.DeviceId);
@@ -282,7 +273,7 @@ public sealed class HardeningAndRecoveryIntegrationTests
         Assert.Equal(0, status.ActiveDeploymentLeaseCount);
 
         // Target 1 transitioned Installing -> Unknown; prior lease rejected (409)
-        var jobAfterStop = await admin.GetFromJsonAsync<DeploymentJobDto>($"/api/v1/deployments/{job.JobId:D}");
+        var jobAfterStop = await DeploymentTestJobs.GetAsync(factory, job.JobId);
         Assert.NotNull(jobAfterStop);
         var t1AfterStop = jobAfterStop.Targets.Single(t => t.DeviceId == dev1.DeviceId);
         Assert.Equal("Unknown", t1AfterStop.State);

@@ -60,7 +60,6 @@
                             <CheckBox Content="RAM" IsChecked="{x:Bind ViewModel.ShowRamColumn, Mode=TwoWay}" />
                             <CheckBox Content="GPU" IsChecked="{x:Bind ViewModel.ShowGpuColumn, Mode=TwoWay}" />
                             <CheckBox Content="Storage" IsChecked="{x:Bind ViewModel.ShowStorageColumn, Mode=TwoWay}" />
-                            <CheckBox Content="Protection" IsChecked="{x:Bind ViewModel.ShowProtectionColumn, Mode=TwoWay}" />
                         </StackPanel>
                     </Flyout>
                 </DropDownButton.Flyout>
@@ -88,14 +87,12 @@
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
 
             <ui:MetricCard Grid.Column="0" Label="Enrolled" Value="{x:Bind ViewModel.TotalCountText, Mode=OneWay}" Tone="Accent" />
             <ui:MetricCard Grid.Column="1" Label="Online" Value="{x:Bind ViewModel.OnlineCountText, Mode=OneWay}" Tone="Healthy" />
             <ui:MetricCard Grid.Column="2" Label="Stale" Value="{x:Bind ViewModel.StaleCountText, Mode=OneWay}" Tone="Warning" />
             <ui:MetricCard Grid.Column="3" Label="Offline" Value="{x:Bind ViewModel.OfflineCountText, Mode=OneWay}" Tone="Critical" />
-            <ui:MetricCard Grid.Column="4" Label="Protected" Value="{x:Bind ViewModel.ProtectedCountText, Mode=OneWay}" Tone="Warning" />
         </Grid>
 
         <!-- Search & Filters Toolbar -->
@@ -110,16 +107,9 @@
 
             <TextBox
                 Grid.Column="0"
-                PlaceholderText="Search asset number, hostname, assigned user, or site..."
+                PlaceholderText="Search asset number, name, or assigned user..."
                 Text="{x:Bind ViewModel.SearchQuery, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                 AutomationProperties.Name="Search Workstations" />
-
-            <ComboBox
-                Grid.Column="1"
-                MinWidth="140"
-                ItemsSource="{x:Bind ViewModel.SiteFilterOptions, Mode=OneWay}"
-                SelectedItem="{x:Bind ViewModel.SelectedSiteFilter, Mode=TwoWay}"
-                AutomationProperties.Name="Filter by Site" />
 
             <ComboBox
                 Grid.Column="2"
@@ -130,17 +120,6 @@
                 <ComboBoxItem Content="Status: Online" />
                 <ComboBoxItem Content="Status: Stale" />
                 <ComboBoxItem Content="Status: Offline" />
-            </ComboBox>
-
-            <ComboBox
-                Grid.Column="3"
-                MinWidth="170"
-                SelectedIndex="{x:Bind ViewModel.SelectedProtectionFilterIndex, Mode=TwoWay}"
-                AutomationProperties.Name="Filter by Protection">
-                <ComboBoxItem Content="Protection: All" />
-                <ComboBoxItem Content="Protected only" />
-                <ComboBoxItem Content="Clear only" />
-                <ComboBoxItem Content="Unknown (Offline)" />
             </ComboBox>
 
             <Button
@@ -187,7 +166,7 @@
                 <ui:EmptyStatePanel
                     Glyph="&#xE7F4;"
                     Title="No matching enrolled workstations"
-                    Description="Clear filters or confirm site scope permissions to see enrolled machines."
+                    Description="Clear filters to see enrolled machines."
                     Visibility="{x:Bind ViewModel.EmptyVisibility, Mode=OneWay}"
                     VerticalAlignment="Center" />
 
@@ -262,7 +241,7 @@
                                     <Border Width="1" HorizontalAlignment="Center" Margin="0,6" Background="{ThemeResource HiveBorderBrush}" />
                                 </Border>
                             </Grid>
-                            <Grid Grid.Column="8" Width="{x:Bind ViewModel.ColumnWidths.Protection, Mode=OneWay}" Visibility="{x:Bind ViewModel.ProtectionColumnVisibility, Mode=OneWay}">
+                            <Grid Grid.Column="8" Width="{x:Bind ViewModel.ColumnWidths.Protection, Mode=OneWay}" Visibility="Collapsed">
                                 <Button Margin="0,0,6,0" Content="{x:Bind ViewModel.ProtectionHeaderText, Mode=OneWay}" Click="SortHeader_Click" Tag="Protection" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="4,4" Background="Transparent" BorderThickness="0" />
                                 <Border Width="6" HorizontalAlignment="Right" Background="Transparent" Tag="Protection" PointerPressed="ColumnResizeGrip_PointerPressed" PointerMoved="ColumnResizeGrip_PointerMoved" PointerReleased="ColumnResizeGrip_PointerReleased" PointerCaptureLost="ColumnResizeGrip_PointerCaptureLost" DoubleTapped="ColumnResizeGrip_DoubleTapped" PointerEntered="ColumnResizeGrip_PointerEntered" PointerExited="ColumnResizeGrip_PointerExited" ToolTipService.ToolTip="Drag to resize column; double-click to reset">
                                     <Border Width="1" HorizontalAlignment="Center" Margin="0,6" Background="{ThemeResource HiveBorderBrush}" />
@@ -396,7 +375,7 @@
                                         </StackPanel>
 
                                         <!-- Protection state -->
-                                        <StackPanel Grid.Column="8" Width="{x:Bind ColumnWidths.Protection, Mode=OneWay}" Visibility="{x:Bind ProtectionVisibility}" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center" ToolTipService.ToolTip="{x:Bind ProtectionTooltip}">
+                                        <StackPanel Grid.Column="8" Width="{x:Bind ColumnWidths.Protection, Mode=OneWay}" Visibility="Collapsed" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center" ToolTipService.ToolTip="{x:Bind ProtectionTooltip}">
                                             <FontIcon Glyph="{x:Bind ProtectionGlyph}" FontSize="12" />
                                             <TextBlock Text="{x:Bind ProtectionText}" Style="{ThemeResource CaptionTextBlockStyle}" TextTrimming="CharacterEllipsis" />
                                         </StackPanel>

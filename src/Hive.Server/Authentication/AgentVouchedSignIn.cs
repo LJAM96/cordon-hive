@@ -38,6 +38,10 @@ public static partial class AgentVouchedAccounts
 
     public static string UsernameFor(string userSid) => UsernamePrefix + userSid.Trim().ToUpperInvariant();
 
+    /// <summary>The Windows SID behind an agent-vouched username ("ad:S-1-5-21-…"), else null.</summary>
+    public static string? WindowsSidFor(string? username) =>
+        IsReservedUsername(username) ? username!.Trim()[UsernamePrefix.Length..] : null;
+
     public static bool IsReservedUsername(string? username) =>
         !string.IsNullOrWhiteSpace(username) &&
         username.Trim().StartsWith(UsernamePrefix, StringComparison.OrdinalIgnoreCase);

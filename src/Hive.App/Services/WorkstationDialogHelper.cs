@@ -169,9 +169,11 @@ internal static class WorkstationDialogHelper
 
         foreach (var u in users.Where(u => u.IsActive).OrderBy(u => u.DisplayName, StringComparer.OrdinalIgnoreCase))
         {
+            // Windows accounts are assigned by SID (as automatic assignment does); local accounts by Hive id.
+            var windowsSid = u.Username.StartsWith("ad:", StringComparison.OrdinalIgnoreCase) ? u.Username[3..] : null;
             options.Add(new UserPickerOption(
-                $"{u.DisplayName} ({u.Username})",
-                u.UserId.ToString("D")));
+                $"{u.DisplayName} ({u.AccountName ?? u.Username})",
+                windowsSid ?? u.UserId.ToString("D")));
         }
 
         var selectedIndex = 0;

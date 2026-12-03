@@ -27,7 +27,7 @@ public sealed class AuditEventItemViewModel
         SiteId = string.IsNullOrWhiteSpace(dto.SiteId) ? "-" : dto.SiteId;
         CorrelationId = dto.CorrelationId;
         SummaryJson = string.IsNullOrWhiteSpace(dto.SummaryJson) ? "{}" : dto.SummaryJson;
-        AccessibilityName = $"{OccurredAtLocalText}: {Action} by {ActorId} on {ObjectType} {ObjectId}, result {Result}, site {SiteId}";
+        AccessibilityName = $"{OccurredAtLocalText}: {Action} by {ActorId} on {ObjectType} {ObjectId}, result {Result}";
     }
 
     public Guid EventId { get; }
@@ -55,7 +55,7 @@ public sealed class PeerCacheHostItemViewModel
         SecurityZone = dto.SecurityZone;
         EndpointUri = dto.EndpointUri;
         StatusDisplay = dto.IsQuarantined ? $"Quarantined ({dto.QuarantineReason ?? "integrity failure"})" : dto.Status;
-        AccessibilityName = $"{Hostname}, site {SiteId}, zone {SecurityZone}, status {StatusDisplay}";
+        AccessibilityName = $"{Hostname}, zone {SecurityZone}, status {StatusDisplay}";
     }
 
     public Guid DeviceId { get; }
@@ -863,7 +863,7 @@ public sealed partial class AuditViewModel : ObservableObject, IAuthStateResetta
 
         RoleScopeSummaryText = (CanViewAudit, CanOperateEmergencyStop) switch
         {
-            (true, true) => $"Full Audit & Emergency Stop Control · Roles: {rolesDisplay}",
+            (true, true) => $"Full Audit · Roles: {rolesDisplay}",
             (true, false) => $"Scoped Audit & Operations Read-Only · Roles: {rolesDisplay}",
             (false, _) when CanViewOperationalHealth => $"Operational Health Read-Only (Audit log requires Auditor or Administrator) · Roles: {rolesDisplay}",
             _ => $"Access Restricted · Roles: {rolesDisplay}"

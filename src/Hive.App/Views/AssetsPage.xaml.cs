@@ -46,7 +46,7 @@ public sealed partial class AssetsPage : Page
         var idx = 1;
         foreach (var dev in ViewModel.CachedDevices.OrderBy(d => d.Hostname, StringComparer.OrdinalIgnoreCase))
         {
-            deviceCombo.Items.Add(new ComboBoxItem { Content = $"{dev.Hostname} ({dev.SiteId})", Tag = (Guid?)dev.DeviceId });
+            deviceCombo.Items.Add(new ComboBoxItem { Content = $"{dev.DisplayName} ({dev.SiteId})", Tag = (Guid?)dev.DeviceId });
             if (asset.Dto.LinkedDeviceId == dev.DeviceId)
             {
                 selectedDevIndex = idx;
@@ -302,7 +302,7 @@ public sealed partial class AssetsPage : Page
         var linkedId = ViewModel.SelectedAsset?.Dto.LinkedDeviceId;
         foreach (var dev in ViewModel.CachedDevices.OrderBy(d => d.Hostname, StringComparer.OrdinalIgnoreCase))
         {
-            deviceCombo.Items.Add(new ComboBoxItem { Content = $"{dev.Hostname} ({dev.SiteId})", Tag = dev.DeviceId });
+            deviceCombo.Items.Add(new ComboBoxItem { Content = $"{dev.DisplayName} ({dev.SiteId})", Tag = dev.DeviceId });
             if (linkedId == dev.DeviceId)
             {
                 selectedIdx = idx;

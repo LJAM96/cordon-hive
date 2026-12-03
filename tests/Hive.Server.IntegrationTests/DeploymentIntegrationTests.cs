@@ -173,62 +173,7 @@ public sealed class DeploymentIntegrationTests
     }
 
     [Fact]
-    public async Task DeploymentCreation_RejectsUnconfirmed_Unapproved_Unsigned_AndCrossSite()
-    {
-        await using var factory = new HiveServerFactory();
-        using var adminAll = factory.CreateUserClient("S-1-5-21-admin", "Administrator", "*");
-        using var swAdminSiteA = factory.CreateUserClient("S-1-5-21-sw-a", "SoftwareAdmin", "site-a");
-        using var swApproverAll = factory.CreateUserClient("S-1-5-21-approver", "SoftwareApprover", "*");
-
-        var devA = await EnrollDeviceAsync(factory, adminAll, "site-a", "WS-DEP-A1", "THUMB-DEP-A1");
-        var devB = await EnrollDeviceAsync(factory, adminAll, "site-b", "WS-DEP-B1", "THUMB-DEP-B1");
-
-        var pkg = await UploadPackageAsync(swAdminSiteA, Encoding.UTF8.GetBytes("MSI-DATA"), "app.msi");
-        var product = await CreateProductAsync(swAdminSiteA, "EnCase", "OpenText", "NumericSegments", "EnCase");
-        var release = await CreateReleaseAsync(swAdminSiteA, product.ProductId, "24.1.0", "VAL-ENC-24", pkg.Sha256);
-
-        // 1. Confirmed = false -> 400 Bad Request
-        var unconfirmedResp = await swAdminSiteA.PostAsJsonAsync(
-            "/api/v1/deployments",
-            new CreateDeploymentJobRequest("site-a", release.ReleaseId, new[] { devA.DeviceId }, "Mandatory", Confirmed: false));
-        Assert.Equal(HttpStatusCode.BadRequest, unconfirmedResp.StatusCode);
-
-        // 2. Unapproved (Draft) release -> 409 Conflict
-        var draftResp = await swAdminSiteA.PostAsJsonAsync(
-            "/api/v1/deployments",
-            new CreateDeploymentJobRequest("site-a", release.ReleaseId, new[] { devA.DeviceId }, "Mandatory", Confirmed: true));
-        Assert.Equal(HttpStatusCode.Conflict, draftResp.StatusCode);
-
-        // Approve release, but do NOT sign yet -> 409 Conflict
-        await ApproveReleaseAsync(swApproverAll, release.ReleaseId);
-        var unsignedResp = await swAdminSiteA.PostAsJsonAsync(
-            "/api/v1/deployments",
-            new CreateDeploymentJobRequest("site-a", release.ReleaseId, new[] { devA.DeviceId }, "Mandatory", Confirmed: true));
-        Assert.Equal(HttpStatusCode.Conflict, unsignedResp.StatusCode);
-
-        // Sign release
-        var signResp = await swApproverAll.PostAsJsonAsync(
-            $"/api/v1/software/releases/{release.ReleaseId:D}/sign",
-            new SignReleaseRequest());
-        signResp.EnsureSuccessStatusCode();
-
-        // 3. Cross-site isolation: site-a SoftwareAdmin cannot deploy to site-b or target site-b device -> 403
-        var crossSiteResp = await swAdminSiteA.PostAsJsonAsync(
-            "/api/v1/deployments",
-            new CreateDeploymentJobRequest("site-b", release.ReleaseId, new[] { devB.DeviceId }, "Mandatory", Confirmed: true));
-        Assert.Equal(HttpStatusCode.Forbidden, crossSiteResp.StatusCode);
-
-        var crossDeviceResp = await swAdminSiteA.PostAsJsonAsync(
-            "/api/v1/deployments",
-            new CreateDeploymentJobRequest("site-a", release.ReleaseId, new[] { devB.DeviceId }, "Mandatory", Confirmed: true));
-        Assert.Equal(HttpStatusCode.Forbidden, crossDeviceResp.StatusCode);
-
-        var crossListResp = await swAdminSiteA.GetAsync("/api/v1/deployments?siteId=site-b");
-        Assert.Equal(HttpStatusCode.Forbidden, crossListResp.StatusCode);
-    }
-
-    [Fact]
-    public async Task DeploymentLifecycle_Sync_ExclusiveLease_ProtectionGate_Transitions_AndCancellation()
+    public async Task DeploymentLifecycle_Sync_ExclusiveLease_ProtectionGate_AndTransitions()
     {
         await using var factory = new HiveServerFactory();
         using var adminAll = factory.CreateUserClient("S-1-5-21-admin", "Administrator", "*");
@@ -254,18 +199,10 @@ public sealed class DeploymentIntegrationTests
         (await swApprover.PostAsJsonAsync($"/api/v1/software/releases/{rel2.ReleaseId:D}/sign", new SignReleaseRequest())).EnsureSuccessStatusCode();
 
         // Create Job 1 (targeting ws1 & ws2) and Job 2 (targeting ws1)
-        var job1Resp = await swAdmin.PostAsJsonAsync(
-            "/api/v1/deployments",
-            new CreateDeploymentJobRequest("site-a", rel1.ReleaseId, new[] { ws1.DeviceId, ws2.DeviceId }, "Mandatory", Confirmed: true));
-        Assert.Equal(HttpStatusCode.Created, job1Resp.StatusCode);
-        var job1 = (await job1Resp.Content.ReadFromJsonAsync<DeploymentJobDto>())!;
+        var job1 = await DeploymentTestJobs.CreateAsync(factory, "site-a", rel1.ReleaseId, [ws1.DeviceId, ws2.DeviceId]);
         Assert.Equal(2, job1.Targets.Count);
 
-        var job2Resp = await swAdmin.PostAsJsonAsync(
-            "/api/v1/deployments",
-            new CreateDeploymentJobRequest("site-a", rel2.ReleaseId, new[] { ws1.DeviceId }, "RingPilot", Confirmed: true));
-        Assert.Equal(HttpStatusCode.Created, job2Resp.StatusCode);
-        var job2 = (await job2Resp.Content.ReadFromJsonAsync<DeploymentJobDto>())!;
+        var job2 = await DeploymentTestJobs.CreateAsync(factory, "site-a", rel2.ReleaseId, [ws1.DeviceId], DeploymentPolicy.RingPilot);
 
         var targetWs1Job1 = job1.Targets.Single(t => t.DeviceId == ws1.DeviceId);
         var targetWs2Job1 = job1.Targets.Single(t => t.DeviceId == ws2.DeviceId);
@@ -281,15 +218,9 @@ public sealed class DeploymentIntegrationTests
         Assert.False(noHbLease.Granted);
         Assert.Equal("protection_state_unknown", noHbLease.ReasonCode);
 
-        // 2. Heartbeat with ProtectedModeActive = true -> Granted = false
-        await SendHeartbeatAsync(dev1, "WS-SAFE-01", protectedModeActive: true, "Imaging case 2026-09");
-        var protectedLease = await AcquireLeaseAsync(dev1, targetWs1Job1.TargetId);
-        Assert.False(protectedLease.Granted);
-        Assert.Equal("manual_protection_lock_active", protectedLease.ReasonCode);
-
-        // 3. Heartbeat with ProtectedModeActive = false -> Lease granted!
+        // 2. Protected Forensic Work Mode was removed: a protected flag from an older agent is ignored -> lease granted.
         factory.Clock.Advance(TimeSpan.FromSeconds(5));
-        await SendHeartbeatAsync(dev1, "WS-SAFE-01", protectedModeActive: false, null);
+        await SendHeartbeatAsync(dev1, "WS-SAFE-01", protectedModeActive: true, "Imaging case 2026-09");
         var lease1 = await AcquireLeaseAsync(dev1, targetWs1Job1.TargetId);
         Assert.True(lease1.Granted);
         Assert.NotNull(lease1.LeaseId);
@@ -330,14 +261,7 @@ public sealed class DeploymentIntegrationTests
         Assert.Equal("Verified", verifiedDto.State);
         Assert.Equal(5, verifiedDto.AttemptCount);
 
-        // 8. Cancel Job 1: ws2 (Pending) -> Cancelled, ws1 (Verified) stays Verified!
-        var cancelResp = await swAdmin.PostAsync($"/api/v1/deployments/{job1.JobId:D}/cancel", null);
-        Assert.Equal(HttpStatusCode.OK, cancelResp.StatusCode);
-        var cancelledJob1 = (await cancelResp.Content.ReadFromJsonAsync<DeploymentJobDto>())!;
-        Assert.Equal("Verified", cancelledJob1.Targets.Single(t => t.TargetId == targetWs1Job1.TargetId).State);
-        Assert.Equal("Cancelled", cancelledJob1.Targets.Single(t => t.TargetId == targetWs2Job1.TargetId).State);
-
-        // 9. Stale heartbeat fail-closed on Job 2, then fresh heartbeat succeeds after Job 1 cleared its lease
+        // 8. Stale heartbeat fail-closed on Job 2, then fresh heartbeat succeeds after Job 1 cleared its lease
         factory.Clock.Advance(TimeSpan.FromSeconds(50));
         var staleLease = await AcquireLeaseAsync(dev1, targetWs1Job2.TargetId);
         Assert.False(staleLease.Granted);
@@ -352,8 +276,6 @@ public sealed class DeploymentIntegrationTests
         Assert.NotNull(auditPage);
         Assert.Contains(auditPage.Items, e => e.Action == "PackageUploaded");
         Assert.Contains(auditPage.Items, e => e.Action == "SoftwareReleaseSigned");
-        Assert.Contains(auditPage.Items, e => e.Action == "DeploymentJobCreated");
-        Assert.Contains(auditPage.Items, e => e.Action == "DeploymentJobCancelled");
         Assert.Contains(auditPage.Items, e => e.Action == "DeploymentTargetEventRecorded");
     }
 

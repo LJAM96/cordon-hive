@@ -21,7 +21,38 @@ public enum WindowsOsComplianceStatus
     Exempt,
     Unknown,
     NotApplicable,
-    PolicyConflict
+    PolicyConflict,
+    UnsupportedEdition
+}
+
+/// <summary>
+/// The lab's accepted Windows release, used whenever no explicit OS policy applies to a workstation.
+/// Editions are registry <c>EditionID</c> values as the agent reports them.
+/// </summary>
+public sealed record WindowsBaseline(
+    string Name,
+    IReadOnlyList<string> AcceptedEditions,
+    int BuildNumber)
+{
+    /// <summary>Windows 11 Pro for Workstations / Windows 11 Pro, version 25H2 (build 26200).</summary>
+    public static WindowsBaseline Lab { get; } = new(
+        "Windows 11 25H2",
+        ["ProfessionalWorkstation", "Professional"],
+        26200);
+
+    /// <summary>The baseline in force; the server sets it from configuration at start-up.</summary>
+    public static WindowsBaseline? Current { get; set; } = Lab;
+
+    public static string FriendlyEdition(string? editionId) => editionId?.Trim() switch
+    {
+        "ProfessionalWorkstation" => "Windows 11 Pro for Workstations",
+        "Professional" => "Windows 11 Pro",
+        "Enterprise" => "Windows 11 Enterprise",
+        "Education" => "Windows 11 Education",
+        "Core" => "Windows 11 Home",
+        null or "" => "Unknown edition",
+        var other => other
+    };
 }
 
 public sealed record HardwareObservationRecord(
@@ -332,7 +363,8 @@ public static partial class WindowsOsPolicyEvaluator
         OsObservationRequest? observation,
         IReadOnlyList<OsPolicy> policies,
         IReadOnlyList<OsPolicyException> exceptions,
-        DateTimeOffset utcNow)
+        DateTimeOffset utcNow,
+        WindowsBaseline? baseline = null)
     {
         ArgumentNullException.ThrowIfNull(policies);
         ArgumentNullException.ThrowIfNull(exceptions);
@@ -363,6 +395,11 @@ public static partial class WindowsOsPolicyEvaluator
                         (string.IsNullOrWhiteSpace(p.TargetArchitecture) ||
                          string.Equals(p.TargetArchitecture.Trim(), observation.Architecture.Trim(), StringComparison.OrdinalIgnoreCase)))
             .ToArray();
+
+        if (matchingPolicies.Length == 0 && baseline is not null)
+        {
+            return EvaluateBaseline(baseline, observation);
+        }
 
         if (matchingPolicies.Length == 0)
         {
@@ -445,6 +482,46 @@ public static partial class WindowsOsPolicyEvaluator
             WindowsOsComplianceStatus.Compliant,
             $"Windows build {build}.{ubr} matches active policy '{policy.Name}'.",
             policy.PolicyId,
+            null);
+    }
+
+    private static WindowsOsEvaluationResult EvaluateBaseline(WindowsBaseline baseline, OsObservationRequest observation)
+    {
+        var edition = observation.Edition!.Trim();
+        var build = observation.BuildNumber!.Value;
+        var accepted = string.Join(" or ", baseline.AcceptedEditions.Select(WindowsBaseline.FriendlyEdition));
+
+        if (!baseline.AcceptedEditions.Any(e => string.Equals(e.Trim(), edition, StringComparison.OrdinalIgnoreCase)))
+        {
+            return new WindowsOsEvaluationResult(
+                WindowsOsComplianceStatus.UnsupportedEdition,
+                $"{WindowsBaseline.FriendlyEdition(edition)} is not an accepted edition (accepted: {accepted}).",
+                null,
+                null);
+        }
+
+        if (build < baseline.BuildNumber)
+        {
+            return new WindowsOsEvaluationResult(
+                WindowsOsComplianceStatus.Outdated,
+                $"Build {build} is older than the accepted release, {baseline.Name} (build {baseline.BuildNumber}).",
+                null,
+                null);
+        }
+
+        if (build > baseline.BuildNumber)
+        {
+            return new WindowsOsEvaluationResult(
+                WindowsOsComplianceStatus.AheadUnapproved,
+                $"Build {build} is newer than the accepted release, {baseline.Name} (build {baseline.BuildNumber}), and needs approval.",
+                null,
+                null);
+        }
+
+        return new WindowsOsEvaluationResult(
+            WindowsOsComplianceStatus.Compliant,
+            $"{WindowsBaseline.FriendlyEdition(edition)}, {baseline.Name} (build {build}.{observation.Ubr}) is the accepted release.",
+            null,
             null);
     }
 

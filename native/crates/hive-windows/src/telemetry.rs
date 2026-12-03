@@ -25,12 +25,25 @@ struct ProcessCpuBaseline {
 }
 
 /// Safe Win32 telemetry collector using `GetSystemTimes`, `GlobalMemoryStatusEx`,
-/// logical drive capacity APIs, and `CreateToolhelp32Snapshot`.
+/// logical drive capacity APIs, `CreateToolhelp32Snapshot` and PDH performance counters (GPU engine
+/// utilisation, physical disk idle time).
 /// Never uses WMI, never reads command lines or window titles, and never scans files/directories.
 pub struct WindowsTelemetryCollector {
     cpu_state: Mutex<CpuBaseline>,
     process_state: Mutex<ProcessCpuBaseline>,
+    perf: std::sync::Arc<Mutex<PerfState>>,
 }
+
+/// PDH counters open asynchronously (opening the GPU engine wildcard takes ~300 ms) and are sampled at most
+/// every 500 ms: rates computed over a few milliseconds are noise.
+#[derive(Default)]
+struct PerfState {
+    counters: Option<pdh::PerfCounters>,
+    last_collect: Option<Instant>,
+    last_values: (Option<f64>, Option<f64>),
+}
+
+const MIN_PERF_SAMPLE_INTERVAL: std::time::Duration = std::time::Duration::from_millis(500);
 
 impl Default for WindowsTelemetryCollector {
     fn default() -> Self {
@@ -43,13 +56,54 @@ impl WindowsTelemetryCollector {
         Self {
             cpu_state: Mutex::new(CpuBaseline::default()),
             process_state: Mutex::new(ProcessCpuBaseline::default()),
+            perf: Self::open_perf_counters_in_background(),
         }
+    }
+
+    fn open_perf_counters_in_background() -> std::sync::Arc<Mutex<PerfState>> {
+        let state = std::sync::Arc::new(Mutex::new(PerfState::default()));
+        let target = std::sync::Arc::clone(&state);
+        let _ = std::thread::Builder::new()
+            .name("hive-pdh-open".into())
+            .spawn(move || {
+                if let Some(counters) = pdh::PerfCounters::open()
+                    && let Ok(mut guard) = target.lock()
+                {
+                    guard.counters = Some(counters);
+                    // The open call primed the rate counters: the next sample is the first real one.
+                    guard.last_collect = Some(Instant::now());
+                }
+            });
+        state
+    }
+
+    /// (GPU %, disk active %) from PDH. Rate counters need two collections, so the first call returns None.
+    fn sample_perf_counters(&self) -> (Option<f64>, Option<f64>) {
+        // Never block sampling on the background open.
+        let Ok(mut guard) = self.perf.try_lock() else {
+            return (None, None);
+        };
+        let state = &mut *guard;
+        let Some(counters) = state.counters.as_mut() else {
+            return (None, None);
+        };
+        let now = Instant::now();
+        if state
+            .last_collect
+            .is_some_and(|t| now.duration_since(t) < MIN_PERF_SAMPLE_INTERVAL)
+        {
+            return state.last_values;
+        }
+        state.last_collect = Some(now);
+        state.last_values = counters.sample();
+        state.last_values
     }
 
     pub fn sample_system_metrics(&self, boot_id: Uuid, sequence: i64) -> MetricSampleDto {
         let now_utc = Utc::now();
         let cpu_percent = self.sample_cpu_percent();
         let (memory_used_percent, memory_used_bytes, memory_total_bytes) = sample_memory_status();
+        let (gpu_percent, disk_active_percent) = self.sample_perf_counters();
 
         MetricSampleDto {
             boot_id,
@@ -59,8 +113,8 @@ impl WindowsTelemetryCollector {
             memory_used_percent,
             memory_used_bytes,
             memory_total_bytes,
-            gpu_percent: None,
-            disk_active_percent: None,
+            gpu_percent,
+            disk_active_percent,
         }
     }
 
@@ -324,6 +378,69 @@ impl Drop for OwnedHandle {
     }
 }
 
+/// True when any process with this image name (e.g. `Hive.App.exe`, case-insensitive) is running.
+#[cfg(windows)]
+pub fn is_process_running(image_name: &str) -> bool {
+    use std::mem::size_of;
+    use windows_sys::Win32::Foundation::INVALID_HANDLE_VALUE;
+    use windows_sys::Win32::System::Diagnostics::ToolHelp::{
+        CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW,
+        TH32CS_SNAPPROCESS,
+    };
+
+    // SAFETY: Takes a read-only process snapshot with no memory allocations passed in.
+    let snap = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) };
+    if snap == INVALID_HANDLE_VALUE || snap.is_null() {
+        // Cannot tell: report "running" so callers err on the side of not disturbing users.
+        return true;
+    }
+    let _snap_guard = OwnedHandle(snap);
+
+    // SAFETY: PROCESSENTRY32W is a plain Win32 C struct and `dwSize` is set immediately.
+    let mut entry: PROCESSENTRY32W = unsafe { std::mem::zeroed() };
+    entry.dwSize = size_of::<PROCESSENTRY32W>() as u32;
+    // SAFETY: `entry.dwSize` matches `PROCESSENTRY32W`.
+    let mut more = unsafe { Process32FirstW(snap, &mut entry) } != 0;
+    while more {
+        let len = entry
+            .szExeFile
+            .iter()
+            .position(|&c| c == 0)
+            .unwrap_or(entry.szExeFile.len());
+        if String::from_utf16_lossy(&entry.szExeFile[..len]).eq_ignore_ascii_case(image_name) {
+            return true;
+        }
+        // SAFETY: Same snapshot handle and sized entry.
+        more = unsafe { Process32NextW(snap, &mut entry) } != 0;
+    }
+    false
+}
+
+#[cfg(not(windows))]
+pub fn is_process_running(_image_name: &str) -> bool {
+    false
+}
+
+/// Bytes free to this process on the volume holding `path` (which must exist), or None if it can't be read.
+#[cfg(windows)]
+pub fn free_disk_bytes(path: &std::path::Path) -> Option<u64> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
+
+    let wide: Vec<u16> = path.as_os_str().encode_wide().chain(std::iter::once(0)).collect();
+    let mut available: u64 = 0;
+    // SAFETY: NUL-terminated path; only the first out-parameter is requested.
+    let ok = unsafe {
+        GetDiskFreeSpaceExW(wide.as_ptr(), &mut available, std::ptr::null_mut(), std::ptr::null_mut())
+    };
+    (ok != 0).then_some(available)
+}
+
+#[cfg(not(windows))]
+pub fn free_disk_bytes(_path: &std::path::Path) -> Option<u64> {
+    None
+}
+
 #[cfg(windows)]
 fn enumerate_processes_win32() -> Vec<RawProcessEntry> {
     use std::mem::size_of;
@@ -483,5 +600,200 @@ mod tests {
         std::thread::sleep(std::time::Duration::from_millis(50));
         let snap2 = collector.capture_process_snapshot(50);
         assert!(snap2.processes.len() <= 50);
+    }
+}
+
+/// GPU utilisation is reported the way Task Manager does: per-engine utilisation summed over all processes,
+/// then the busiest engine. Instance names look like `pid_1234_luid_0x0_0xD1A4_phys_0_eng_0_engtype_3D`.
+pub fn busiest_gpu_engine_percent<'a>(
+    instances: impl IntoIterator<Item = (&'a str, f64)>,
+) -> Option<f64> {
+    let mut per_engine: HashMap<&str, f64> = HashMap::new();
+    let mut any = false;
+    for (name, value) in instances {
+        any = true;
+        let key = name.find("luid_").map_or(name, |i| &name[i..]);
+        *per_engine.entry(key).or_default() += value.max(0.0);
+    }
+    if !any {
+        return None;
+    }
+    clamp_percent(Some(per_engine.values().copied().fold(0.0, f64::max)))
+}
+
+#[cfg(windows)]
+mod pdh {
+    use std::ptr;
+
+    use windows_sys::Win32::System::Performance::{
+        PDH_FMT_COUNTERVALUE, PDH_FMT_COUNTERVALUE_ITEM_W, PDH_FMT_DOUBLE, PdhAddEnglishCounterW,
+        PdhCloseQuery, PdhCollectQueryData, PdhGetFormattedCounterArrayW,
+        PdhGetFormattedCounterValue, PdhOpenQueryW,
+    };
+
+    use crate::sanitizer::clamp_percent;
+
+    const PDH_FMT_NOCAP100: u32 = 0x0000_8000;
+    const PDH_MORE_DATA: u32 = 0x8000_07D2;
+    const PDH_CSTATUS_VALID_DATA: u32 = 0;
+    const PDH_CSTATUS_NEW_DATA: u32 = 1;
+
+    pub(super) struct PerfCounters {
+        query: isize,
+        disk_idle: Option<isize>,
+        gpu_engines: Option<isize>,
+    }
+
+    impl PerfCounters {
+        pub(super) fn open() -> Option<Self> {
+            let mut query: isize = 0;
+            // SAFETY: Out-param query handle; closed in Drop.
+            if unsafe { PdhOpenQueryW(ptr::null(), 0, &mut query) } != 0 {
+                return None;
+            }
+            let add = |path: &str| -> Option<isize> {
+                let w: Vec<u16> = path.encode_utf16().chain([0]).collect();
+                let mut counter: isize = 0;
+                // SAFETY: Valid query handle and NUL-terminated English counter path.
+                (unsafe { PdhAddEnglishCounterW(query, w.as_ptr(), 0, &mut counter) } == 0)
+                    .then_some(counter)
+            };
+            let perf = Self {
+                query,
+                disk_idle: add(r"\PhysicalDisk(_Total)\% Idle Time"),
+                gpu_engines: add(r"\GPU Engine(*)\Utilization Percentage"),
+            };
+            // Prime the rate counters.
+            // SAFETY: Valid query handle.
+            unsafe { PdhCollectQueryData(query) };
+            Some(perf)
+        }
+
+        pub(super) fn sample(&mut self) -> (Option<f64>, Option<f64>) {
+            // SAFETY: Valid query handle.
+            if unsafe { PdhCollectQueryData(self.query) } != 0 {
+                return (None, None);
+            }
+            let disk = self
+                .disk_idle
+                .and_then(single_value)
+                .and_then(|idle| clamp_percent(Some(100.0 - idle.clamp(0.0, 100.0))));
+            let gpu = self.gpu_engines.and_then(|c| {
+                let items = array_values(c)?;
+                super::busiest_gpu_engine_percent(items.iter().map(|(n, v)| (n.as_str(), *v)))
+            });
+            (gpu, disk)
+        }
+    }
+
+    impl Drop for PerfCounters {
+        fn drop(&mut self) {
+            // SAFETY: Query opened in `open`.
+            unsafe { PdhCloseQuery(self.query) };
+        }
+    }
+
+    fn single_value(counter: isize) -> Option<f64> {
+        // SAFETY: Plain C struct output.
+        let mut value: PDH_FMT_COUNTERVALUE = unsafe { std::mem::zeroed() };
+        // SAFETY: Valid counter handle; output struct sized by type.
+        let rc = unsafe {
+            PdhGetFormattedCounterValue(
+                counter,
+                PDH_FMT_DOUBLE | PDH_FMT_NOCAP100,
+                ptr::null_mut(),
+                &mut value,
+            )
+        };
+        if rc != 0 || !matches!(value.CStatus, PDH_CSTATUS_VALID_DATA | PDH_CSTATUS_NEW_DATA) {
+            return None;
+        }
+        // SAFETY: PDH_FMT_DOUBLE selects the doubleValue union member.
+        Some(unsafe { value.Anonymous.doubleValue })
+    }
+
+    fn array_values(counter: isize) -> Option<Vec<(String, f64)>> {
+        let fmt = PDH_FMT_DOUBLE | PDH_FMT_NOCAP100;
+        let mut size: u32 = 0;
+        let mut count: u32 = 0;
+        // SAFETY: Size probe with null buffer.
+        let rc = unsafe {
+            PdhGetFormattedCounterArrayW(counter, fmt, &mut size, &mut count, ptr::null_mut())
+        };
+        if rc != PDH_MORE_DATA || size == 0 {
+            return if count == 0 && rc == 0 {
+                Some(Vec::new())
+            } else {
+                None
+            };
+        }
+        // u64-aligned backing store: items (pointers + union) followed by the instance-name strings.
+        let mut buf = vec![0u64; (size as usize).div_ceil(8)];
+        let items = buf.as_mut_ptr().cast::<PDH_FMT_COUNTERVALUE_ITEM_W>();
+        // SAFETY: Buffer of at least `size` bytes.
+        if unsafe { PdhGetFormattedCounterArrayW(counter, fmt, &mut size, &mut count, items) } != 0
+        {
+            return None;
+        }
+        let mut out = Vec::with_capacity(count as usize);
+        for i in 0..count as usize {
+            // SAFETY: PDH wrote `count` items into `buf`, which stays alive for this loop.
+            let item = unsafe { &*items.add(i) };
+            if !matches!(
+                item.FmtValue.CStatus,
+                PDH_CSTATUS_VALID_DATA | PDH_CSTATUS_NEW_DATA
+            ) {
+                continue;
+            }
+            let mut len = 0usize;
+            // SAFETY: szName is a NUL-terminated wide string inside `buf`.
+            let name = unsafe {
+                while *item.szName.add(len) != 0 && len < 512 {
+                    len += 1;
+                }
+                String::from_utf16_lossy(std::slice::from_raw_parts(item.szName, len))
+            };
+            // SAFETY: PDH_FMT_DOUBLE selects the doubleValue union member.
+            out.push((name, unsafe { item.FmtValue.Anonymous.doubleValue }));
+        }
+        Some(out)
+    }
+}
+
+#[cfg(not(windows))]
+mod pdh {
+    pub(super) struct PerfCounters;
+    impl PerfCounters {
+        pub(super) fn open() -> Option<Self> {
+            None
+        }
+        pub(super) fn sample(&mut self) -> (Option<f64>, Option<f64>) {
+            (None, None)
+        }
+    }
+}
+
+#[cfg(test)]
+mod gpu_engine_tests {
+    use super::busiest_gpu_engine_percent;
+
+    #[test]
+    fn sums_processes_per_engine_and_reports_the_busiest_engine() {
+        let samples = [
+            ("pid_10_luid_0x0_0xD1A4_phys_0_eng_0_engtype_3D", 30.0),
+            ("pid_20_luid_0x0_0xD1A4_phys_0_eng_0_engtype_3D", 25.0),
+            (
+                "pid_10_luid_0x0_0xD1A4_phys_0_eng_3_engtype_VideoDecode",
+                40.0,
+            ),
+            ("pid_30_luid_0x0_0xD1A4_phys_0_eng_5_engtype_Copy", 90.0),
+            ("pid_31_luid_0x0_0xD1A4_phys_0_eng_5_engtype_Copy", 40.0),
+        ];
+        assert_eq!(busiest_gpu_engine_percent(samples), Some(100.0));
+        assert_eq!(
+            busiest_gpu_engine_percent(samples[..3].iter().copied()),
+            Some(55.0)
+        );
+        assert_eq!(busiest_gpu_engine_percent(std::iter::empty()), None);
     }
 }

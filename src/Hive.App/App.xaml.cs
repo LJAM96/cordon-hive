@@ -30,8 +30,6 @@ public partial class App : Application
     public static SoftwareViewModel SoftwareViewModel { get; } = new(ApiClient, MainViewModel);
     public static SoftwareCentreViewModel SoftwareCentreViewModel { get; } = new(ApiClient, MainViewModel);
     public static QualityViewModel QualityViewModel { get; } = new(ApiClient, MainViewModel);
-    public static OperationsViewModel OperationsViewModel { get; } = new(ApiClient, MainViewModel);
-    public static DeploymentsViewModel DeploymentsViewModel { get; } = new(ApiClient, MainViewModel);
     public static AuditViewModel AuditViewModel { get; } = new(ApiClient, MainViewModel, LocalAgentIpcClient);
     public static UpdatesViewModel UpdatesViewModel { get; } = new(LocalAgentIpcClient, ApiClient, MainViewModel);
     public static NotificationsViewModel NotificationsViewModel { get; } = new(ApiClient, MainViewModel, NotificationCache, ToastNotifier);
@@ -55,8 +53,6 @@ public partial class App : Application
         RegisterResettable(SoftwareViewModel);
         RegisterResettable(SoftwareCentreViewModel);
         RegisterResettable(QualityViewModel);
-        RegisterResettable(OperationsViewModel);
-        RegisterResettable(DeploymentsViewModel);
         RegisterResettable(AuditViewModel);
         RegisterResettable(UpdatesViewModel);
         RegisterResettable(NotificationsViewModel);
@@ -111,6 +107,7 @@ public partial class App : Application
         {
             ToastNotifier.Initialize();
             ToastNotifier.NotificationActivated += ToastNotifier_NotificationActivated;
+            ToastNotifier.SoftwareCentreRequested += ToastNotifier_SoftwareCentreRequested;
 
             var mainWindow = new MainWindow(MainViewModel);
             _mainWindow = mainWindow;
@@ -119,7 +116,14 @@ public partial class App : Application
             mainWindow.ApplyBackdropFallback();
             mainWindow.AppWindow.Closing += MainWindow_AppWindowClosing;
             mainWindow.Closed += MainWindow_Closed;
-            _mainWindow.Activate();
+            if (Program.StartInBackground)
+            {
+                mainWindow.InitializeHidden();
+            }
+            else
+            {
+                _mainWindow.Activate();
+            }
 
             try
             {
@@ -286,6 +290,17 @@ public partial class App : Application
             Settings.UiPreferences.HideWidgetWhenZero);
     }
 
+    /// <summary>A second launch (e.g. from the Start menu) was redirected to this instance: bring the window up.</summary>
+    public static void ShowMainWindowFromExternalLaunch()
+    {
+        var mainWindow = MainWindowInstance;
+        mainWindow?.DispatcherQueue.TryEnqueue(() =>
+        {
+            mainWindow.AppWindow.Show(true);
+            mainWindow.Activate();
+        });
+    }
+
     private static void ActivateMainWindowToNotifications()
     {
         var mainWindow = MainWindowInstance;
@@ -321,6 +336,26 @@ public partial class App : Application
         });
     }
 
+    /// <summary>"New version available" toasts open Software Centre, where the user can install it.</summary>
+    private static void ToastNotifier_SoftwareCentreRequested(object? sender, Guid notificationId)
+    {
+        var mainWindow = MainWindowInstance;
+        if (mainWindow is null)
+        {
+            return;
+        }
+
+        mainWindow.DispatcherQueue.TryEnqueue(() =>
+        {
+            mainWindow.AppWindow.Show(true);
+            mainWindow.Activate();
+            if (!mainWindow.NavigateTo(MainViewModel.PageKeys.SoftwareCentre))
+            {
+                mainWindow.NavigateTo(MainViewModel.PageKeys.Notifications);
+            }
+        });
+    }
+
     private static void MainWindow_AppWindowClosing(AppWindow sender, AppWindowClosingEventArgs args)
     {
         if (_isExitingApplication)
@@ -339,6 +374,7 @@ public partial class App : Application
         _isExitingApplication = true;
         CloseNotificationWidget();
         ToastNotifier.NotificationActivated -= ToastNotifier_NotificationActivated;
+        ToastNotifier.SoftwareCentreRequested -= ToastNotifier_SoftwareCentreRequested;
         ToastNotifier.Unregister();
         await SignalRService.DisposeAsync();
     }

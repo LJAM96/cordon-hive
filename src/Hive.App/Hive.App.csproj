@@ -13,12 +13,17 @@
     <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <DefaultLanguage>en-US</DefaultLanguage>
+    <!-- English only: no .NET satellite assemblies for other languages (see also HiveEnglishOnlyWindowsAppSdkResources). -->
+    <SatelliteResourceLanguages>en-US;en-GB;en</SatelliteResourceLanguages>
+    <!-- Program.cs owns Main so Velopack hooks run before WinUI starts. -->
+    <DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>
   </PropertyGroup>
 
   <ItemGroup>
     <PackageReference Include="CommunityToolkit.Mvvm" />
     <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" />
     <PackageReference Include="Microsoft.WindowsAppSDK" />
+    <PackageReference Include="Velopack" />
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools" />
   </ItemGroup>
 
@@ -35,4 +40,16 @@
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
   </ItemGroup>
+
+  <!--
+    Cordon Hive is English only. The self-contained Windows App SDK copies translated XAML resource files
+    (*.mui) for ~85 languages into per-language folders; keep only the English ones.
+  -->
+  <Target Name="HiveEnglishOnlyWindowsAppSdkResources" AfterTargets="AddMicrosoftWindowsAppSDKPayloadFilesFromMsix">
+    <ItemGroup>
+      <_HiveNonEnglishMui Include="@(None)"
+          Condition="'%(None.Extension)' == '.mui' and !$([System.String]::Copy('%(None.Link)').ToLowerInvariant().StartsWith('en'))" />
+      <None Remove="@(_HiveNonEnglishMui)" />
+    </ItemGroup>
+  </Target>
 </Project>

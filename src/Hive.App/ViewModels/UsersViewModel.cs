@@ -20,7 +20,8 @@ public sealed class UserListItemViewModel
         Dto = dto;
         UserId = dto.UserId;
         DisplayName = dto.DisplayName;
-        Username = dto.Username;
+        // Windows accounts show their sign-in name (e.g. 48348) rather than the internal "ad:S-1-5-21-…" key.
+        Username = dto.AccountName ?? dto.Username;
         RolesSummary = dto.Roles.Count > 0 ? string.Join(", ", dto.Roles) : "None";
         SiteScopeSummary = dto.AllSitesAccess
             ? "All sites"
@@ -225,7 +226,7 @@ public sealed partial class UsersViewModel : ObservableObject, IAuthStateResetta
                              string.Equals(d.AssignedUserSid, subject, StringComparison.OrdinalIgnoreCase) ||
                              string.Equals(d.AssignedUserSid, user.Username, StringComparison.OrdinalIgnoreCase) ||
                              string.Equals(d.AssignedUserDisplayName, user.DisplayName, StringComparison.OrdinalIgnoreCase)))
-                .Select(d => string.IsNullOrWhiteSpace(d.AssetNumber) ? d.Hostname : $"{d.AssetNumber} ({d.Hostname})")
+                .Select(d => string.IsNullOrWhiteSpace(d.AssetNumber) ? d.DisplayName : $"{d.AssetNumber} ({d.DisplayName})")
                 .ToList();
 
             var activeSessions = Array.Empty<string>();

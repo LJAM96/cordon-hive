@@ -26,7 +26,7 @@
             <ui:EmptyStatePanel
                 Glyph="&#xE72E;"
                 Title="Sign in to view your Cordon Hive workspace"
-                Description="Identity and authorized site permissions are verified directly by the Hive LAN server."
+                Description="Identity and permissions are verified directly by the Hive LAN server."
                 Visibility="{x:Bind ViewModel.UnauthenticatedEmptyVisibility, Mode=OneWay}" />
 
             <!-- Supervisor / Admin / Auditor Fleet Overview -->
@@ -53,7 +53,7 @@
                         Clicked="MetricCard_Clicked" />
 
                     <ui:MetricCard
-                        Grid.Row="0" Grid.Column="1"
+                        Grid.Row="0" Grid.Column="1" Grid.ColumnSpan="2"
                         Label="Online / Connectivity"
                         Value="{x:Bind ViewModel.ConnectivitySummaryValue, Mode=OneWay}"
                         Detail="{x:Bind ViewModel.ConnectivityDetail, Mode=OneWay}"
@@ -62,15 +62,6 @@
                         NavigationTag="Workstations"
                         Clicked="MetricCard_Clicked" />
 
-                    <ui:MetricCard
-                        Grid.Row="0" Grid.Column="2"
-                        Label="Protected Workloads"
-                        Value="{x:Bind ViewModel.ProtectedValue, Mode=OneWay}"
-                        Detail="{x:Bind ViewModel.ProtectedDetail, Mode=OneWay}"
-                        Tone="{x:Bind ViewModel.ProtectedTone, Mode=OneWay}"
-                        IsClickable="True"
-                        NavigationTag="Operations"
-                        Clicked="MetricCard_Clicked" />
 
                     <ui:MetricCard
                         Grid.Row="1" Grid.Column="0"
@@ -168,25 +159,6 @@
 
             <!-- Examiner Workstation-Scoped Overview -->
             <StackPanel Spacing="16" Visibility="{x:Bind ViewModel.ExaminerVisibility, Mode=OneWay}">
-                <Border Style="{StaticResource HiveCardBorderStyle}">
-                    <Grid ColumnSpacing="12">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <StackPanel Grid.Column="0" Spacing="4">
-                            <TextBlock Text="Protected Forensic Work Mode" Style="{ThemeResource BodyStrongTextBlockStyle}" />
-                            <TextBlock Text="{x:Bind ViewModel.ExaminerProtectionDetail, Mode=OneWay}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" TextWrapping="Wrap" />
-                        </StackPanel>
-                        <ui:StatusIndicator
-                            Grid.Column="1"
-                            Label="{x:Bind ViewModel.ExaminerProtectionLabel, Mode=OneWay}"
-                            Glyph="&#xE72E;"
-                            Tone="{x:Bind ViewModel.ExaminerProtectionTone, Mode=OneWay}"
-                            VerticalAlignment="Center" />
-                    </Grid>
-                </Border>
-
                 <Grid ColumnSpacing="10">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />

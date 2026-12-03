@@ -128,11 +128,93 @@ fn collect_os_win32(boot_id: Uuid, sequence: i64) -> OsObservationRequest {
         ubr,
         install_date_utc: None,
         observed_kbs: Vec::new(),
-        pending_restart: Some(cbs_pending || wu_pending),
-        bit_locker_status: "Unknown".to_string(),
+        pending_restart: Some(cbs_pending || wu_pending || file_rename_pending()),
+        bit_locker_status: query_system_drive_bitlocker(),
         source: "WindowsRegistry".to_string(),
         confidence: confidence.to_string(),
     }
+}
+
+/// `PendingFileRenameOperations` (installers that replace in-use files at next boot).
+#[cfg(windows)]
+fn file_rename_pending() -> bool {
+    use windows_sys::Win32::System::Registry::HKEY_LOCAL_MACHINE;
+
+    use crate::inventory::{open_key_readonly, read_reg_bytes};
+    open_key_readonly(
+        HKEY_LOCAL_MACHINE,
+        r"SYSTEM\CurrentControlSet\Control\Session Manager",
+    )
+    .and_then(|k| read_reg_bytes(k.0, "PendingFileRenameOperations"))
+    .is_some_and(|b| b.iter().any(|&x| x != 0))
+}
+
+/// Maps `Win32_EncryptableVolume` ProtectionStatus / ConversionStatus to the server's BitLocker values.
+pub fn map_bitlocker_status(
+    protection_status: Option<u32>,
+    conversion_status: Option<u32>,
+) -> &'static str {
+    match (protection_status, conversion_status) {
+        (Some(1), _) => "Protected",
+        // Fully encrypted but protection suspended (e.g. during firmware updates).
+        (Some(0), Some(1)) => "Encrypted",
+        (Some(0), _) => "Unprotected",
+        _ => "Unknown",
+    }
+}
+
+/// BitLocker state of the system drive. Windows exposes this only through WMI, so this runs one read-only
+/// CIM query (numbers only, language independent) with a hard timeout; any failure reports "Unknown".
+#[cfg(windows)]
+fn query_system_drive_bitlocker() -> String {
+    use std::os::windows::process::CommandExt;
+    use std::process::{Command, Stdio};
+    use std::time::{Duration, Instant};
+
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    let system_root = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
+    let powershell = format!(r"{system_root}\System32\WindowsPowerShell\v1.0\powershell.exe");
+    let script = "$v = Get-CimInstance -Namespace root/cimv2/security/microsoftvolumeencryption \
+                  -ClassName Win32_EncryptableVolume -Filter \"DriveLetter='$env:SystemDrive'\" -ErrorAction Stop; \
+                  '{0}|{1}' -f $v.ProtectionStatus, $v.ConversionStatus";
+    let Ok(mut child) = Command::new(powershell)
+        .args([
+            "-NoProfile",
+            "-NonInteractive",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-Command",
+            script,
+        ])
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .creation_flags(CREATE_NO_WINDOW)
+        .spawn()
+    else {
+        return "Unknown".into();
+    };
+
+    let deadline = Instant::now() + Duration::from_secs(30);
+    loop {
+        match child.try_wait() {
+            Ok(Some(_)) => break,
+            Ok(None) if Instant::now() < deadline => std::thread::sleep(Duration::from_millis(100)),
+            _ => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return "Unknown".into();
+            }
+        }
+    }
+    let Ok(output) = child.wait_with_output() else {
+        return "Unknown".into();
+    };
+    let text = String::from_utf8_lossy(&output.stdout);
+    let mut parts = text.trim().split('|').map(|p| p.trim().parse::<u32>().ok());
+    let protection = parts.next().flatten();
+    let conversion = parts.next().flatten();
+    map_bitlocker_status(protection, conversion).into()
 }
 
 #[cfg(not(windows))]
@@ -158,6 +240,15 @@ fn collect_os_win32(boot_id: Uuid, sequence: i64) -> OsObservationRequest {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bitlocker_status_mapping() {
+        assert_eq!(map_bitlocker_status(Some(1), Some(1)), "Protected");
+        assert_eq!(map_bitlocker_status(Some(0), Some(1)), "Encrypted");
+        assert_eq!(map_bitlocker_status(Some(0), Some(0)), "Unprotected");
+        assert_eq!(map_bitlocker_status(Some(2), Some(1)), "Unknown");
+        assert_eq!(map_bitlocker_status(None, None), "Unknown");
+    }
 
     #[test]
     fn bitlocker_recovery_key_detector_and_security_channel_fail_closed() {

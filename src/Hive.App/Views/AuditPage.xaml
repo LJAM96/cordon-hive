@@ -49,21 +49,14 @@
                 Padding="16">
                 <StackPanel Spacing="12">
                     <StackPanel Spacing="2">
-                        <TextBlock Text="Operational Health &amp; Emergency Stop" Style="{ThemeResource SubtitleTextBlockStyle}" />
+                        <TextBlock Text="Operational Health" Style="{ThemeResource SubtitleTextBlockStyle}" />
                         <TextBlock
-                            Text="Live server status, deployment lease/outbox counters, and administrator emergency stop control."
+                            Text="Live server status and outbox counters."
                             Style="{ThemeResource CaptionTextBlockStyle}"
                             Foreground="{ThemeResource HiveTextSecondaryBrush}"
                             TextWrapping="Wrap" />
                     </StackPanel>
 
-                    <InfoBar
-                        IsOpen="{x:Bind ViewModel.DeploymentsPaused, Mode=OneWay}"
-                        IsClosable="False"
-                        Severity="Warning"
-                        Title="Deployments Paused (Emergency Stop Active)"
-                        Message="{x:Bind ViewModel.PauseReason, Mode=OneWay}"
-                        AutomationProperties.Name="Emergency Stop Active Banner" />
 
                     <Grid ColumnSpacing="16" RowSpacing="12">
                         <Grid.ColumnDefinitions>
@@ -91,10 +84,6 @@
                             <TextBlock Text="{x:Bind ViewModel.ProtocolVersionValue, Mode=OneWay}" Style="{ThemeResource BodyStrongTextBlockStyle}" />
                         </StackPanel>
 
-                        <StackPanel Grid.Row="1" Grid.Column="0" Spacing="2">
-                            <TextBlock Text="Active Deployment Leases" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
-                            <TextBlock Text="{x:Bind ViewModel.ActiveDeploymentLeaseCountValue, Mode=OneWay}" Style="{ThemeResource BodyStrongTextBlockStyle}" />
-                        </StackPanel>
 
                         <StackPanel Grid.Row="1" Grid.Column="1" Spacing="2">
                             <TextBlock Text="Pending Outbox Count" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
@@ -110,39 +99,6 @@
                         </StackPanel>
                     </Grid>
 
-                    <Border
-                        Visibility="{x:Bind ViewModel.EmergencyStopControlsVisibility, Mode=OneWay}"
-                        Background="{ThemeResource HiveSurfaceSubtleBrush}"
-                        BorderBrush="{ThemeResource HiveBorderBrush}"
-                        BorderThickness="1"
-                        CornerRadius="6"
-                        Padding="12">
-                        <StackPanel Spacing="10">
-                            <TextBlock Text="Emergency Stop Control (Administrator Only)" Style="{ThemeResource BodyStrongTextBlockStyle}" />
-                            <TextBox
-                                Header="Operational Reason"
-                                PlaceholderText="Enter mandatory operational reason for audit log..."
-                                Text="{x:Bind ViewModel.EmergencyStopReason, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                AutomationProperties.Name="Emergency Stop Reason" />
-                            <Grid ColumnSpacing="12">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <CheckBox
-                                    Grid.Column="0"
-                                    Content="Invalidate active deployment leases when pausing"
-                                    IsChecked="{x:Bind ViewModel.InvalidateActiveLeases, Mode=TwoWay}"
-                                    AutomationProperties.Name="Invalidate Active Leases" />
-                                <Button
-                                    Grid.Column="1"
-                                    Content="{x:Bind ViewModel.EmergencyStopButtonText, Mode=OneWay}"
-                                    Style="{ThemeResource AccentButtonStyle}"
-                                    Command="{x:Bind ViewModel.ToggleEmergencyStopCommand}"
-                                    AutomationProperties.Name="Toggle Emergency Stop" />
-                            </Grid>
-                        </StackPanel>
-                    </Border>
                 </StackPanel>
             </Border>
 
@@ -426,24 +382,18 @@
 
                         <TextBox
                             Grid.Row="0" Grid.Column="0"
-                            Header="SiteId"
-                            PlaceholderText="e.g. site-a"
-                            Text="{x:Bind ViewModel.SiteIdFilter, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                            AutomationProperties.Name="Filter by SiteId" />
-                        <TextBox
-                            Grid.Row="0" Grid.Column="1"
                             Header="Action"
                             PlaceholderText="e.g. deployment.created"
                             Text="{x:Bind ViewModel.ActionFilter, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                             AutomationProperties.Name="Filter by Action" />
                         <TextBox
-                            Grid.Row="0" Grid.Column="2"
+                            Grid.Row="0" Grid.Column="1"
                             Header="ActorId"
                             PlaceholderText="SID or username"
                             Text="{x:Bind ViewModel.ActorIdFilter, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                             AutomationProperties.Name="Filter by ActorId" />
                         <TextBox
-                            Grid.Row="0" Grid.Column="3"
+                            Grid.Row="0" Grid.Column="2"
                             Header="Result"
                             PlaceholderText="Success / Denied / Failed"
                             Text="{x:Bind ViewModel.ResultFilter, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
@@ -518,7 +468,7 @@
                             <ColumnDefinition Width="0.9*" />
                             <ColumnDefinition Width="1*" />
                             <ColumnDefinition Width="80" />
-                            <ColumnDefinition Width="80" />
+                            <ColumnDefinition Width="0" />
                             <ColumnDefinition Width="1*" />
                         </Grid.ColumnDefinitions>
                         <TextBlock Grid.Column="0" Text="Occurred (Local)" Style="{ThemeResource CaptionTextBlockStyle}" FontWeight="SemiBold" />
@@ -527,7 +477,6 @@
                         <TextBlock Grid.Column="3" Text="ObjectType" Style="{ThemeResource CaptionTextBlockStyle}" FontWeight="SemiBold" />
                         <TextBlock Grid.Column="4" Text="ObjectId" Style="{ThemeResource CaptionTextBlockStyle}" FontWeight="SemiBold" />
                         <TextBlock Grid.Column="5" Text="Result" Style="{ThemeResource CaptionTextBlockStyle}" FontWeight="SemiBold" />
-                        <TextBlock Grid.Column="6" Text="SiteId" Style="{ThemeResource CaptionTextBlockStyle}" FontWeight="SemiBold" />
                         <TextBlock Grid.Column="7" Text="CorrelationId" Style="{ThemeResource CaptionTextBlockStyle}" FontWeight="SemiBold" />
                     </Grid>
 
@@ -552,7 +501,7 @@
                                         <ColumnDefinition Width="0.9*" />
                                         <ColumnDefinition Width="1*" />
                                         <ColumnDefinition Width="80" />
-                                        <ColumnDefinition Width="80" />
+                                        <ColumnDefinition Width="0" />
                                         <ColumnDefinition Width="1*" />
                                     </Grid.ColumnDefinitions>
                                     <TextBlock Grid.Column="0" Text="{x:Bind OccurredAtLocalText}" ToolTipService.ToolTip="{x:Bind OccurredAtUtcText}" Style="{ThemeResource CaptionTextBlockStyle}" TextTrimming="CharacterEllipsis" />
@@ -561,7 +510,6 @@
                                     <TextBlock Grid.Column="3" Text="{x:Bind ObjectType}" Style="{ThemeResource CaptionTextBlockStyle}" TextTrimming="CharacterEllipsis" />
                                     <TextBlock Grid.Column="4" Text="{x:Bind ObjectId}" Style="{ThemeResource CaptionTextBlockStyle}" TextTrimming="CharacterEllipsis" />
                                     <TextBlock Grid.Column="5" Text="{x:Bind Result}" Style="{ThemeResource CaptionTextBlockStyle}" TextTrimming="CharacterEllipsis" />
-                                    <TextBlock Grid.Column="6" Text="{x:Bind SiteId}" Style="{ThemeResource CaptionTextBlockStyle}" TextTrimming="CharacterEllipsis" />
                                     <TextBlock Grid.Column="7" Text="{x:Bind CorrelationId}" Style="{ThemeResource CaptionTextBlockStyle}" TextTrimming="CharacterEllipsis" />
                                 </Grid>
                             </DataTemplate>

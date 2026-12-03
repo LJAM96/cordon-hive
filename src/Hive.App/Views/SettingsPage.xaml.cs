@@ -15,8 +15,8 @@ public sealed partial class SettingsPage : Page
         {
             Dto = dto;
             DisplayLabel = string.IsNullOrWhiteSpace(dto.AssetNumber)
-                ? $"{dto.Hostname} ({dto.SiteId})"
-                : $"{dto.Hostname} ({dto.SiteId} · {dto.AssetNumber})";
+                ? $"{dto.DisplayName} ({dto.SiteId})"
+                : $"{dto.DisplayName} ({dto.SiteId} · {dto.AssetNumber})";
         }
 
         public DeviceSummaryDto Dto { get; }
@@ -43,8 +43,8 @@ public sealed partial class SettingsPage : Page
         ViewModel.SyncFromSettings();
         SettingsStatusText.Text = $"Current LAN endpoint: {App.Settings.BaseUrl}";
         AccountStatusText.Text = MainVm.IsSignedIn
-            ? $"Active session: {MainVm.SignedInUserSummary}"
-            : "No active authenticated session.";
+            ? $"Signed in automatically as Windows user {MainViewModel.WindowsAccountName}."
+            : MainVm.BannerMessage;
 
         UpdateTaskbarDockingStatusText(App.Settings.EnableExperimentalTaskbarDocking);
         await ViewModel.RefreshHealthAndPolicyAsync();
@@ -55,45 +55,6 @@ public sealed partial class SettingsPage : Page
     {
         base.OnNavigatedFrom(e);
         ClearEscrowPasswordInputs();
-    }
-
-    private async void SignInButton_Click(object sender, RoutedEventArgs e)
-    {
-        if (App.MainWindowInstance is null)
-        {
-            return;
-        }
-
-        var signedIn = await App.MainWindowInstance.ShowSignInDialogAsync();
-        if (signedIn)
-        {
-            AccountStatusText.Text = $"Signed in: {MainVm.SignedInUserSummary}";
-            await ViewModel.RefreshHealthAndPolicyAsync();
-            await LoadAssignedWorkstationsAsync();
-        }
-    }
-
-    private async void SignOutButton_Click(object sender, RoutedEventArgs e)
-    {
-        await MainVm.SignOutCommand.ExecuteAsync(null);
-        AccountStatusText.Text = "Signed out. Local DPAPI session cleared.";
-        ClearEscrowPasswordInputs();
-        await ViewModel.RefreshHealthAndPolicyAsync();
-        await LoadAssignedWorkstationsAsync();
-    }
-
-    private async void ChangePasswordButton_Click(object sender, RoutedEventArgs e)
-    {
-        if (App.MainWindowInstance is null)
-        {
-            return;
-        }
-
-        var updated = await App.MainWindowInstance.ShowChangePasswordDialogAsync();
-        if (updated)
-        {
-            AccountStatusText.Text = "Password updated successfully.";
-        }
     }
 
     private async void ApplyAndReconnectButton_Click(object sender, RoutedEventArgs e)
@@ -175,7 +136,7 @@ public sealed partial class SettingsPage : Page
 
         _isSubmittingEscrow = true;
         UpdateEscrowControlsEnabled();
-        EscrowStatusText.Text = $"Encrypting and saving break-glass credential for {selected.Dto.Hostname}...";
+        EscrowStatusText.Text = $"Encrypting and saving break-glass credential for {selected.Dto.DisplayName}...";
 
         try
         {
@@ -191,7 +152,7 @@ public sealed partial class SettingsPage : Page
 
             var updatedAt = result.Value.UpdatedAtUtc?.ToLocalTime().ToString("g") ?? DateTimeOffset.Now.ToString("g");
             EscrowMetadataText.Text = $"Status: Escrowed ({result.Value.AccountUsername}, updated {updatedAt})";
-            EscrowStatusText.Text = $"Saved write-only break-glass credential for {selected.Dto.Hostname}. Password cleared from form.";
+            EscrowStatusText.Text = $"Saved write-only break-glass credential for {selected.Dto.DisplayName}. Password cleared from form.";
         }
         finally
         {
@@ -288,6 +249,12 @@ public sealed partial class SettingsPage : Page
         else
         {
             EscrowMetadataText.Text = "Status: Not Escrowed";
+        }
+
+        if (string.IsNullOrWhiteSpace(EscrowUsernameTextBox.Text))
+        {
+            // Default to the Windows account running the app.
+            EscrowUsernameTextBox.Text = BreakGlassOnboarding.CurrentAccountName;
         }
     }
 

@@ -92,13 +92,13 @@ public sealed partial class WorkstationsPage : Page
         }
 
         var siteId = distinctSites[0];
-        var previewNames = string.Join(", ", selected.Take(6).Select(s => s.Hostname)) +
+        var previewNames = string.Join(", ", selected.Take(6).Select(s => s.DisplayName)) +
                            (selected.Count > 6 ? $" (+{selected.Count - 6} more)" : string.Empty);
 
         var reason = await WorkstationDialogHelper.PromptReasonDialogAsync(
             XamlRoot,
             $"Bulk Wake on LAN ({selected.Count} Target(s))",
-            $"Site: {siteId}. Targets: {previewNames}.\nWake success is confirmed only when fresh heartbeats arrive; relays and protected/online gates remain enforced per device.",
+            $"Targets: {previewNames}.\nWake success is confirmed only when fresh heartbeats arrive; relays and protected/online gates remain enforced per device.",
             $"Confirm Wake ({selected.Count})");
         if (string.IsNullOrWhiteSpace(reason))
         {
@@ -135,7 +135,7 @@ public sealed partial class WorkstationsPage : Page
         {
             ViewModel.SetActionFeedback(
                 InfoBarSeverity.Informational,
-                $"Rechecking {item.Hostname}",
+                $"Rechecking {item.DisplayName}",
                 "Connectivity is Stale/Unknown — refreshing fleet heartbeat state before permitting RDP or Wake on LAN.");
             await ViewModel.LoadCommand.ExecuteAsync(null);
             return;
@@ -156,15 +156,15 @@ public sealed partial class WorkstationsPage : Page
         {
             ViewModel.SetActionFeedback(
                 InfoBarSeverity.Warning,
-                $"RDP Blocked on {item.Hostname}",
+                $"RDP Blocked on {item.DisplayName}",
                 item.ProtectionTooltip);
             return;
         }
 
         var reason = await WorkstationDialogHelper.PromptReasonDialogAsync(
             XamlRoot,
-            $"LAN RDP — {item.Hostname}",
-            $"Enter the operational reason for launching an audited LAN RDP session to {item.Hostname} ({item.SiteId}).",
+            $"LAN RDP — {item.DisplayName}",
+            $"Enter the operational reason for launching an audited LAN RDP session to {item.DisplayName} ({item.SiteId}).",
             "Check Policy & Continue");
         if (string.IsNullOrWhiteSpace(reason))
         {
@@ -176,7 +176,7 @@ public sealed partial class WorkstationsPage : Page
         {
             ViewModel.SetActionFeedback(
                 InfoBarSeverity.Error,
-                $"RDP Policy Denied — {item.Hostname}",
+                $"RDP Policy Denied — {item.DisplayName}",
                 authResp.ErrorMessage ?? "Server denied RDP authorization.");
             return;
         }
@@ -185,7 +185,7 @@ public sealed partial class WorkstationsPage : Page
         {
             ViewModel.SetActionFeedback(
                 InfoBarSeverity.Warning,
-                $"RDP Blocked — {item.Hostname}",
+                $"RDP Blocked — {item.DisplayName}",
                 authResp.Value.BlockedReason ?? "Policy blocked RDP launch.");
             return;
         }
@@ -194,7 +194,7 @@ public sealed partial class WorkstationsPage : Page
         {
             ViewModel.SetActionFeedback(
                 InfoBarSeverity.Error,
-                $"RDP Blocked — {item.Hostname}",
+                $"RDP Blocked — {item.DisplayName}",
                 "Server did not return an approved LAN hostname.");
             return;
         }
@@ -208,7 +208,7 @@ public sealed partial class WorkstationsPage : Page
         var launch = await Win32RdpLauncher.LaunchLanRdpAsync(authResp.Value.ApprovedHostname, authResp.Value.RdpPort);
         ViewModel.SetActionFeedback(
             launch.Launched ? InfoBarSeverity.Success : InfoBarSeverity.Error,
-            launch.Launched ? $"RDP Launched — {item.Hostname}" : $"RDP Launch Failed — {item.Hostname}",
+            launch.Launched ? $"RDP Launched — {item.DisplayName}" : $"RDP Launch Failed — {item.DisplayName}",
             launch.ErrorMessage ?? "LAN RDP session initiated.");
     }
 
@@ -223,7 +223,7 @@ public sealed partial class WorkstationsPage : Page
 
         var reason = await WorkstationDialogHelper.PromptReasonDialogAsync(
             XamlRoot,
-            $"Wake on LAN — {item.Hostname}",
+            $"Wake on LAN — {item.DisplayName}",
             $"Offline ≠ Powered Off. Queuing Wake on LAN sends a signed permit to an approved same-subnet relay (1 target).{capNote}\nWake success is only confirmed after a fresh authenticated heartbeat (never auto-launches RDP).",
             "Send Wake Request");
         if (string.IsNullOrWhiteSpace(reason))
@@ -236,14 +236,14 @@ public sealed partial class WorkstationsPage : Page
         {
             ViewModel.SetActionFeedback(
                 InfoBarSeverity.Error,
-                $"Wake Rejected — {item.Hostname}",
+                $"Wake Rejected — {item.DisplayName}",
                 wakeResp.ErrorMessage ?? "Wake request could not be queued.");
             return;
         }
 
         ViewModel.SetActionFeedback(
             InfoBarSeverity.Success,
-            $"Wake Queued — {item.Hostname}",
+            $"Wake Queued — {item.DisplayName}",
             $"Request {wakeResp.Value.WakeRequestId:D} state: {wakeResp.Value.State}. Monitor heartbeat to confirm the workstation comes online.");
     }
 

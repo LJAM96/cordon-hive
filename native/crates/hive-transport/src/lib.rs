@@ -5,14 +5,18 @@ pub use winhttp::WinHttpConfig;
 #[cfg(windows)]
 pub use winhttp::WinHttpTransport;
 
+use std::collections::{HashMap, VecDeque};
+use std::path::Path;
 use std::sync::Mutex;
 
 use chrono::Utc;
 use hive_protocol::dto::{
-    AgentUserSessionRequest, AgentWakePermitsResponse, EnrollDeviceRequest, EnrollDeviceResponse,
-    HealthEventBatchRequest, HealthEventBatchResponse, HeartbeatRequest, HeartbeatResponse,
-    InventorySnapshotRequest, InventorySnapshotResponse, MetricsBatchRequest, MetricsBatchResponse,
-    OsObservationRequest, ReportWakeAttemptRequest, WakeRelayPermitDto, WakeRequestDto,
+    AgentSyncResponse, DeploymentEventRequest, DeploymentLeaseResponse,
+    AgentSignInReportRequest, AgentUserSessionRequest, AgentWakePermitsResponse, EnrollDeviceRequest, EnrollDeviceResponse,
+    HardwareObservationRequest, HealthEventBatchRequest, HealthEventBatchResponse,
+    HeartbeatRequest, HeartbeatResponse, InventorySnapshotRequest, InventorySnapshotResponse,
+    MetricsBatchRequest, MetricsBatchResponse, OsObservationRequest, ReportWakeAttemptRequest,
+    ReportWakeCapabilityRequest, WakeRelayPermitDto, WakeRequestDto,
 };
 use thiserror::Error;
 use uuid::Uuid;
@@ -86,6 +90,105 @@ pub trait AgentTransport: Send + Sync {
         batch: &HealthEventBatchRequest,
     ) -> Result<HealthEventBatchResponse, TransportError>;
 
+    /// Hardware inventory (Processor, Graphics, Memory, Disks, Network, System Board): `PUT agent/hardware`.
+    fn upload_hardware_observation(
+        &self,
+        _api_base_url: &str,
+        _cert_thumbprint: Option<&str>,
+        _obs: &HardwareObservationRequest,
+    ) -> Result<(), TransportError> {
+        Err(TransportError::Configuration(
+            "This transport does not support hardware observations.".into(),
+        ))
+    }
+
+    /// Reports this machine's Wake-on-LAN capability (`PUT /api/v1/agent/wake-capability`).
+    fn report_wake_capability(
+        &self,
+        _api_base_url: &str,
+        _cert_thumbprint: Option<&str>,
+        _capability: &ReportWakeCapabilityRequest,
+    ) -> Result<(), TransportError> {
+        Err(TransportError::Configuration(
+            "This transport does not support wake capability reports.".into(),
+        ))
+    }
+
+    /// Reports the Windows users signed in on this device (`PUT agent/sign-ins`, device auth).
+    fn report_sign_ins(
+        &self,
+        _api_base_url: &str,
+        _cert_thumbprint: Option<&str>,
+        _report: &AgentSignInReportRequest,
+    ) -> Result<(), TransportError> {
+        Err(TransportError::Configuration(
+            "This transport does not support sign-in reports.".into(),
+        ))
+    }
+
+    /// Downloads a file from the server's app update feed (`/api/v1/agent/updates/{file_name}`, device auth).
+    fn download_update_file(
+        &self,
+        _api_base_url: &str,
+        _cert_thumbprint: Option<&str>,
+        _file_name: &str,
+    ) -> Result<Vec<u8>, TransportError> {
+        Err(TransportError::Configuration(
+            "This transport does not support update downloads.".into(),
+        ))
+    }
+
+    /// Software installs queued for this device (`GET agent/sync`).
+    fn sync_deployments(
+        &self,
+        _api_base_url: &str,
+        _cert_thumbprint: Option<&str>,
+    ) -> Result<AgentSyncResponse, TransportError> {
+        Err(TransportError::Configuration(
+            "This transport does not support software installs.".into(),
+        ))
+    }
+
+    /// Asks for the exclusive install lease on a target (`POST agent/deployments/{id}/lease`).
+    fn acquire_deployment_lease(
+        &self,
+        _api_base_url: &str,
+        _cert_thumbprint: Option<&str>,
+        _target_id: Uuid,
+    ) -> Result<DeploymentLeaseResponse, TransportError> {
+        Err(TransportError::Configuration(
+            "This transport does not support software installs.".into(),
+        ))
+    }
+
+    /// Reports an install state change (`POST agent/deployments/{id}/events`).
+    fn report_deployment_event(
+        &self,
+        _api_base_url: &str,
+        _cert_thumbprint: Option<&str>,
+        _target_id: Uuid,
+        _event: &DeploymentEventRequest,
+    ) -> Result<(), TransportError> {
+        Err(TransportError::Configuration(
+            "This transport does not support software installs.".into(),
+        ))
+    }
+
+    /// Streams a package (`GET packages/{id}/content`) to `destination`, refusing more than `max_bytes`.
+    /// Returns the number of bytes written.
+    fn download_package(
+        &self,
+        _api_base_url: &str,
+        _cert_thumbprint: Option<&str>,
+        _package_id: Uuid,
+        _destination: &Path,
+        _max_bytes: u64,
+    ) -> Result<u64, TransportError> {
+        Err(TransportError::Configuration(
+            "This transport does not support package downloads.".into(),
+        ))
+    }
+
     /// Agent-vouched sign-in: asks the server for a session on behalf of the OS-verified pipe caller.
     /// Returns the server's `LoginResponse` JSON verbatim.
     fn request_user_session(
@@ -109,8 +212,17 @@ struct FakeInner {
     wake_fetch_count: usize,
     wake_attempts: Vec<(Uuid, ReportWakeAttemptRequest)>,
     os_observations: Vec<OsObservationRequest>,
+    hardware_observations: Vec<HardwareObservationRequest>,
+    wake_capabilities: Vec<ReportWakeCapabilityRequest>,
+    sign_in_reports: Vec<AgentSignInReportRequest>,
     health_batches: Vec<HealthEventBatchRequest>,
     user_session_requests: Vec<AgentUserSessionRequest>,
+    deployment_sync: Option<AgentSyncResponse>,
+    lease_responses: VecDeque<DeploymentLeaseResponse>,
+    lease_requests: Vec<Uuid>,
+    deployment_events: Vec<(Uuid, DeploymentEventRequest)>,
+    packages: HashMap<Uuid, Vec<u8>>,
+    package_downloads: usize,
     fail_with: Option<FakeFailure>,
     policy_revision: i64,
 }
@@ -174,12 +286,49 @@ impl FakeTransport {
         self.inner.lock().unwrap().wake_fetch_count
     }
 
+    pub fn recorded_hardware_observations(&self) -> Vec<HardwareObservationRequest> {
+        self.inner.lock().unwrap().hardware_observations.clone()
+    }
+
+    pub fn recorded_wake_capabilities(&self) -> Vec<ReportWakeCapabilityRequest> {
+        self.inner.lock().unwrap().wake_capabilities.clone()
+    }
+
+    pub fn recorded_sign_in_reports(&self) -> Vec<AgentSignInReportRequest> {
+        self.inner.lock().unwrap().sign_in_reports.clone()
+    }
+
     pub fn recorded_os_observations(&self) -> Vec<OsObservationRequest> {
         self.inner.lock().unwrap().os_observations.clone()
     }
 
     pub fn recorded_health_batches(&self) -> Vec<HealthEventBatchRequest> {
         self.inner.lock().unwrap().health_batches.clone()
+    }
+
+    pub fn set_deployment_sync(&self, response: AgentSyncResponse) {
+        self.inner.lock().unwrap().deployment_sync = Some(response);
+    }
+
+    /// Queues lease answers (used in order); when empty, leases are granted.
+    pub fn push_lease_response(&self, response: DeploymentLeaseResponse) {
+        self.inner.lock().unwrap().lease_responses.push_back(response);
+    }
+
+    pub fn set_package(&self, package_id: Uuid, bytes: Vec<u8>) {
+        self.inner.lock().unwrap().packages.insert(package_id, bytes);
+    }
+
+    pub fn recorded_lease_requests(&self) -> Vec<Uuid> {
+        self.inner.lock().unwrap().lease_requests.clone()
+    }
+
+    pub fn recorded_deployment_events(&self) -> Vec<(Uuid, DeploymentEventRequest)> {
+        self.inner.lock().unwrap().deployment_events.clone()
+    }
+
+    pub fn recorded_package_downloads(&self) -> usize {
+        self.inner.lock().unwrap().package_downloads
     }
 }
 
@@ -333,6 +482,48 @@ impl AgentTransport for FakeTransport {
         Ok(())
     }
 
+    fn upload_hardware_observation(
+        &self,
+        _api_base_url: &str,
+        _cert_thumbprint: Option<&str>,
+        obs: &HardwareObservationRequest,
+    ) -> Result<(), TransportError> {
+        let mut inner = self.inner.lock().unwrap();
+        if let Some(fail) = &inner.fail_with {
+            return Err(map_fake_failure(fail));
+        }
+        inner.hardware_observations.push(obs.clone());
+        Ok(())
+    }
+
+    fn report_wake_capability(
+        &self,
+        _api_base_url: &str,
+        _cert_thumbprint: Option<&str>,
+        capability: &ReportWakeCapabilityRequest,
+    ) -> Result<(), TransportError> {
+        let mut inner = self.inner.lock().unwrap();
+        if let Some(fail) = &inner.fail_with {
+            return Err(map_fake_failure(fail));
+        }
+        inner.wake_capabilities.push(capability.clone());
+        Ok(())
+    }
+
+    fn report_sign_ins(
+        &self,
+        _api_base_url: &str,
+        _cert_thumbprint: Option<&str>,
+        report: &AgentSignInReportRequest,
+    ) -> Result<(), TransportError> {
+        let mut inner = self.inner.lock().unwrap();
+        if let Some(fail) = &inner.fail_with {
+            return Err(map_fake_failure(fail));
+        }
+        inner.sign_in_reports.push(report.clone());
+        Ok(())
+    }
+
     fn upload_health_events(
         &self,
         _api_base_url: &str,
@@ -350,6 +541,87 @@ impl AgentTransport for FakeTransport {
             duplicate_events: 0,
             alerts_raised: 0,
         })
+    }
+
+    fn sync_deployments(
+        &self,
+        _api_base_url: &str,
+        _cert_thumbprint: Option<&str>,
+    ) -> Result<AgentSyncResponse, TransportError> {
+        let inner = self.inner.lock().unwrap();
+        if let Some(fail) = &inner.fail_with {
+            return Err(map_fake_failure(fail));
+        }
+        Ok(inner.deployment_sync.clone().unwrap_or(AgentSyncResponse {
+            server_utc: Utc::now(),
+            pending_deployments: Vec::new(),
+        }))
+    }
+
+    fn acquire_deployment_lease(
+        &self,
+        _api_base_url: &str,
+        _cert_thumbprint: Option<&str>,
+        target_id: Uuid,
+    ) -> Result<DeploymentLeaseResponse, TransportError> {
+        let mut inner = self.inner.lock().unwrap();
+        if let Some(fail) = &inner.fail_with {
+            return Err(map_fake_failure(fail));
+        }
+        inner.lease_requests.push(target_id);
+        Ok(inner
+            .lease_responses
+            .pop_front()
+            .unwrap_or_else(|| DeploymentLeaseResponse {
+                granted: true,
+                target_id,
+                lease_id: Some(Uuid::new_v4()),
+                lease_expires_utc: Some(Utc::now() + chrono::TimeDelta::minutes(15)),
+                reason_code: "lease_granted".into(),
+                message: None,
+            }))
+    }
+
+    fn report_deployment_event(
+        &self,
+        _api_base_url: &str,
+        _cert_thumbprint: Option<&str>,
+        target_id: Uuid,
+        event: &DeploymentEventRequest,
+    ) -> Result<(), TransportError> {
+        let mut inner = self.inner.lock().unwrap();
+        if let Some(fail) = &inner.fail_with {
+            return Err(map_fake_failure(fail));
+        }
+        inner.deployment_events.push((target_id, event.clone()));
+        Ok(())
+    }
+
+    fn download_package(
+        &self,
+        _api_base_url: &str,
+        _cert_thumbprint: Option<&str>,
+        package_id: Uuid,
+        destination: &Path,
+        max_bytes: u64,
+    ) -> Result<u64, TransportError> {
+        let mut inner = self.inner.lock().unwrap();
+        if let Some(fail) = &inner.fail_with {
+            return Err(map_fake_failure(fail));
+        }
+        inner.package_downloads += 1;
+        let bytes = inner.packages.get(&package_id).cloned().ok_or_else(|| {
+            TransportError::ClientRejected {
+                status: 404,
+                detail: "package not found".into(),
+            }
+        })?;
+        if bytes.len() as u64 > max_bytes {
+            return Err(TransportError::Transient("package larger than expected".into()));
+        }
+        std::fs::write(destination, &bytes)
+            .map_err(|e| TransportError::Transient(format!("write package: {e}")))?;
+        Ok(bytes.len() as u64)
     }
 
     fn request_user_session(

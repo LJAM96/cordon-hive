@@ -70,6 +70,8 @@ public sealed partial class SoftwarePage : Page
         };
         AutomationProperties.SetName(processesBox, "Protected Process Names");
 
+        var policyChoice = CreateUpdatePolicyChoice(nameof(SoftwareUpdatePolicy.NotifyOnly));
+
         var errorText = CreateErrorTextBlock();
 
         var panel = new StackPanel { Spacing = 10, MinWidth = 380 };
@@ -78,6 +80,7 @@ public sealed partial class SoftwarePage : Page
         panel.Children.Add(schemeCombo);
         panel.Children.Add(patternBox);
         panel.Children.Add(processesBox);
+        panel.Children.Add(policyChoice);
         panel.Children.Add(errorText);
 
         var dialog = new ContentDialog
@@ -103,7 +106,8 @@ public sealed partial class SoftwarePage : Page
                     publisherBox.Text,
                     scheme,
                     patternBox.Text,
-                    processesBox.Text);
+                    processesBox.Text,
+                    SelectedUpdatePolicy(policyChoice));
 
                 if (error is not null)
                 {
@@ -121,6 +125,148 @@ public sealed partial class SoftwarePage : Page
 
         await dialog.ShowAsync();
     }
+
+    private async void UpdatePolicyButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (XamlRoot is null)
+        {
+            return;
+        }
+
+        if (ViewModel.Products.Count == 0)
+        {
+            await new ContentDialog
+            {
+                Title = "Update Policy",
+                Content = "Add a software product first.",
+                CloseButtonText = "OK",
+                XamlRoot = XamlRoot
+            }.ShowAsync();
+            return;
+        }
+
+        var productCombo = new ComboBox
+        {
+            Header = "Tool",
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            DisplayMemberPath = nameof(SoftwareProductItemViewModel.Name)
+        };
+        foreach (var product in ViewModel.Products.OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase))
+        {
+            productCombo.Items.Add(product);
+        }
+        AutomationProperties.SetName(productCombo, "Tool");
+
+        var policyChoice = CreateUpdatePolicyChoice(nameof(SoftwareUpdatePolicy.NotifyOnly));
+        policyChoice.IsEnabled = false;
+        var errorText = CreateErrorTextBlock();
+
+        productCombo.SelectionChanged += async (_, _) =>
+        {
+            if (productCombo.SelectedItem is not SoftwareProductItemViewModel selected)
+            {
+                return;
+            }
+
+            policyChoice.IsEnabled = false;
+            var current = await ViewModel.GetUpdatePolicyAsync(selected.ProductId);
+            if (ReferenceEquals(productCombo.SelectedItem, selected))
+            {
+                policyChoice.SelectedIndex = current == nameof(SoftwareUpdatePolicy.ForceUpdate) ? 1 : 0;
+                policyChoice.IsEnabled = true;
+            }
+        };
+
+        var panel = new StackPanel { Spacing = 12, MinWidth = 420, MaxWidth = 480 };
+        panel.Children.Add(new TextBlock
+        {
+            TextWrapping = TextWrapping.Wrap,
+            Text = "Applies when a newer release of the tool is approved and signed, to lab PCs running an older version."
+        });
+        panel.Children.Add(productCombo);
+        panel.Children.Add(policyChoice);
+        panel.Children.Add(errorText);
+
+        var dialog = new ContentDialog
+        {
+            Title = "Software Update Policy",
+            Content = panel,
+            PrimaryButtonText = "Save",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Primary,
+            XamlRoot = XamlRoot
+        };
+
+        dialog.PrimaryButtonClick += async (s, args) =>
+        {
+            var deferral = args.GetDeferral();
+            s.IsPrimaryButtonEnabled = false;
+            try
+            {
+                errorText.Visibility = Visibility.Collapsed;
+                string? error;
+                if (productCombo.SelectedItem is not SoftwareProductItemViewModel selected)
+                {
+                    error = "Choose a tool.";
+                }
+                else
+                {
+                    error = await ViewModel.SetUpdatePolicyAsync(selected.ProductId, SelectedUpdatePolicy(policyChoice));
+                }
+
+                if (error is not null)
+                {
+                    errorText.Text = error;
+                    errorText.Visibility = Visibility.Visible;
+                    args.Cancel = true;
+                }
+            }
+            finally
+            {
+                s.IsPrimaryButtonEnabled = true;
+                deferral.Complete();
+            }
+        };
+
+        productCombo.SelectedIndex = 0;
+        await dialog.ShowAsync();
+    }
+
+    /// <summary>"Notify only" / "Force update" choice with a one-line explanation of each.</summary>
+    private static RadioButtons CreateUpdatePolicyChoice(string current)
+    {
+        var choice = new RadioButtons { Header = "When a new version is approved" };
+        choice.Items.Add(PolicyOption(
+            nameof(SoftwareUpdatePolicy.NotifyOnly),
+            "Notify only",
+            "Users of PCs with an older version get a notification to update from Software Centre."));
+        choice.Items.Add(PolicyOption(
+            nameof(SoftwareUpdatePolicy.ForceUpdate),
+            "Force update",
+            "The agent installs it quietly on every PC with an older version, once the tool is closed. No restarts."));
+        choice.SelectedIndex = current == nameof(SoftwareUpdatePolicy.ForceUpdate) ? 1 : 0;
+        AutomationProperties.SetName(choice, "Update Policy");
+        return choice;
+    }
+
+    private static RadioButton PolicyOption(string tag, string title, string description)
+    {
+        var content = new StackPanel { Spacing = 2 };
+        content.Children.Add(new TextBlock { Text = title });
+        content.Children.Add(new TextBlock
+        {
+            Text = description,
+            TextWrapping = TextWrapping.Wrap,
+            Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
+            Foreground = (Brush)Application.Current.Resources["HiveTextSecondaryBrush"]
+        });
+        var option = new RadioButton { Content = content, Tag = tag };
+        AutomationProperties.SetName(option, title);
+        return option;
+    }
+
+    private static string SelectedUpdatePolicy(RadioButtons choice) =>
+        (choice.SelectedItem as RadioButton)?.Tag as string ?? nameof(SoftwareUpdatePolicy.NotifyOnly);
 
     private async void DraftReleaseButton_Click(object sender, RoutedEventArgs e)
     {

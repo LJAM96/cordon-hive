@@ -137,7 +137,7 @@
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="1*" />
                                     <ColumnDefinition Width="1*" />
-                                    <ColumnDefinition Width="1*" />
+                                    <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="1.2*" />
                                 </Grid.ColumnDefinitions>
 
@@ -158,13 +158,6 @@
                                     AutomationProperties.Name="Filter Tickets By Severity" />
 
                                 <TextBox
-                                    Grid.Column="2"
-                                    Header="Site Filter"
-                                    PlaceholderText="e.g. site-a"
-                                    Text="{x:Bind ViewModel.FilterSiteId, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                    AutomationProperties.Name="Filter Tickets By Site" />
-
-                                <TextBox
                                     Grid.Column="3"
                                     Header="Search"
                                     PlaceholderText="Number, title, description..."
@@ -175,7 +168,7 @@
                             <ui:EmptyStatePanel
                                 Glyph="&#xE8F2;"
                                 Title="No support tickets"
-                                Description="No support tickets match the current filter within your role and site scope."
+                                Description="No support tickets match the current filter within your role."
                                 Visibility="{x:Bind ViewModel.EmptyTicketsVisibility, Mode=OneWay}" />
                         </StackPanel>
 
@@ -205,10 +198,6 @@
                                                 </StackPanel>
                                                 <TextBlock Text="{x:Bind Title}" TextWrapping="Wrap" />
                                                 <StackPanel Orientation="Horizontal" Spacing="10">
-                                                    <TextBlock Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}">
-                                                        <Run Text="Site: " />
-                                                        <Run Text="{x:Bind SiteId}" />
-                                                    </TextBlock>
                                                     <TextBlock Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}">
                                                         <Run Text="Reporter: " />
                                                         <Run Text="{x:Bind ReporterDisplayName}" />
@@ -254,17 +243,10 @@
                         <StackPanel Spacing="10" Padding="4,8">
                             <Grid ColumnSpacing="8">
                                 <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
-
-                                <TextBox
-                                    Grid.Column="0"
-                                    Header="Site ID"
-                                    PlaceholderText="e.g. site-a"
-                                    Text="{x:Bind ViewModel.NewSiteId, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                    AutomationProperties.Name="New Ticket Site ID" />
 
                                 <ComboBox
                                     Grid.Column="1"

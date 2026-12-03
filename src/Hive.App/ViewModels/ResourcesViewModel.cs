@@ -15,7 +15,7 @@ public sealed class AssignedWorkstationItemViewModel
     public AssignedWorkstationItemViewModel(DeviceSummaryDto dto)
     {
         DeviceId = dto.DeviceId;
-        Hostname = dto.Hostname;
+        Hostname = dto.DisplayName;
         SiteId = dto.SiteId;
         AssetNumberDisplay = string.IsNullOrWhiteSpace(dto.AssetNumber) ? "Unassigned asset" : dto.AssetNumber;
 
@@ -273,9 +273,7 @@ public sealed partial class ResourcesViewModel : ObservableObject, IAuthStateRes
         var status = statusResult.Value;
         var connectivity = TelemetryPresentation.ParseConnectivity(status.ConnectivityState, status.LastHeartbeatUtc);
         AgentIpcStatusTitle = "Local Agent Connected (IPC)";
-        AgentIpcStatusMessage = status.ProtectedModeActive
-            ? $"Connected via {LocalAgentIpcClient.DefaultPipeName}. Protected mode active."
-            : $"Connected via {LocalAgentIpcClient.DefaultPipeName}. Policy rev {status.PolicyRevision}.";
+        AgentIpcStatusMessage = $"Connected via {LocalAgentIpcClient.DefaultPipeName}. Policy rev {status.PolicyRevision}.";
         LocalProtectionLabel = status.ProtectedModeActive ? "Protected (Active Lock)" : "Clear";
         LocalProtectionTone = status.ProtectedModeActive ? UiTone.Warning : UiTone.Healthy;
         LocalProtectionDetail = status.ProtectedModeActive

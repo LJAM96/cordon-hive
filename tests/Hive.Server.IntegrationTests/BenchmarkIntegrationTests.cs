@@ -87,18 +87,6 @@ public sealed class BenchmarkIntegrationTests
         Assert.Equal(HttpStatusCode.Conflict, (await supervisor.PostAsJsonAsync("/api/v1/benchmarks/runs",
             new StartBenchmarkRunRequest(device.DeviceId, profile.Profile.ProfileId, scratchRoot, true, 95.0, 10_000_000_000))).StatusCode);
 
-        // E9 active forensic operation lock blocks benchmark start -> 409 until explicitly released!
-        var opId = Guid.NewGuid();
-        var t0 = factory.Clock.GetUtcNow();
-        (await devClient.PostAsJsonAsync("/api/v1/agent/operations/events", new ForensicOperationEventRequest(
-            opId, "process-presence", "Imager", "1.0", "Imaging", "Detected", "Detected",
-            1, null, null, null, "Acquiring", null, null, t0))).EnsureSuccessStatusCode();
-
-        Assert.Equal(HttpStatusCode.Conflict, (await supervisor.PostAsJsonAsync("/api/v1/benchmarks/runs",
-            new StartBenchmarkRunRequest(device.DeviceId, profile.Profile.ProfileId, scratchRoot, true, 55.0, 10_000_000_000))).StatusCode);
-
-        (await supervisor.PostAsJsonAsync($"/api/v1/operations/{opId:D}/release-lock", new ReleaseOperationLockRequest("Acquisition finished"))).EnsureSuccessStatusCode();
-
         // Start Run 1 and Run 2 & record repeatable results
         var run1Resp = await supervisor.PostAsJsonAsync("/api/v1/benchmarks/runs",
             new StartBenchmarkRunRequest(device.DeviceId, profile.Profile.ProfileId, scratchRoot, true, 55.0, 10_000_000_000));

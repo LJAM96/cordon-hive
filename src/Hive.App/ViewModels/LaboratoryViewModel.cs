@@ -280,7 +280,7 @@ public sealed class UnplacedAssetItemViewModel
         Dto = dto;
         AssetId = dto.AssetId;
         DisplayLabel = $"{dto.AssetNumber} · {dto.Category} ({dto.Status})";
-        AutomationName = $"{dto.AssetNumber}, {dto.Category}, Status {dto.Status}, Site {dto.SiteId}";
+        AutomationName = $"{dto.AssetNumber}, {dto.Category}, Status {dto.Status}";
     }
 
     public AssetSummaryDto Dto { get; }
@@ -536,7 +536,7 @@ public sealed partial class LaboratoryViewModel : ObservableObject, IAuthStateRe
 
     // Create Location form
     [ObservableProperty]
-    public partial string NewLocationSiteId { get; set; } = string.Empty;
+    public partial string NewLocationSiteId { get; set; } = LabSite.Id;
 
     [ObservableProperty]
     public partial string NewLocationKind { get; set; } = nameof(LocationKind.Room);
@@ -555,7 +555,7 @@ public sealed partial class LaboratoryViewModel : ObservableObject, IAuthStateRe
 
     // Create Floor Plan form
     [ObservableProperty]
-    public partial string NewFloorPlanSiteId { get; set; } = string.Empty;
+    public partial string NewFloorPlanSiteId { get; set; } = LabSite.Id;
 
     [ObservableProperty]
     public partial LocationListItemViewModel? SelectedNewFloorPlanLocation { get; set; }
@@ -764,7 +764,7 @@ public sealed partial class LaboratoryViewModel : ObservableObject, IAuthStateRe
         _allLocations.Clear();
         Locations.Clear();
         ParentLocationOptions.Clear();
-        ParentLocationOptions.Add(new ParentLocationOptionViewModel(null, "(None — Root Site)"));
+        ParentLocationOptions.Add(new ParentLocationOptionViewModel(null, "(None — top level)"));
 
         var prevLocFilterId = SelectedLocationFilter?.LocationId;
         LocationFilterOptions.Clear();
@@ -916,25 +916,6 @@ public sealed partial class LaboratoryViewModel : ObservableObject, IAuthStateRe
         }
 
         Dictionary<Guid, string>? opsByDevice = null;
-        if (showOps)
-        {
-            var opsRes = await _apiClient.GetActiveForensicOperationsAsync();
-            if (opsRes.IsSuccess && opsRes.Value is not null)
-            {
-                opsByDevice = opsRes.Value
-                    .GroupBy(o => o.DeviceId)
-                    .ToDictionary(
-                        g => g.Key,
-                        g =>
-                        {
-                            var first = g.First();
-                            return g.Count() > 1
-                                ? $"Op: {first.ProductName} (+{g.Count() - 1})"
-                                : $"Op: {first.ProductName} ({first.Status})";
-                        });
-            }
-        }
-
         foreach (var p in Placements)
         {
             if (p.LinkedDeviceId is { } did)
@@ -1117,7 +1098,7 @@ public sealed partial class LaboratoryViewModel : ObservableObject, IAuthStateRe
         var code = NewLocationCode.Trim();
         if (string.IsNullOrWhiteSpace(siteId) || string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(code))
         {
-            SetFeedback(InfoBarSeverity.Warning, "Validation Required", "Site ID, Location Name, and Code are required.");
+            SetFeedback(InfoBarSeverity.Warning, "Validation Required", "Location Name and Code are required.");
             return;
         }
 
@@ -1752,7 +1733,7 @@ public sealed partial class LaboratoryViewModel : ObservableObject, IAuthStateRe
         {
             IsEditMode = false;
         }
-        CanViewOperationsOverlay = !actor.IsDevice && actor.HasAnyRole(HiveRole.Administrator, HiveRole.Supervisor, HiveRole.Auditor);
+        CanViewOperationsOverlay = false;
         OperationsOverlayToggleVisibility = CanViewOperationsOverlay ? Visibility.Visible : Visibility.Collapsed;
         EditorControlsVisibility = canEditAnySite ? Visibility.Visible : Visibility.Collapsed;
         ReadOnlyNoticeVisibility = canEditAnySite ? Visibility.Collapsed : Visibility.Visible;

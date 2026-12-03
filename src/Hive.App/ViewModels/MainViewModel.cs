@@ -49,8 +49,6 @@ public sealed partial class MainViewModel : ObservableObject
         public const string Software = "Software";
         public const string SoftwareCentre = "SoftwareCentre";
         public const string Quality = "Quality";
-        public const string Operations = "Operations";
-        public const string Deployments = "Deployments";
         public const string Updates = "Updates";
         public const string Notifications = "Notifications";
         public const string Support = "Support";
@@ -75,7 +73,6 @@ public sealed partial class MainViewModel : ObservableObject
         PageKeys.Assets,
         PageKeys.Software,
         PageKeys.SoftwareCentre,
-        PageKeys.Operations,
         PageKeys.Updates,
         PageKeys.Notifications,
         PageKeys.Support,
@@ -101,26 +98,40 @@ public sealed partial class MainViewModel : ObservableObject
     public partial MeResponse? CurrentUser { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CanSignOut))]
-    [NotifyPropertyChangedFor(nameof(SignInButtonLabel))]
     public partial bool IsSignedIn { get; set; }
 
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(BannerActionLabel))]
-    public partial bool RequiresSignIn { get; set; }
+    /// <summary>The signed-in user's real identity (CurrentUser is narrowed to an ordinary user in user view).</summary>
+    private MeResponse? _actualUser;
 
+    /// <summary>True for users with more than the ordinary (Examiner) role: they can preview the user view.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CanSignOut))]
-    public partial bool HasStoredSession { get; set; }
+    public partial bool CanSwitchToUserView { get; set; }
 
+    /// <summary>Shows the app as an ordinary user sees it, limited to this PC.</summary>
     [ObservableProperty]
-    public partial bool MustChangePasswordBanner { get; set; }
+    public partial bool IsUserView { get; set; }
+
+    /// <summary>Raised after the user view is switched on or off, once navigation has been rebuilt.</summary>
+    public event EventHandler? UserViewChanged;
+
+    partial void OnIsUserViewChanged(bool value)
+    {
+        _apiClient.RestrictToLocalWorkstation = value;
+        if (_actualUser is null)
+        {
+            return;
+        }
+
+        ClearAllSensitiveViewState();
+        ApplyAuthenticatedUser(_actualUser);
+        UserViewChanged?.Invoke(this, EventArgs.Empty);
+    }
 
     [ObservableProperty]
     public partial string SignedInUserSummary { get; set; } = "Not signed in";
 
     [ObservableProperty]
-    public partial string AccountDisplayName { get; set; } = "Sign in";
+    public partial string AccountDisplayName { get; set; } = WindowsAccountName;
 
     [ObservableProperty]
     public partial ConnectivityBannerState BannerState { get; set; } = ConnectivityBannerState.Loading;
@@ -129,7 +140,7 @@ public sealed partial class MainViewModel : ObservableObject
     public partial string BannerTitle { get; set; } = "Connecting to Cordon Hive";
 
     [ObservableProperty]
-    public partial string BannerMessage { get; set; } = "Verifying identity and site permissions on the LAN server...";
+    public partial string BannerMessage { get; set; } = "Verifying identity and permissions on the LAN server...";
 
     [ObservableProperty]
     public partial bool IsBannerOpen { get; set; } = true;
@@ -170,11 +181,20 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty]
     public partial UiTone ConnectionPillTone { get; set; } = UiTone.Neutral;
 
-    public bool CanSignOut => IsSignedIn || HasStoredSession;
+    /// <summary>The Windows (domain) account this app is locked to; Cordon Hive signs in as it automatically.</summary>
+    public static string WindowsAccountName { get; } = GetWindowsAccountName();
 
-    public string BannerActionLabel => RequiresSignIn ? "Sign In" : "Retry";
+    private static string GetWindowsAccountName()
+    {
+        using var identity = System.Security.Principal.WindowsIdentity.GetCurrent();
+        return identity.Name;
+    }
 
-    public string SignInButtonLabel => IsSignedIn ? "Switch Account" : "Sign In";
+    private static string? GetWindowsUserSid()
+    {
+        using var identity = System.Security.Principal.WindowsIdentity.GetCurrent();
+        return identity.User?.Value;
+    }
 
     public ObservableCollection<NavItemDescriptor> NavigationItems { get; } = [];
 
@@ -204,7 +224,6 @@ public sealed partial class MainViewModel : ObservableObject
         _signalR.ConnectionStatusChanged += (_, _) => UpdateConnectionIndicator();
         _signalR.StateHintsCoalesced += (_, hints) => RealtimeStateHintsReceived?.Invoke(this, hints);
 
-        HasStoredSession = _apiClient.HasStoredSession;
         RebuildNavigationItems(roles: new HashSet<HiveRole>());
     }
 
@@ -264,6 +283,7 @@ public sealed partial class MainViewModel : ObservableObject
             {
                 if (!string.IsNullOrEmpty(term) &&
                     !dev.Hostname.Contains(term, StringComparison.OrdinalIgnoreCase) &&
+                    !dev.DisplayName.Contains(term, StringComparison.OrdinalIgnoreCase) &&
                     !(dev.AssetNumber?.Contains(term, StringComparison.OrdinalIgnoreCase) ?? false) &&
                     !(dev.AssignedUserDisplayName?.Contains(term, StringComparison.OrdinalIgnoreCase) ?? false) &&
                     !dev.SiteId.Contains(term, StringComparison.OrdinalIgnoreCase))
@@ -272,8 +292,8 @@ public sealed partial class MainViewModel : ObservableObject
                 }
 
                 var label = string.IsNullOrWhiteSpace(dev.AssetNumber)
-                    ? dev.Hostname
-                    : $"{dev.AssetNumber} ({dev.Hostname})";
+                    ? dev.DisplayName
+                    : $"{dev.AssetNumber} ({dev.DisplayName})";
                 results.Add(new GlobalSearchSuggestion(
                     "Workstation",
                     label,
@@ -330,7 +350,16 @@ public sealed partial class MainViewModel : ObservableObject
 
         var result = await _apiClient.GetMeAsync();
         LastCheckedLocalText = DateTimeOffset.Now.ToString("g");
-        HasStoredSession = _apiClient.HasStoredSession;
+
+        // Locked to the Windows account running the app: a stored session for anyone else is discarded.
+        if (result.IsSuccess && result.Value is not null &&
+            !string.Equals(result.Value.WindowsSid, GetWindowsUserSid(), StringComparison.OrdinalIgnoreCase))
+        {
+            _apiClient.DiscardSession();
+            result = ApiResult<MeResponse>.Failure(
+                ApiErrorKind.Unauthorized,
+                $"The saved session was not for {WindowsAccountName} and has been cleared.");
+        }
 
         if (result.IsSuccess && result.Value is not null)
         {
@@ -349,23 +378,18 @@ public sealed partial class MainViewModel : ObservableObject
         switch (result.ErrorKind)
         {
             case ApiErrorKind.Unauthorized:
-                RequiresSignIn = true;
-                MustChangePasswordBanner = false;
                 BannerState = ConnectivityBannerState.AuthError;
-                BannerTitle = "Sign-In Required";
+                BannerTitle = "Windows Sign-In Unavailable";
                 BannerMessage = agentSignInFailure is not null
-                    ? $"Automatic Windows sign-in was unavailable: {agentSignInFailure} Sign in with a Cordon Hive account instead."
-                    : result.ErrorMessage ?? "Authentication required (401). Sign in with your Cordon Hive account.";
+                    ? $"Could not sign in as {WindowsAccountName}: {agentSignInFailure}"
+                    : $"Could not sign in as {WindowsAccountName}. {result.ErrorMessage}".TrimEnd();
                 break;
             case ApiErrorKind.Forbidden:
-                RequiresSignIn = false;
-                MustChangePasswordBanner = false;
                 BannerState = ConnectivityBannerState.PermissionDenied;
                 BannerTitle = "Access Denied";
                 BannerMessage = result.ErrorMessage ?? "Your account has no active Cordon Hive role assignments (403).";
                 break;
             default:
-                RequiresSignIn = false;
                 BannerState = ConnectivityBannerState.Offline;
                 BannerTitle = "Hive Server Offline";
                 BannerMessage = $"{result.ErrorMessage} Supervisor routes remain locked until identity is verified.";
@@ -385,94 +409,18 @@ public sealed partial class MainViewModel : ObservableObject
     {
         if (_localAgent is null)
         {
-            return null;
+            return "the Cordon Hive agent is not installed on this PC.";
         }
 
         var vouch = await _localAgent.RequestUserSessionAsync();
         if (!vouch.IsAvailable || vouch.Value is null)
         {
-            // No agent on this PC (e.g. an admin workstation) is normal: fall back silently.
-            return vouch.StatusMessage.Contains("not running", StringComparison.OrdinalIgnoreCase)
-                ? null
-                : vouch.StatusMessage;
+            return vouch.StatusMessage;
         }
 
         _settings.TryApplyAgentProvidedBaseUrl(vouch.Value.ApiBaseUrl);
         _apiClient.AdoptVouchedSession(vouch.Value.Session);
         return null;
-    }
-
-    public async Task<string?> SignInAsync(string username, string password)
-    {
-        if (string.IsNullOrWhiteSpace(username) || string.IsNullOrEmpty(password))
-        {
-            return "Username and password are required.";
-        }
-
-        var loginResult = await _apiClient.LoginAsync(username.Trim(), password);
-        HasStoredSession = _apiClient.HasStoredSession;
-
-        if (!loginResult.IsSuccess || loginResult.Value is null)
-        {
-            return loginResult.ErrorMessage ?? "Sign-in failed. Verify your username and password.";
-        }
-
-        MustChangePasswordBanner = loginResult.Value.MustChangePassword;
-
-        await InitializeAsync();
-        if (!IsSignedIn)
-        {
-            return BannerMessage;
-        }
-
-        return null;
-    }
-
-    public async Task<string?> ChangePasswordAsync(string currentPassword, string newPassword)
-    {
-        if (string.IsNullOrEmpty(currentPassword))
-        {
-            return "Current password is required.";
-        }
-
-        var (isValid, policyError) = PasswordPolicy.Validate(newPassword);
-        if (!isValid)
-        {
-            return policyError ?? "New password does not meet policy requirements.";
-        }
-
-        var result = await _apiClient.ChangePasswordAsync(currentPassword, newPassword);
-        if (!result.IsSuccess)
-        {
-            return result.ErrorMessage ?? "Unable to update password.";
-        }
-
-        MustChangePasswordBanner = false;
-        ReportBanner(
-            ConnectivityBannerState.Connected,
-            "Password Updated",
-            "Your account password has been changed.");
-        return null;
-    }
-
-    [RelayCommand]
-    public async Task SignOutAsync()
-    {
-        await _signalR.DisconnectAsync();
-        await _apiClient.LogoutAsync();
-        HasStoredSession = _apiClient.HasStoredSession;
-        MustChangePasswordBanner = false;
-        RequiresSignIn = true;
-        _lastAuthenticatedSid = null;
-        ClearAllSensitiveViewState();
-
-        ResetUnauthenticatedState("Signed out", "None", "Restricted");
-
-        BannerState = ConnectivityBannerState.AuthError;
-        BannerTitle = "Signed Out";
-        BannerMessage = "You have signed out. Click Sign In to authenticate.";
-        IsBannerOpen = true;
-        UpdateConnectionIndicator();
     }
 
     public bool CanNavigateTo(string pageKey)
@@ -510,12 +458,14 @@ public sealed partial class MainViewModel : ObservableObject
 
     private void ResetUnauthenticatedState(string userSummary, string rolesSummary, string scopeSummary)
     {
+        _actualUser = null;
+        CanSwitchToUserView = false;
         CurrentUser = null;
         IsSignedIn = false;
         HasSupervisorScope = false;
         UserSummaryText = userSummary;
         SignedInUserSummary = "Not signed in";
-        AccountDisplayName = "Sign in";
+        AccountDisplayName = WindowsAccountName;
         RolesSummaryText = rolesSummary;
         ScopeSummaryText = scopeSummary;
         AvailableSites.Clear();
@@ -526,6 +476,19 @@ public sealed partial class MainViewModel : ObservableObject
 
     private void ApplyAuthenticatedUser(MeResponse me)
     {
+        _actualUser = me;
+        CanSwitchToUserView = ParseRoles(me.Roles).Any(r => r != HiveRole.Examiner);
+        if (IsUserView && !CanSwitchToUserView)
+        {
+            IsUserView = false;
+            return; // OnIsUserViewChanged re-applies this user.
+        }
+
+        if (IsUserView)
+        {
+            me = me with { Roles = [nameof(HiveRole.Examiner)], AllSitesAccess = false };
+        }
+
         if (_lastAuthenticatedSid is not null &&
             !string.Equals(_lastAuthenticatedSid, me.UserSid, StringComparison.Ordinal))
         {
@@ -535,23 +498,18 @@ public sealed partial class MainViewModel : ObservableObject
         _lastAuthenticatedSid = me.UserSid;
         CurrentUser = me;
         IsSignedIn = true;
-        RequiresSignIn = false;
 
         var parsedRoles = ParseRoles(me.Roles);
         HasSupervisorScope = parsedRoles.Any(r =>
             r is HiveRole.Supervisor or HiveRole.Administrator or HiveRole.Auditor);
 
         UserSummaryText = $"{me.DisplayName} ({me.UserSid})";
-        AccountDisplayName = me.DisplayName;
+        AccountDisplayName = IsUserView ? $"{me.DisplayName} · User view" : me.DisplayName;
         RolesSummaryText = parsedRoles.Count > 0
             ? string.Join(", ", parsedRoles.Select(r => r.ToString()))
             : "None";
         SignedInUserSummary = $"{me.DisplayName} ({me.UserSid}) — {RolesSummaryText}";
-        ScopeSummaryText = me.AllSitesAccess
-            ? "All sites"
-            : me.AllowedSiteIds.Count > 0
-                ? string.Join(", ", me.AllowedSiteIds)
-                : "No site assignments";
+        ScopeSummaryText = $"Roles: {RolesSummaryText}";
 
         AvailableSites.Clear();
         AvailableSites.Add(AllAuthorizedSitesLabel);
@@ -583,6 +541,12 @@ public sealed partial class MainViewModel : ObservableObject
         BannerTitle = "Connected (LAN)";
         BannerMessage = $"Signed in as {me.DisplayName} ({RolesSummaryText}).";
         IsBannerOpen = false;
+        if (IsUserView)
+        {
+            BannerTitle = "User View";
+            BannerMessage = $"Showing what an ordinary user sees on {Environment.MachineName}. Turn off User View in the account menu to return to the admin view.";
+            IsBannerOpen = true;
+        }
     }
 
     private void MergeSitesFromDevices(IEnumerable<DeviceSummaryDto> devices)
@@ -643,7 +607,6 @@ public sealed partial class MainViewModel : ObservableObject
 
         var isSupervisorOrHigher = roles.Any(r =>
             r is HiveRole.Supervisor or HiveRole.Administrator or HiveRole.Auditor);
-        var canManageDeployments = isSupervisorOrHigher || roles.Contains(HiveRole.SoftwareAdmin);
         var canViewQuality = roles.Any(r =>
             r is HiveRole.SoftwareApprover or HiveRole.SoftwareAdmin or HiveRole.Supervisor or HiveRole.Administrator or HiveRole.Auditor);
 
@@ -658,7 +621,6 @@ public sealed partial class MainViewModel : ObservableObject
         }
 
         AddNavItem(PageKeys.Resources, "Resources", Symbol.Manage);
-        AddNavItem(PageKeys.Operations, "Operations", Symbol.Play);
 
         if (roles.Any(r => r is HiveRole.Examiner or HiveRole.Supervisor or HiveRole.Administrator or HiveRole.Auditor))
         {
@@ -677,12 +639,11 @@ public sealed partial class MainViewModel : ObservableObject
         AddNavItem(PageKeys.Software, "Software", Symbol.Library);
         AddNavItem(PageKeys.SoftwareCentre, "Software Centre", Symbol.Shop);
 
-        if (canManageDeployments)
+        if (roles.Any(r => r is HiveRole.Administrator or HiveRole.SoftwareAdmin or HiveRole.SoftwareApprover))
         {
-            AddNavItem(PageKeys.Deployments, "Deployments", Symbol.Upload);
+            AddNavItem(PageKeys.Updates, "Updates", Symbol.Sync);
         }
 
-        AddNavItem(PageKeys.Updates, "Updates", Symbol.Sync);
         AddNavItem(PageKeys.Support, "Support", Symbol.Help);
         AddNavItem(PageKeys.Notifications, "Notifications", Symbol.Mail);
 

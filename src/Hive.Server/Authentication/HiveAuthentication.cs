@@ -29,6 +29,9 @@ public static class HiveClaimTypes
     public const string Site = "hive:site";
     public const string AllSites = "hive:all_sites";
     public const string DeviceId = "hive:device_id";
+
+    /// <summary>Windows account SID of an agent-vouched (Active Directory) user.</summary>
+    public const string WindowsSid = "hive:windows_sid";
 }
 
 public sealed class AdRoleMappingOptions
@@ -213,6 +216,8 @@ public static class ClaimsPrincipalActorExtensions
             "true",
             StringComparison.OrdinalIgnoreCase);
 
+        var windowsSid = principal.FindFirstValue(HiveClaimTypes.WindowsSid);
+
         return new ActorIdentity(
             userSid,
             displayName,
@@ -220,7 +225,8 @@ public static class ClaimsPrincipalActorExtensions
             allowedSites,
             allSites,
             IsDevice: false,
-            DeviceId: null);
+            DeviceId: null,
+            WindowsSid: string.IsNullOrWhiteSpace(windowsSid) ? null : windowsSid);
     }
 }
 

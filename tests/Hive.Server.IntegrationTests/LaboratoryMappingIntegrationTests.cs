@@ -216,7 +216,7 @@ public sealed class LaboratoryMappingIntegrationTests
         Assert.Equal(asset1.AssetId, placed.AssetId);
         Assert.Equal("Bay 1", placed.PlacementLabel);
         Assert.Equal("Online", placed.ConnectivityState);
-        Assert.Equal("Protected", placed.ProtectionState);
+        Assert.Equal("Normal", placed.ProtectionState);
         Assert.Equal("Warning", placed.HealthSeverity);
         Assert.Equal(nameof(ComplianceStatus.Compliant), placed.ComplianceStatus);
         Assert.False(placed.IsStale);

@@ -19,7 +19,6 @@ public sealed partial class MainWindow : Window
     public MainViewModel ViewModel { get; }
 
     private bool _suppressSelectionChanged;
-    private bool _isAuthDialogOpen;
 
     public MainWindow(MainViewModel viewModel)
     {
@@ -36,6 +35,16 @@ public sealed partial class MainWindow : Window
 
         ViewModel.NavigationItems.CollectionChanged += NavigationItems_CollectionChanged;
         ViewModel.PropertyChanged += ViewModel_PropertyChanged;
+        ViewModel.UserViewChanged += (_, _) =>
+        {
+            // Always navigate (even from Overview) so the page reloads with the new view's data.
+            if (ResolvePageType(MainViewModel.PageKeys.Overview) is { } overview)
+            {
+                ContentFrame.Navigate(overview);
+                ViewModel.SelectedPageKey = MainViewModel.PageKeys.Overview;
+                SyncSelectedNavItem(MainViewModel.PageKeys.Overview);
+            }
+        };
 
         RebuildNavigationMenu();
         UpdateInfoBarSeverity();
@@ -56,226 +65,47 @@ public sealed partial class MainWindow : Window
         RootNavigationView.KeyboardAccelerators.Add(settingsAccelerator);
     }
 
+    private Task? _backgroundInitialization;
+
+    /// <summary>
+    /// Logon autostart: sign in as the Windows user (agent-vouched) and start live updates without showing the window.
+    /// </summary>
+    public void InitializeHidden()
+    {
+        _backgroundInitialization ??= ViewModel.InitializeCommand.ExecuteAsync(null);
+    }
+
     private async void MainWindow_Activated(object sender, WindowActivatedEventArgs args)
     {
         Activated -= MainWindow_Activated;
-        await ViewModel.InitializeCommand.ExecuteAsync(null);
-        if (ViewModel.RequiresSignIn)
+        if (_backgroundInitialization is not null)
         {
-            await ShowSignInDialogAsync();
+            await _backgroundInitialization;
         }
+        else
+        {
+            await ViewModel.InitializeCommand.ExecuteAsync(null);
+        }
+
+        await PromptForBreakGlassCredentialsAsync();
     }
 
-    public async Task<bool> ShowSignInDialogAsync()
+    /// <summary>First-run onboarding: ask the signed-in user for their break-glass credentials for this PC.</summary>
+    private async Task PromptForBreakGlassCredentialsAsync()
     {
-        var xamlRoot = Content?.XamlRoot ?? RootNavigationView.XamlRoot;
-        if (_isAuthDialogOpen || xamlRoot is null)
+        if (!ViewModel.IsSignedIn || Content.XamlRoot is not { } xamlRoot)
         {
-            return false;
+            return;
         }
 
-        _isAuthDialogOpen = true;
         try
         {
-            var usernameBox = new TextBox
-            {
-                Header = "Username",
-                PlaceholderText = "Enter username"
-            };
-            AutomationProperties.SetName(usernameBox, "Sign In Username");
-
-            var passwordBox = new PasswordBox
-            {
-                Header = "Password",
-                PlaceholderText = "Enter password"
-            };
-            AutomationProperties.SetName(passwordBox, "Sign In Password");
-
-            var errorText = CreateErrorTextBlock();
-
-            var panel = new StackPanel
-            {
-                Spacing = 12,
-                MinWidth = 340
-            };
-            panel.Children.Add(new TextBlock
-            {
-                Text = $"Sign in to {ViewModel.ServerBaseUrl} with your local Cordon Hive credentials.",
-                TextWrapping = TextWrapping.Wrap
-            });
-            panel.Children.Add(usernameBox);
-            panel.Children.Add(passwordBox);
-            panel.Children.Add(errorText);
-
-            var dialog = new ContentDialog
-            {
-                Title = "Sign In to Cordon Hive",
-                Content = panel,
-                PrimaryButtonText = "Sign In",
-                CloseButtonText = "Cancel",
-                DefaultButton = ContentDialogButton.Primary,
-                XamlRoot = xamlRoot
-            };
-
-            var signedIn = false;
-            dialog.PrimaryButtonClick += async (sender, args) =>
-            {
-                var deferral = args.GetDeferral();
-                sender.IsPrimaryButtonEnabled = false;
-                try
-                {
-                    errorText.Visibility = Visibility.Collapsed;
-                    var error = await ViewModel.SignInAsync(usernameBox.Text, passwordBox.Password);
-                    if (error is not null)
-                    {
-                        errorText.Text = error;
-                        errorText.Visibility = Visibility.Visible;
-                        args.Cancel = true;
-                        return;
-                    }
-
-                    signedIn = true;
-                }
-                finally
-                {
-                    sender.IsPrimaryButtonEnabled = true;
-                    deferral.Complete();
-                }
-            };
-
-            await dialog.ShowAsync();
-            passwordBox.Password = string.Empty;
-            return signedIn;
+            await BreakGlassOnboarding.PromptIfNeededAsync(App.ApiClient, xamlRoot);
         }
-        finally
+        catch (Exception)
         {
-            _isAuthDialogOpen = false;
+            // Never block start-up on the onboarding prompt; it is offered again next launch.
         }
-    }
-
-    public async Task<bool> ShowChangePasswordDialogAsync()
-    {
-        var xamlRoot = Content?.XamlRoot ?? RootNavigationView.XamlRoot;
-        if (_isAuthDialogOpen || xamlRoot is null)
-        {
-            return false;
-        }
-
-        _isAuthDialogOpen = true;
-        try
-        {
-            var currentPasswordBox = new PasswordBox
-            {
-                Header = "Current Password",
-                PlaceholderText = "Enter current password"
-            };
-            AutomationProperties.SetName(currentPasswordBox, "Current Password");
-
-            var newPasswordBox = new PasswordBox
-            {
-                Header = "New Password",
-                PlaceholderText = "At least 12 characters"
-            };
-            AutomationProperties.SetName(newPasswordBox, "New Password");
-
-            var confirmPasswordBox = new PasswordBox
-            {
-                Header = "Confirm New Password",
-                PlaceholderText = "Re-enter new password"
-            };
-            AutomationProperties.SetName(confirmPasswordBox, "Confirm New Password");
-
-            var errorText = CreateErrorTextBlock();
-
-            var panel = new StackPanel
-            {
-                Spacing = 12,
-                MinWidth = 360
-            };
-            panel.Children.Add(new TextBlock
-            {
-                Text = "Choose a passphrase of at least 12 characters.",
-                TextWrapping = TextWrapping.Wrap
-            });
-            panel.Children.Add(currentPasswordBox);
-            panel.Children.Add(newPasswordBox);
-            panel.Children.Add(confirmPasswordBox);
-            panel.Children.Add(errorText);
-
-            var dialog = new ContentDialog
-            {
-                Title = "Change Password",
-                Content = panel,
-                PrimaryButtonText = "Update Password",
-                CloseButtonText = "Cancel",
-                DefaultButton = ContentDialogButton.Primary,
-                XamlRoot = xamlRoot
-            };
-
-            var updated = false;
-            dialog.PrimaryButtonClick += async (sender, args) =>
-            {
-                var deferral = args.GetDeferral();
-                sender.IsPrimaryButtonEnabled = false;
-                try
-                {
-                    errorText.Visibility = Visibility.Collapsed;
-                    if (!string.Equals(newPasswordBox.Password, confirmPasswordBox.Password, StringComparison.Ordinal))
-                    {
-                        errorText.Text = "New password and confirmation do not match.";
-                        errorText.Visibility = Visibility.Visible;
-                        args.Cancel = true;
-                        return;
-                    }
-
-                    var error = await ViewModel.ChangePasswordAsync(
-                        currentPasswordBox.Password,
-                        newPasswordBox.Password);
-
-                    if (error is not null)
-                    {
-                        errorText.Text = error;
-                        errorText.Visibility = Visibility.Visible;
-                        args.Cancel = true;
-                        return;
-                    }
-
-                    updated = true;
-                }
-                finally
-                {
-                    sender.IsPrimaryButtonEnabled = true;
-                    deferral.Complete();
-                }
-            };
-
-            await dialog.ShowAsync();
-            currentPasswordBox.Password = string.Empty;
-            newPasswordBox.Password = string.Empty;
-            confirmPasswordBox.Password = string.Empty;
-            return updated;
-        }
-        finally
-        {
-            _isAuthDialogOpen = false;
-        }
-    }
-
-    private static TextBlock CreateErrorTextBlock()
-    {
-        var errorText = new TextBlock
-        {
-            TextWrapping = TextWrapping.Wrap,
-            Visibility = Visibility.Collapsed
-        };
-
-        if (Application.Current.Resources.TryGetValue("SystemFillColorCriticalBrush", out var criticalBrushObj) &&
-            criticalBrushObj is Brush criticalBrush)
-        {
-            errorText.Foreground = criticalBrush;
-        }
-
-        return errorText;
     }
 
     private void NavigationItems_CollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
@@ -435,18 +265,7 @@ public sealed partial class MainWindow : Window
 
     private async void BannerActionButton_Click(object sender, RoutedEventArgs e)
     {
-        if (ViewModel.RequiresSignIn)
-        {
-            await ShowSignInDialogAsync();
-            return;
-        }
-
         await ViewModel.InitializeCommand.ExecuteAsync(null);
-    }
-
-    private async void ChangePasswordBannerButton_Click(object sender, RoutedEventArgs e)
-    {
-        await ShowChangePasswordDialogAsync();
     }
 
     private void NotificationsShortcutButton_Click(object sender, RoutedEventArgs e)
@@ -454,24 +273,9 @@ public sealed partial class MainWindow : Window
         NavigateTo(MainViewModel.PageKeys.Notifications);
     }
 
-    private async void AccountSignInMenuItem_Click(object sender, RoutedEventArgs e)
-    {
-        await ShowSignInDialogAsync();
-    }
-
-    private async void AccountChangePasswordMenuItem_Click(object sender, RoutedEventArgs e)
-    {
-        await ShowChangePasswordDialogAsync();
-    }
-
     private void AccountSettingsMenuItem_Click(object sender, RoutedEventArgs e)
     {
         NavigateTo(MainViewModel.PageKeys.Settings);
-    }
-
-    private async void AccountSignOutMenuItem_Click(object sender, RoutedEventArgs e)
-    {
-        await ViewModel.SignOutCommand.ExecuteAsync(null);
     }
 
     private void AccountExitMenuItem_Click(object sender, RoutedEventArgs e)
@@ -531,7 +335,6 @@ public sealed partial class MainWindow : Window
             }
 
             var passthroughRects = new List<RectInt32>(4);
-            AddElementPassthroughRect(SiteScopeComboBox, scale, passthroughRects);
             AddElementPassthroughRect(GlobalSearchBox, scale, passthroughRects);
             AddElementPassthroughRect(NotificationsShortcutButton, scale, passthroughRects);
             AddElementPassthroughRect(AccountMenuButton, scale, passthroughRects);
@@ -661,8 +464,6 @@ public sealed partial class MainWindow : Window
         MainViewModel.PageKeys.Software => typeof(SoftwarePage),
         MainViewModel.PageKeys.SoftwareCentre => typeof(SoftwareCentrePage),
         MainViewModel.PageKeys.Quality => typeof(QualityPage),
-        MainViewModel.PageKeys.Operations => typeof(OperationsPage),
-        MainViewModel.PageKeys.Deployments => typeof(DeploymentsPage),
         MainViewModel.PageKeys.Updates => typeof(UpdatesPage),
         MainViewModel.PageKeys.Notifications => typeof(NotificationsPage),
         MainViewModel.PageKeys.Support => typeof(SupportPage),

@@ -30,6 +30,12 @@ public sealed class AppToastNotifier
 
     public event EventHandler<Guid>? NotificationActivated;
 
+    /// <summary>Raised instead of <see cref="NotificationActivated"/> for "update available in Software Centre" toasts.</summary>
+    public event EventHandler<Guid>? SoftwareCentreRequested;
+
+    /// <summary>Notification source the server uses for update-available notices (opens Software Centre).</summary>
+    public const string SoftwareCentreSourceId = "software-centre";
+
     public void Initialize()
     {
         lock (_gate)
@@ -83,6 +89,10 @@ public sealed class AppToastNotifier
                 .SetTag(notification.NotificationId.ToString("N"))
                 .SetGroup(NotificationGroup)
                 .AddArgument("notificationId", notification.NotificationId.ToString("D"));
+            if (string.Equals(notification.SourceId, SoftwareCentreSourceId, StringComparison.OrdinalIgnoreCase))
+            {
+                builder.AddArgument("open", SoftwareCentreSourceId);
+            }
 
             var appNotification = builder.BuildNotification();
             AppNotificationManager.Default.Show(appNotification);
@@ -139,6 +149,13 @@ public sealed class AppToastNotifier
             args.Arguments.TryGetValue("notificationId", out var rawId) &&
             Guid.TryParse(rawId, out var notificationId))
         {
+            if (args.Arguments.TryGetValue("open", out var open) &&
+                string.Equals(open, SoftwareCentreSourceId, StringComparison.Ordinal))
+            {
+                SoftwareCentreRequested?.Invoke(this, notificationId);
+                return;
+            }
+
             NotificationActivated?.Invoke(this, notificationId);
         }
     }

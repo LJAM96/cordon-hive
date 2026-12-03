@@ -113,7 +113,6 @@ public sealed partial class NotificationsPage : Page
         targetTypeCombo.Items.Add(new ComboBoxItem { Content = "All Users", Tag = nameof(NotificationTargetType.AllUsers) });
         targetTypeCombo.Items.Add(new ComboBoxItem { Content = "Specific User SIDs", Tag = nameof(NotificationTargetType.User) });
         targetTypeCombo.Items.Add(new ComboBoxItem { Content = "Specific Device UUIDs", Tag = nameof(NotificationTargetType.Device) });
-        targetTypeCombo.Items.Add(new ComboBoxItem { Content = "Specific Site IDs", Tag = nameof(NotificationTargetType.Site) });
         targetTypeCombo.SelectedIndex = 0;
         AutomationProperties.SetName(targetTypeCombo, "Notification Target Type");
 
@@ -161,7 +160,7 @@ public sealed partial class NotificationsPage : Page
             var selectedType = (targetTypeCombo.SelectedItem as ComboBoxItem)?.Tag as string ?? nameof(NotificationTargetType.AllUsers);
             if (string.Equals(selectedType, nameof(NotificationTargetType.AllUsers), StringComparison.Ordinal))
             {
-                audiencePreviewText.Text = "Target Audience Preview: All active authenticated users across your authorized sites.";
+                audiencePreviewText.Text = "Target Audience Preview: All active authenticated users.";
                 return;
             }
 
@@ -186,7 +185,7 @@ public sealed partial class NotificationsPage : Page
                 if (selectedType == nameof(NotificationTargetType.Device))
                 {
                     var d = ViewModel.CachedComposeDevices.FirstOrDefault(x => x.DeviceId.ToString("D").Equals(k, StringComparison.OrdinalIgnoreCase));
-                    return d is not null ? $"{d.Hostname} ({d.SiteId})" : k;
+                    return d is not null ? $"{d.DisplayName} ({d.SiteId})" : k;
                 }
                 return k;
             });
@@ -217,7 +216,7 @@ public sealed partial class NotificationsPage : Page
             {
                 foreach (var d in ViewModel.CachedComposeDevices)
                 {
-                    pickerCombo.Items.Add(new ComboBoxItem { Content = $"{d.Hostname} ({d.SiteId})", Tag = d.DeviceId.ToString("D") });
+                    pickerCombo.Items.Add(new ComboBoxItem { Content = $"{d.DisplayName} ({d.SiteId})", Tag = d.DeviceId.ToString("D") });
                 }
             }
             else if (selectedType == nameof(NotificationTargetType.Site))

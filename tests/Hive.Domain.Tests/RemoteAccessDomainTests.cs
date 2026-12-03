@@ -405,6 +405,24 @@ public sealed class RemoteAccessDomainTests
     }
 
     [Fact]
+    public void AgentVouchedUser_IsAssignee_ByHiveSubjectOrWindowsSid()
+    {
+        var userId = Guid.Parse("11111111-2222-3333-4444-555555555555");
+        var vouched = CreateUser(sid: $"hive-user:{userId:D}", roles: [HiveRole.Examiner], sites: ["site-a"])
+            with { WindowsSid = "S-1-5-21-9-9-9-1347" };
+
+        Assert.True(vouched.IsAssignee("s-1-5-21-9-9-9-1347"));
+        Assert.True(vouched.IsAssignee($"hive-user:{userId:D}"));
+        Assert.True(vouched.IsAssignee(userId.ToString("D")));
+        Assert.False(vouched.IsAssignee("S-1-5-21-9-9-9-2000"));
+        Assert.False(vouched.IsAssignee(null));
+        Assert.Equal(2, vouched.AssigneeKeys().Count);
+
+        Assert.True(ScopeAuthorizationService.CanEscrowWorkstationCredential(vouched, "site-a", "S-1-5-21-9-9-9-1347"));
+        Assert.True(ScopeAuthorizationService.CanViewWorkstation(vouched, "site-a", "S-1-5-21-9-9-9-1347"));
+    }
+
+    [Fact]
     public void CanEscrowWorkstationCredential_AllowsAssignedUserAndSiteCustodianOrAdmin_DeniesOthers()
     {
         var assignedExaminer = CreateUser(sid: "S-1-5-21-1001", roles: [HiveRole.Examiner], sites: ["site-a"]);

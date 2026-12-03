@@ -105,6 +105,22 @@ public sealed partial class WorkstationDetailPage : Page
         }
 
         var users = await ViewModel.LoadUsersForAssignmentPickerAsync();
+        var aliasBox = new TextBox
+        {
+            Header = "Alias (optional)",
+            PlaceholderText = "Shown instead of the computer name, e.g. Imaging Bench 2",
+            Text = ViewModel.CurrentAliasRaw,
+            MaxLength = 64
+        };
+        AutomationProperties.SetName(aliasBox, "Workstation Alias Input");
+
+        var automaticBox = new CheckBox
+        {
+            Content = "Assign automatically to the user who signs in most often",
+            IsChecked = ViewModel.IsAutomaticAssignment
+        };
+        AutomationProperties.SetName(automaticBox, "Automatic Assignment");
+
         var assetBox = new TextBox
         {
             Header = "Asset Number",
@@ -137,22 +153,29 @@ public sealed partial class WorkstationDetailPage : Page
         userCombo.SelectionChanged += (_, _) => RefreshPreview();
         RefreshPreview();
 
+        void RefreshMode() => userCombo.IsEnabled = automaticBox.IsChecked != true;
+        automaticBox.Checked += (_, _) => RefreshMode();
+        automaticBox.Unchecked += (_, _) => RefreshMode();
+        RefreshMode();
+
         var errorText = WorkstationDialogHelper.CreateErrorTextBlock();
 
         var panel = new StackPanel { Spacing = 10, MinWidth = 380 };
         panel.Children.Add(new TextBlock
         {
-            Text = $"Update asset tag and examiner assignment for {ViewModel.Hostname}. Current interactive sessions remain tracked separately.",
+            Text = $"Update the alias, asset tag and examiner assignment for {ViewModel.Hostname}. Current interactive sessions remain tracked separately.",
             TextWrapping = TextWrapping.Wrap
         });
+        panel.Children.Add(aliasBox);
         panel.Children.Add(assetBox);
+        panel.Children.Add(automaticBox);
         panel.Children.Add(userCombo);
         panel.Children.Add(previewText);
         panel.Children.Add(errorText);
 
         var dialog = new ContentDialog
         {
-            Title = $"Edit Assignment — {ViewModel.Hostname}",
+            Title = $"Edit Name & Assignment — {ViewModel.Hostname}",
             Content = panel,
             PrimaryButtonText = "Save Assignment",
             CloseButtonText = "Cancel",
@@ -168,7 +191,8 @@ public sealed partial class WorkstationDetailPage : Page
             {
                 errorText.Visibility = Visibility.Collapsed;
                 var pickedSid = (userCombo.SelectedItem as WorkstationDialogHelper.UserPickerOption)?.ValueIdentifier;
-                var err = await ViewModel.UpdateAssignmentAsync(assetBox.Text, pickedSid);
+                var err = await ViewModel.UpdateIdentityAndAssignmentAsync(
+                    aliasBox.Text, automaticBox.IsChecked == true, assetBox.Text, pickedSid);
                 if (err is not null)
                 {
                     errorText.Text = err;
@@ -215,33 +239,6 @@ public sealed partial class WorkstationDetailPage : Page
         if (confirmed)
         {
             await ViewModel.SendWorkstationNotificationCommand.ExecuteAsync(null);
-        }
-    }
-
-    private async void ForceUpdateButton_Click(object sender, RoutedEventArgs e)
-    {
-        if (XamlRoot is null ||
-            (sender as FrameworkElement)?.DataContext is not DeviceSoftwareItemViewModel item)
-        {
-            return;
-        }
-
-        var reason = await WorkstationDialogHelper.PromptReasonDialogAsync(
-            XamlRoot,
-            title: $"Confirm Mandatory Force Update — {item.Name}",
-            description:
-                $"Target: {ViewModel.Hostname}\n" +
-                $"Installed: {item.ObservedVersionText} → Approved: {item.ApprovedVersionText}\n" +
-                $"Validation Reference: {item.ValidationRefText}\n\n" +
-                "This submits a standard mandatory deployment of the approved signed release. " +
-                "It will NEVER terminate running forensic processes or bypass maintenance/protection locks (protected workloads defer automatically and offline endpoints queue until reconnect).",
-            primaryButtonText: "Queue Mandatory Update",
-            reasonPlaceholder: "e.g. Remediate outdated forensic suite version",
-            automationName: "Force Update Operational Reason");
-
-        if (reason is not null)
-        {
-            await ViewModel.ForceUpdateSoftwareAsync(item, reason);
         }
     }
 

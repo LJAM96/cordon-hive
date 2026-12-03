@@ -242,7 +242,7 @@ public sealed partial class OverviewViewModel : ObservableObject, IAuthStateRese
         var protectedCount = devices.Count(d => d.ProtectedModeActive);
 
         EnrolledValue = devices.Count.ToString();
-        EnrolledDetail = string.IsNullOrWhiteSpace(siteFilter) ? "All authorized sites" : $"Site {siteFilter}";
+        EnrolledDetail = "Lab workstations";
 
         ConnectivitySummaryValue = $"{online} / {devices.Count}";
         ConnectivityDetail = $"{online} online · {stale} stale · {offline} offline";
@@ -324,7 +324,7 @@ public sealed partial class OverviewViewModel : ObservableObject, IAuthStateRese
                 var ordered = telRes.Value.RecentSamples.OrderBy(s => s.SampledAtUtc).TakeLast(40).ToList();
                 CpuTrendValues = ordered.Select(s => s.CpuPercent).ToArray();
                 RamTrendValues = ordered.Select(s => s.MemoryUsedPercent).ToArray();
-                TrendRangeLabel = $"{leadOnline.Hostname} · recent {ordered.Count} telemetry samples";
+                TrendRangeLabel = $"{leadOnline.DisplayName} · recent {ordered.Count} telemetry samples";
             }
             else
             {
@@ -349,7 +349,7 @@ public sealed partial class OverviewViewModel : ObservableObject, IAuthStateRese
                 isCrit ? "Critical" : "Warning",
                 "\uEDA2",
                 isCrit ? UiTone.Critical : UiTone.Warning,
-                $"Storage warning: {d.Hostname} ({d.FullestVolumeId ?? "volume"}) at {d.FullestVolumeUsedPercent:0.#}%",
+                $"Storage warning: {d.DisplayName} ({d.FullestVolumeId ?? "volume"}) at {d.FullestVolumeUsedPercent:0.#}%",
                 $"Threshold {warnPct:0}% exceeded · click to open machine storage",
                 MainViewModel.PageKeys.WorkstationDetail,
                 d.DeviceId));
@@ -361,7 +361,7 @@ public sealed partial class OverviewViewModel : ObservableObject, IAuthStateRese
                 "Stale",
                 "\uE7BA",
                 UiTone.Warning,
-                $"Stale heartbeat: {d.Hostname}",
+                $"Stale heartbeat: {d.DisplayName}",
                 $"Last seen {TelemetryPresentation.FormatRelativeAge(d.LastSeenUtc)}",
                 MainViewModel.PageKeys.WorkstationDetail,
                 d.DeviceId));
@@ -413,7 +413,7 @@ public sealed partial class OverviewViewModel : ObservableObject, IAuthStateRese
 
         if (ipc.IsAvailable && ipc.Value is { } ipcStatus)
         {
-            ExaminerHostLabel = primary?.Hostname ?? Environment.MachineName;
+            ExaminerHostLabel = primary?.DisplayName ?? Environment.MachineName;
             ExaminerConnectivityLabel = ipcStatus.ConnectivityState;
             ExaminerProtectionLabel = ipcStatus.ProtectedModeActive ? "Protected" : "Clear";
             ExaminerProtectionTone = ipcStatus.ProtectedModeActive ? UiTone.Warning : UiTone.Healthy;
@@ -423,7 +423,7 @@ public sealed partial class OverviewViewModel : ObservableObject, IAuthStateRese
         }
         else if (primary is not null)
         {
-            ExaminerHostLabel = primary.Hostname;
+            ExaminerHostLabel = primary.DisplayName;
             ExaminerConnectivityLabel = primary.ConnectivityState;
             ExaminerProtectionLabel = primary.ProtectedModeActive ? "Protected" : "Clear";
             ExaminerProtectionTone = primary.ProtectedModeActive ? UiTone.Warning : UiTone.Healthy;
@@ -449,7 +449,7 @@ public sealed partial class OverviewViewModel : ObservableObject, IAuthStateRese
                 var ordered = telRes.Value.RecentSamples.OrderBy(s => s.SampledAtUtc).TakeLast(40).ToList();
                 CpuTrendValues = ordered.Select(s => s.CpuPercent).ToArray();
                 RamTrendValues = ordered.Select(s => s.MemoryUsedPercent).ToArray();
-                TrendRangeLabel = $"{primary.Hostname} · recent {ordered.Count} samples";
+                TrendRangeLabel = $"{primary.DisplayName} · recent {ordered.Count} samples";
             }
         }
 

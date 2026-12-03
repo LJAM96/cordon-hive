@@ -64,7 +64,7 @@ public sealed class AssetItemViewModel
         HardwareSummary = BuildHardwareSummary(dto.Manufacturer, dto.Model);
         QrStatusText = dto.QrLabelRevoked ? "QR Revoked" : "QR Active";
         StatusAccessibilityName =
-            $"{AssetNumber}, {Category}, Status {Status}, Condition {Condition}, Site {SiteId}, Location {LocationLabel}, Serial {SerialNumber}, Allocated {AllocatedUserSid}, RowVersion {RowVersion}";
+            $"{AssetNumber}, {Category}, Status {Status}, Condition {Condition}, Location {LocationLabel}, Serial {SerialNumber}, Allocated {AllocatedUserSid}, RowVersion {RowVersion}";
     }
 
     public AssetSummaryDto Dto { get; }
@@ -261,7 +261,7 @@ public sealed partial class AssetsViewModel : ObservableObject, IAuthStateResett
     public partial string SelectedCategory { get; set; } = nameof(AssetCategory.Workstation);
 
     [ObservableProperty]
-    public partial string NewSiteId { get; set; } = string.Empty;
+    public partial string NewSiteId { get; set; } = LabSite.Id;
 
     [ObservableProperty]
     public partial string NewManufacturer { get; set; } = string.Empty;
@@ -670,7 +670,7 @@ public sealed partial class AssetsViewModel : ObservableObject, IAuthStateResett
 
         if (string.IsNullOrWhiteSpace(NewAssetNumber) || string.IsNullOrWhiteSpace(NewSiteId))
         {
-            SetFeedback(InfoBarSeverity.Warning, "Validation Required", "Asset Number and Site ID are required.");
+            SetFeedback(InfoBarSeverity.Warning, "Validation Required", "Asset Number is required.");
             return;
         }
 
@@ -856,7 +856,7 @@ public sealed partial class AssetsViewModel : ObservableObject, IAuthStateResett
 
         SelectedAssetHeaderText = $"{asset.AssetNumber} · {asset.Category} ({asset.Status})";
         SelectedAssetDetailText =
-            $"Site: {asset.SiteId} · Location: {asset.LocationLabel} · Condition: {asset.Condition} · Serial: {asset.SerialNumber} · Allocated: {asset.AllocatedUserSid} · RowVersion: {asset.RowVersionDisplay}";
+            $"Location: {asset.LocationLabel} · Condition: {asset.Condition} · Serial: {asset.SerialNumber} · Allocated: {asset.AllocatedUserSid} · RowVersion: {asset.RowVersionDisplay}";
         SelectedAssetWarrantyText = "Loading...";
         SelectedAssetFirmwareText = "Loading...";
         SelectedAssetVerificationText = "Loading...";
