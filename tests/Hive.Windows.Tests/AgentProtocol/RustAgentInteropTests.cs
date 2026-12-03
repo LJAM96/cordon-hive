@@ -180,16 +180,17 @@ public sealed class RustAgentInteropTests : IDisposable
             var telemetryPayload = NamedPipeFraming.DeserializePayload<IpcLocalTelemetryResponse>(telemetryReply.PayloadJson);
             Assert.NotNull(telemetryPayload);
 
-            // 4. set_protection_lock -> get_protection_lock -> get_resilience_status (fail-closed)
+            // 4. Protected Forensic Work Mode was removed: the lock can no longer be set and is never active.
             var lockSetReply = await client.SendAsync(new IpcEnvelope(
                 ProtocolConstants.IpcProtocolVersion,
                 IpcMessageTypes.SetProtectionLock,
                 Guid.NewGuid().ToString("N"),
                 NamedPipeFraming.SerializePayload(new IpcProtectionLockRequest(true, "r5-interop"))));
-            var lockSetPayload = NamedPipeFraming.DeserializePayload<IpcProtectionLockResponse>(lockSetReply.PayloadJson);
-            Assert.True(lockSetPayload.ProtectedModeActive);
-            Assert.Equal("r5-interop", lockSetPayload.ReasonCode);
-            Assert.Equal(expectedSid, lockSetPayload.LockedBySid);
+            Assert.Equal(IpcMessageTypes.Error, lockSetReply.MessageType);
+            using (var lockErr = JsonDocument.Parse(lockSetReply.PayloadJson))
+            {
+                Assert.Equal("UNSUPPORTED_MESSAGE_TYPE", lockErr.RootElement.GetProperty("code").GetString());
+            }
 
             var lockGetReply = await client.SendAsync(new IpcEnvelope(
                 ProtocolConstants.IpcProtocolVersion,
@@ -197,16 +198,7 @@ public sealed class RustAgentInteropTests : IDisposable
                 Guid.NewGuid().ToString("N"),
                 "{}"));
             var lockGetPayload = NamedPipeFraming.DeserializePayload<IpcProtectionLockResponse>(lockGetReply.PayloadJson);
-            Assert.True(lockGetPayload.ProtectedModeActive);
-            Assert.Equal("r5-interop", lockGetPayload.ReasonCode);
-
-            var resilienceReply = await client.SendAsync(new IpcEnvelope(
-                ProtocolConstants.IpcProtocolVersion,
-                IpcMessageTypes.GetResilienceStatus,
-                Guid.NewGuid().ToString("N"),
-                "{}"));
-            var resiliencePayload = NamedPipeFraming.DeserializePayload<IpcResilienceStatusResponse>(resilienceReply.PayloadJson);
-            Assert.True(resiliencePayload.PrivilegedWorkBlocked);
+            Assert.False(lockGetPayload.ProtectedModeActive);
 
             // 5. Unsupported message type returns canonical UNSUPPORTED_MESSAGE_TYPE error
             var unsupportedReply = await client.SendAsync(new IpcEnvelope(
@@ -273,13 +265,13 @@ public sealed class RustAgentInteropTests : IDisposable
                 Assert.True(status.PendingQueueCount >= 1);
                 Assert.False(status.ProtectedModeActive);
 
+                // Protected Forensic Work Mode was removed; the agent rejects the old lock message.
                 var lockReply = await client.SendAsync(new IpcEnvelope(
                     ProtocolConstants.IpcProtocolVersion,
                     IpcMessageTypes.SetProtectionLock,
                     Guid.NewGuid().ToString("N"),
                     NamedPipeFraming.SerializePayload(new IpcProtectionLockRequest(true, "r5-cutover-check"))));
-                var lockPayload = NamedPipeFraming.DeserializePayload<IpcProtectionLockResponse>(lockReply.PayloadJson);
-                Assert.True(lockPayload.ProtectedModeActive);
+                Assert.Equal(IpcMessageTypes.Error, lockReply.MessageType);
             }
             finally
             {
@@ -297,11 +289,11 @@ public sealed class RustAgentInteropTests : IDisposable
         Assert.Equal("lab-cutover", reloadedState.SiteId);
         Assert.Equal("AABBCCDD11223344", reloadedState.CertificateThumbprint);
         Assert.Equal(19, reloadedState.PolicyRevision);
-        Assert.True(reloadedState.ProtectedModeActive);
+        Assert.False(reloadedState.ProtectedModeActive);
 
+        // The rejected lock request left no maintenance lock behind.
         var lockCursor = await csharpAfter.GetSyncCursorAsync("maintenance_lock");
-        Assert.False(string.IsNullOrWhiteSpace(lockCursor));
-        Assert.Contains("r5-cutover-check", lockCursor!, StringComparison.Ordinal);
+        Assert.DoesNotContain("r5-cutover-check", lockCursor ?? string.Empty, StringComparison.Ordinal);
 
         var preservedBookmark = await csharpAfter.GetSyncCursorAsync("fleet_health_bookmarks");
         Assert.Equal("csharp-bm-7", preservedBookmark);
