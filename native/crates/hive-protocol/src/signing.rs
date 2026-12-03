@@ -227,7 +227,10 @@ pub fn verify_release_manifest(
         return Err("manifest_expired");
     }
     if manifest.package_sha256.len() != 64
-        || !manifest.package_sha256.bytes().all(|b| b.is_ascii_hexdigit())
+        || !manifest
+            .package_sha256
+            .bytes()
+            .all(|b| b.is_ascii_hexdigit())
         || manifest.package_sha256.bytes().all(|b| b == b'0')
         || manifest.package_size_bytes <= 0
     {

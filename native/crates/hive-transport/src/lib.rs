@@ -11,8 +11,8 @@ use std::sync::Mutex;
 
 use chrono::Utc;
 use hive_protocol::dto::{
-    AgentSyncResponse, DeploymentEventRequest, DeploymentLeaseResponse,
-    AgentSignInReportRequest, AgentUserSessionRequest, AgentWakePermitsResponse, EnrollDeviceRequest, EnrollDeviceResponse,
+    AgentSignInReportRequest, AgentSyncResponse, AgentUserSessionRequest, AgentWakePermitsResponse,
+    DeploymentEventRequest, DeploymentLeaseResponse, EnrollDeviceRequest, EnrollDeviceResponse,
     HardwareObservationRequest, HealthEventBatchRequest, HealthEventBatchResponse,
     HeartbeatRequest, HeartbeatResponse, InventorySnapshotRequest, InventorySnapshotResponse,
     MetricsBatchRequest, MetricsBatchResponse, OsObservationRequest, ReportWakeAttemptRequest,
@@ -312,11 +312,19 @@ impl FakeTransport {
 
     /// Queues lease answers (used in order); when empty, leases are granted.
     pub fn push_lease_response(&self, response: DeploymentLeaseResponse) {
-        self.inner.lock().unwrap().lease_responses.push_back(response);
+        self.inner
+            .lock()
+            .unwrap()
+            .lease_responses
+            .push_back(response);
     }
 
     pub fn set_package(&self, package_id: Uuid, bytes: Vec<u8>) {
-        self.inner.lock().unwrap().packages.insert(package_id, bytes);
+        self.inner
+            .lock()
+            .unwrap()
+            .packages
+            .insert(package_id, bytes);
     }
 
     pub fn recorded_lease_requests(&self) -> Vec<Uuid> {
@@ -617,7 +625,9 @@ impl AgentTransport for FakeTransport {
             }
         })?;
         if bytes.len() as u64 > max_bytes {
-            return Err(TransportError::Transient("package larger than expected".into()));
+            return Err(TransportError::Transient(
+                "package larger than expected".into(),
+            ));
         }
         std::fs::write(destination, &bytes)
             .map_err(|e| TransportError::Transient(format!("write package: {e}")))?;

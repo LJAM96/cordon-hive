@@ -745,7 +745,9 @@ async fn run_agent_runtime_internal<S, T>(
             if !enable_network_sync || !enabled {
                 return;
             }
-            let memory = Arc::new(std::sync::Mutex::new(crate::installs::InstallMemory::default()));
+            let memory = Arc::new(std::sync::Mutex::new(
+                crate::installs::InstallMemory::default(),
+            ));
             let mut delay = Duration::from_secs(60);
             loop {
                 tokio::select! {
@@ -815,7 +817,9 @@ async fn run_agent_runtime_internal<S, T>(
                     .await;
                 }
 
-                if applies_setup && last_setup.is_none_or(|t| t.elapsed() >= WORKSTATION_SETUP_INTERVAL) {
+                if applies_setup
+                    && last_setup.is_none_or(|t| t.elapsed() >= WORKSTATION_SETUP_INTERVAL)
+                {
                     last_setup = Some(Instant::now());
                     let setup_cfg = cfg.clone();
                     let _ =
@@ -1237,7 +1241,9 @@ where
     let Some(state) = store.get_device_state().ok().flatten() else {
         return false;
     };
-    if !state.enrollment_state.eq_ignore_ascii_case("Active") || config.api_base_url.trim().is_empty() {
+    if !state.enrollment_state.eq_ignore_ascii_case("Active")
+        || config.api_base_url.trim().is_empty()
+    {
         return false;
     }
     let users = collect();
@@ -1245,7 +1251,11 @@ where
         return false;
     }
     let report = hive_protocol::dto::AgentSignInReportRequest { users };
-    match transport.report_sign_ins(&config.api_base_url, state.certificate_thumbprint.as_deref(), &report) {
+    match transport.report_sign_ins(
+        &config.api_base_url,
+        state.certificate_thumbprint.as_deref(),
+        &report,
+    ) {
         Ok(()) => true,
         Err(error) => {
             tracing::warn!(%error, "sign-in report failed");
@@ -2140,12 +2150,20 @@ mod tests {
 
         assert!(!run_sign_in_report_cycle(&store, &transport, &cfg, user));
         store.save_device_state(&active_state()).unwrap();
-        assert!(!run_sign_in_report_cycle(&store, &transport, &cfg, Vec::new));
+        assert!(!run_sign_in_report_cycle(
+            &store,
+            &transport,
+            &cfg,
+            Vec::new
+        ));
         assert!(run_sign_in_report_cycle(&store, &transport, &cfg, user));
 
         let reports = transport.recorded_sign_in_reports();
         assert_eq!(reports.len(), 1);
-        assert_eq!(reports[0].users[0].display_name.as_deref(), Some("Luke Mulvaney"));
+        assert_eq!(
+            reports[0].users[0].display_name.as_deref(),
+            Some("Luke Mulvaney")
+        );
     }
 
     #[test]

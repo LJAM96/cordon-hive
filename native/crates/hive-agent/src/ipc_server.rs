@@ -4,8 +4,8 @@ use chrono::{DateTime, Utc};
 use hive_protocol::constants::IPC_PROTOCOL_VERSION;
 use hive_protocol::dto::{
     AgentUserSessionRequest, IpcAgentStatusResponse, IpcEnvelope, IpcHelloRequest,
-    IpcHelloResponse, IpcProtectionLockResponse,
-    IpcResilienceStatusResponse, IpcUserSessionResponse,
+    IpcHelloResponse, IpcProtectionLockResponse, IpcResilienceStatusResponse,
+    IpcUserSessionResponse,
 };
 use hive_protocol::ipc::{deserialize_payload, serialize_payload};
 use hive_store::AgentStore;
@@ -533,7 +533,11 @@ mod tests {
         assert!(!res1_body.privileged_work_blocked);
 
         // 5. Unsupported message types
-        for unsupported in ["request_eligible_update", "broker_install", "set_protection_lock"] {
+        for unsupported in [
+            "request_eligible_update",
+            "broker_install",
+            "set_protection_lock",
+        ] {
             let err_env =
                 NamedPipeClient::send_request(&pipe_name, &req(unsupported, "{}".into())).unwrap();
             assert_eq!(err_env.message_type, "error");

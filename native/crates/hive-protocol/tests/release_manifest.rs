@@ -156,8 +156,12 @@ fn rejects_manifests_without_a_real_package() {
 #[test]
 fn package_url_parser_only_accepts_the_package_route() {
     assert!(parse_package_content_url(&format!("/api/v1/packages/{PACKAGE_ID}/content")).is_some());
-    assert!(parse_package_content_url(&format!("/api/v1/packages/{PACKAGE_ID}/content/../x")).is_none());
-    assert!(parse_package_content_url(&format!("/api/v1/packages/../{PACKAGE_ID}/content")).is_none());
+    assert!(
+        parse_package_content_url(&format!("/api/v1/packages/{PACKAGE_ID}/content/../x")).is_none()
+    );
+    assert!(
+        parse_package_content_url(&format!("/api/v1/packages/../{PACKAGE_ID}/content")).is_none()
+    );
     assert!(parse_package_content_url("/api/v1/updates/x/content").is_none());
 }
 

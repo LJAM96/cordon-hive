@@ -53,13 +53,13 @@ mod win32_http {
 
     use hive_protocol::constants::{API_PREFIX, CORRELATION_ID_HEADER};
     use hive_protocol::dto::{
-        AgentSyncResponse, DeploymentEventRequest, DeploymentLeaseResponse,
-        AgentSignInReportRequest, AgentUserSessionRequest, AgentWakePermitsResponse,
-        EnrollDeviceRequest,
-        EnrollDeviceResponse, HardwareObservationRequest, HealthEventBatchRequest,
-        HealthEventBatchResponse, HeartbeatRequest, HeartbeatResponse, InventorySnapshotRequest,
-        InventorySnapshotResponse, MetricsBatchRequest, MetricsBatchResponse, OsObservationRequest,
-        ProblemDetailsDto, ReportWakeAttemptRequest, ReportWakeCapabilityRequest, WakeRequestDto,
+        AgentSignInReportRequest, AgentSyncResponse, AgentUserSessionRequest,
+        AgentWakePermitsResponse, DeploymentEventRequest, DeploymentLeaseResponse,
+        EnrollDeviceRequest, EnrollDeviceResponse, HardwareObservationRequest,
+        HealthEventBatchRequest, HealthEventBatchResponse, HeartbeatRequest, HeartbeatResponse,
+        InventorySnapshotRequest, InventorySnapshotResponse, MetricsBatchRequest,
+        MetricsBatchResponse, OsObservationRequest, ProblemDetailsDto, ReportWakeAttemptRequest,
+        ReportWakeCapabilityRequest, WakeRequestDto,
     };
     use serde::Serialize;
     use serde::de::DeserializeOwned;
@@ -135,7 +135,14 @@ mod win32_http {
             cert_thumbprint: Option<&str>,
             body: Option<&Req>,
         ) -> Result<Vec<u8>, TransportError> {
-            self.send_raw(api_base_url, method, relative_path, cert_thumbprint, body, None)
+            self.send_raw(
+                api_base_url,
+                method,
+                relative_path,
+                cert_thumbprint,
+                body,
+                None,
+            )
         }
 
         /// Sends a request. With `success_sink`, a 2xx body is streamed to it (and an empty Vec returned) instead
@@ -606,7 +613,13 @@ mod win32_http {
             cert_thumbprint: Option<&str>,
             report: &AgentSignInReportRequest,
         ) -> Result<(), TransportError> {
-            self.send_json_unit(api_base_url, "PUT", "agent/sign-ins", cert_thumbprint, Some(report))
+            self.send_json_unit(
+                api_base_url,
+                "PUT",
+                "agent/sign-ins",
+                cert_thumbprint,
+                Some(report),
+            )
         }
 
         fn upload_health_events(

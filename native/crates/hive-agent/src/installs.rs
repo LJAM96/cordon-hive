@@ -90,8 +90,13 @@ pub fn run_install_cycle<T: AgentTransport + ?Sized, H: InstallHost + ?Sized>(
     memory: &mut InstallMemory,
     now: DateTime<Utc>,
 ) -> Result<Vec<(Uuid, TargetOutcome)>, TransportError> {
-    let sync = transport.sync_deployments(&settings.api_base_url, settings.cert_thumbprint.as_deref())?;
-    let live: HashSet<Uuid> = sync.pending_deployments.iter().map(|d| d.target_id).collect();
+    let sync =
+        transport.sync_deployments(&settings.api_base_url, settings.cert_thumbprint.as_deref())?;
+    let live: HashSet<Uuid> = sync
+        .pending_deployments
+        .iter()
+        .map(|d| d.target_id)
+        .collect();
     memory.not_before.retain(|id, _| live.contains(id));
     memory.awaiting_reboot.retain(|id| live.contains(id));
 
@@ -124,7 +129,11 @@ struct TargetRunner<'a, T: ?Sized, H: ?Sized> {
 }
 
 impl<T: AgentTransport + ?Sized, H: InstallHost + ?Sized> TargetRunner<'_, T, H> {
-    fn run(&self, memory: &mut InstallMemory, now: DateTime<Utc>) -> Result<TargetOutcome, TransportError> {
+    fn run(
+        &self,
+        memory: &mut InstallMemory,
+        now: DateTime<Utc>,
+    ) -> Result<TargetOutcome, TransportError> {
         let target = self.item.target_id;
         if memory.not_before.get(&target).is_some_and(|t| *t > now) {
             return Ok(TargetOutcome::Waiting);
@@ -137,7 +146,12 @@ impl<T: AgentTransport + ?Sized, H: InstallHost + ?Sized> TargetRunner<'_, T, H>
         ) {
             Ok(v) => v,
             Err(reason) => {
-                return self.fail(reason, "The signed release manifest did not pass verification.", None, None);
+                return self.fail(
+                    reason,
+                    "The signed release manifest did not pass verification.",
+                    None,
+                    None,
+                );
             }
         };
         let kind = match InstallerKind::from_manifest(&verified.manifest) {
@@ -145,7 +159,10 @@ impl<T: AgentTransport + ?Sized, H: InstallHost + ?Sized> TargetRunner<'_, T, H>
             None => {
                 return self.fail(
                     "installer_type_unsupported",
-                    &format!("Installer type '{}' is not supported.", verified.manifest.installer_type),
+                    &format!(
+                        "Installer type '{}' is not supported.",
+                        verified.manifest.installer_type
+                    ),
                     None,
                     None,
                 );
@@ -168,7 +185,14 @@ impl<T: AgentTransport + ?Sized, H: InstallHost + ?Sized> TargetRunner<'_, T, H>
                 if let Some(outcome) = self.stage(&job, memory, now, "Deferred")? {
                     return Ok(outcome);
                 }
-                self.report("Staged", "retrying", Some("Retrying the deferred install."), None, None, None)?;
+                self.report(
+                    "Staged",
+                    "retrying",
+                    Some("Retrying the deferred install."),
+                    None,
+                    None,
+                    None,
+                )?;
                 self.install(&job, memory, now)
             }
             // The agent stopped mid-install (service restart, power loss): find out what happened.
@@ -228,10 +252,17 @@ impl<T: AgentTransport + ?Sized, H: InstallHost + ?Sized> TargetRunner<'_, T, H>
         }
 
         std::fs::create_dir_all(&self.settings.package_dir).map_err(|e| {
-            TransportError::Transient(format!("create {}: {e}", self.settings.package_dir.display()))
+            TransportError::Transient(format!(
+                "create {}: {e}",
+                self.settings.package_dir.display()
+            ))
         })?;
         let needed = MIN_FREE_BYTES.max(expected_size.saturating_mul(3));
-        if self.host.free_bytes(&self.settings.package_dir).is_some_and(|free| free < needed) {
+        if self
+            .host
+            .free_bytes(&self.settings.package_dir)
+            .is_some_and(|free| free < needed)
+        {
             let until = now + NO_SPACE_RETRY;
             memory.not_before.insert(self.item.target_id, until);
             let message = format!(
@@ -242,9 +273,18 @@ impl<T: AgentTransport + ?Sized, H: InstallHost + ?Sized> TargetRunner<'_, T, H>
             );
             // Deferred → Deferred is not a transition; a deferred target simply waits.
             if state != "Deferred" {
-                self.report("Deferred", "insufficient_disk_space", Some(&message), None, None, Some(until))?;
+                self.report(
+                    "Deferred",
+                    "insufficient_disk_space",
+                    Some(&message),
+                    None,
+                    None,
+                    Some(until),
+                )?;
             }
-            return Ok(Some(TargetOutcome::Deferred("insufficient_disk_space".into())));
+            return Ok(Some(TargetOutcome::Deferred(
+                "insufficient_disk_space".into(),
+            )));
         }
 
         let partial = job.package_path.with_extension("partial");
@@ -294,7 +334,14 @@ impl<T: AgentTransport + ?Sized, H: InstallHost + ?Sized> TargetRunner<'_, T, H>
                 running.join(", "),
                 manifest.product_name
             );
-            self.report("Deferred", "protected_workload_active", Some(&message), None, None, Some(until))?;
+            self.report(
+                "Deferred",
+                "protected_workload_active",
+                Some(&message),
+                None,
+                None,
+                Some(until),
+            )?;
             return Ok(TargetOutcome::Deferred("protected_workload_active".into()));
         }
 
@@ -306,22 +353,56 @@ impl<T: AgentTransport + ?Sized, H: InstallHost + ?Sized> TargetRunner<'_, T, H>
         let Some(lease_id) = lease.lease_id.filter(|_| lease.granted) else {
             let until = now + BUSY_RETRY;
             memory.not_before.insert(self.item.target_id, until);
-            let message = lease.message.unwrap_or_else(|| "The server did not grant the install lease.".into());
-            self.report("Deferred", &lease.reason_code, Some(&message), None, None, Some(until))?;
+            let message = lease
+                .message
+                .unwrap_or_else(|| "The server did not grant the install lease.".into());
+            self.report(
+                "Deferred",
+                &lease.reason_code,
+                Some(&message),
+                None,
+                None,
+                Some(until),
+            )?;
             return Ok(TargetOutcome::Deferred(lease.reason_code));
         };
 
         // Re-check the file right before running it.
-        if !package_matches(&job.package_path, manifest.package_size_bytes as u64, &manifest.package_sha256) {
-            return self.fail("package_hash_mismatch", "The staged package changed on disk.", Some(lease_id), None);
+        if !package_matches(
+            &job.package_path,
+            manifest.package_size_bytes as u64,
+            &manifest.package_sha256,
+        ) {
+            return self.fail(
+                "package_hash_mismatch",
+                "The staged package changed on disk.",
+                Some(lease_id),
+                None,
+            );
         }
 
-        self.report("Installing", "installer_started", None, Some(lease_id), None, None)?;
-        let command = build_installer_command(job.kind, &job.package_path, &manifest.silent_args, &self.settings.package_dir);
+        self.report(
+            "Installing",
+            "installer_started",
+            None,
+            Some(lease_id),
+            None,
+            None,
+        )?;
+        let command = build_installer_command(
+            job.kind,
+            &job.package_path,
+            &manifest.silent_args,
+            &self.settings.package_dir,
+        );
         let exit_code = match self.host.run_installer(&command) {
             Ok(code) => code,
             Err(error) => {
-                let reason = if error.contains("timed out") { "installer_timeout" } else { "installer_start_failed" };
+                let reason = if error.contains("timed out") {
+                    "installer_timeout"
+                } else {
+                    "installer_start_failed"
+                };
                 return self.fail(reason, &error, Some(lease_id), None);
             }
         };
@@ -331,11 +412,25 @@ impl<T: AgentTransport + ?Sized, H: InstallHost + ?Sized> TargetRunner<'_, T, H>
 
         match exit_code {
             MSI_SUCCESS => {
-                self.report("Verifying", "installer_succeeded", None, Some(lease_id), Some(exit_code), None)?;
+                self.report(
+                    "Verifying",
+                    "installer_succeeded",
+                    None,
+                    Some(lease_id),
+                    Some(exit_code),
+                    None,
+                )?;
                 self.finish_verification(job, lease_id)
             }
             MSI_SUCCESS_REBOOT_REQUIRED | MSI_SUCCESS_REBOOT_INITIATED => {
-                self.report("Verifying", "installer_succeeded", None, Some(lease_id), Some(exit_code), None)?;
+                self.report(
+                    "Verifying",
+                    "installer_succeeded",
+                    None,
+                    Some(lease_id),
+                    Some(exit_code),
+                    None,
+                )?;
                 self.report(
                     "PendingReboot",
                     "reboot_required",
@@ -376,11 +471,18 @@ impl<T: AgentTransport + ?Sized, H: InstallHost + ?Sized> TargetRunner<'_, T, H>
             self.settings.cert_thumbprint.as_deref(),
             self.item.target_id,
         )?;
-        Ok(renewed.lease_id.filter(|_| renewed.granted).unwrap_or(lease_id))
+        Ok(renewed
+            .lease_id
+            .filter(|_| renewed.granted)
+            .unwrap_or(lease_id))
     }
 
     /// After an interruption or a reboot: take a fresh lease and report what is actually installed.
-    fn verify_with_new_lease(&self, job: &Job<'_>, already_verifying: bool) -> Result<TargetOutcome, TransportError> {
+    fn verify_with_new_lease(
+        &self,
+        job: &Job<'_>,
+        already_verifying: bool,
+    ) -> Result<TargetOutcome, TransportError> {
         let lease = self.transport.acquire_deployment_lease(
             &self.settings.api_base_url,
             self.settings.cert_thumbprint.as_deref(),
@@ -390,17 +492,38 @@ impl<T: AgentTransport + ?Sized, H: InstallHost + ?Sized> TargetRunner<'_, T, H>
             return Ok(TargetOutcome::Waiting);
         };
         if !already_verifying {
-            self.report("Verifying", "verifying_after_restart", None, Some(lease_id), None, None)?;
+            self.report(
+                "Verifying",
+                "verifying_after_restart",
+                None,
+                Some(lease_id),
+                None,
+                None,
+            )?;
         }
         self.finish_verification(job, lease_id)
     }
 
-    fn finish_verification(&self, job: &Job<'_>, lease_id: Uuid) -> Result<TargetOutcome, TransportError> {
+    fn finish_verification(
+        &self,
+        job: &Job<'_>,
+        lease_id: Uuid,
+    ) -> Result<TargetOutcome, TransportError> {
         let manifest = &job.verified.manifest;
-        if manifest.verification_type.eq_ignore_ascii_case("SoftwareInventory") {
+        if manifest
+            .verification_type
+            .eq_ignore_ascii_case("SoftwareInventory")
+        {
             let found = self.host.installed_versions(&manifest.verification_target);
-            if !found.iter().any(|v| versions_equal(v, &manifest.expected_version)) {
-                let seen = if found.is_empty() { "nothing matching".to_string() } else { found.join(", ") };
+            if !found
+                .iter()
+                .any(|v| versions_equal(v, &manifest.expected_version))
+            {
+                let seen = if found.is_empty() {
+                    "nothing matching".to_string()
+                } else {
+                    found.join(", ")
+                };
                 return self.fail(
                     "verification_failed",
                     &format!(
@@ -415,7 +538,10 @@ impl<T: AgentTransport + ?Sized, H: InstallHost + ?Sized> TargetRunner<'_, T, H>
         self.report(
             "Verified",
             "install_verified",
-            Some(&format!("{} {} is installed.", manifest.product_name, manifest.version)),
+            Some(&format!(
+                "{} {} is installed.",
+                manifest.product_name, manifest.version
+            )),
             Some(lease_id),
             None,
             None,
@@ -461,9 +587,11 @@ impl<T: AgentTransport + ?Sized, H: InstallHost + ?Sized> TargetRunner<'_, T, H>
     }
 
     fn package_path(&self, manifest: &SignedReleaseManifest, kind: InstallerKind) -> PathBuf {
-        self.settings
-            .package_dir
-            .join(format!("{}.{}", manifest.package_sha256.to_ascii_lowercase(), kind.extension()))
+        self.settings.package_dir.join(format!(
+            "{}.{}",
+            manifest.package_sha256.to_ascii_lowercase(),
+            kind.extension()
+        ))
     }
 }
 
@@ -522,12 +650,22 @@ pub fn build_installer_command(
                 log_dir
                     .join(format!(
                         "{}.log",
-                        package.file_stem().map(|s| s.to_string_lossy()).unwrap_or_default()
+                        package
+                            .file_stem()
+                            .map(|s| s.to_string_lossy())
+                            .unwrap_or_default()
                     ))
                     .to_string_lossy()
                     .into_owned(),
             ];
-            const FIXED: [&str; 6] = ["/qn", "/quiet", "/passive", "/norestart", "/forcerestart", "/promptrestart"];
+            const FIXED: [&str; 6] = [
+                "/qn",
+                "/quiet",
+                "/passive",
+                "/norestart",
+                "/forcerestart",
+                "/promptrestart",
+            ];
             args.extend(extra.into_iter().filter(|a| {
                 !FIXED.iter().any(|f| a.eq_ignore_ascii_case(f))
                     && !a.to_ascii_uppercase().starts_with("REBOOT=")
@@ -535,7 +673,9 @@ pub fn build_installer_command(
                     && !a.starts_with("/l")
             }));
             InstallerCommand {
-                program: PathBuf::from(system_root).join("System32").join("msiexec.exe"),
+                program: PathBuf::from(system_root)
+                    .join("System32")
+                    .join("msiexec.exe"),
                 args,
             }
         }
@@ -557,7 +697,11 @@ fn is_safe_argument(token: &str) -> bool {
 /// Compares versions segment by segment, so `4.7.3` equals `4.7.3.0`; falls back to a case-insensitive match.
 pub fn versions_equal(observed: &str, expected: &str) -> bool {
     fn segments(v: &str) -> Option<Vec<u64>> {
-        let mut parts: Vec<u64> = v.trim().split('.').map(|p| p.parse().ok()).collect::<Option<_>>()?;
+        let mut parts: Vec<u64> = v
+            .trim()
+            .split('.')
+            .map(|p| p.parse().ok())
+            .collect::<Option<_>>()?;
         while parts.len() > 1 && parts.last() == Some(&0) {
             parts.pop();
         }
@@ -602,7 +746,9 @@ impl InstallHost for WindowsInstallHost {
     fn running_processes(&self, image_names: &[String]) -> Vec<String> {
         image_names
             .iter()
-            .filter(|name| !name.trim().is_empty() && hive_windows::telemetry::is_process_running(name.trim()))
+            .filter(|name| {
+                !name.trim().is_empty() && hive_windows::telemetry::is_process_running(name.trim())
+            })
             .cloned()
             .collect()
     }
@@ -661,7 +807,9 @@ mod tests {
     use super::*;
     use base64::Engine;
     use base64::engine::general_purpose::STANDARD as BASE64;
-    use hive_protocol::dto::{AgentSyncResponse, DeploymentLeaseResponse, SignedManifestEnvelopeDto};
+    use hive_protocol::dto::{
+        AgentSyncResponse, DeploymentLeaseResponse, SignedManifestEnvelopeDto,
+    };
     use hive_protocol::signing::{RELEASE_MANIFEST_ALGORITHM, compute_key_id};
     use hive_transport::FakeTransport;
     use p256::ecdsa::signature::Signer;
@@ -686,7 +834,10 @@ mod tests {
                 free: Some(100 * 1024 * 1024 * 1024),
                 running: Mutex::new(Vec::new()),
                 exit_code,
-                versions_after_install: versions_after_install.iter().map(|v| v.to_string()).collect(),
+                versions_after_install: versions_after_install
+                    .iter()
+                    .map(|v| v.to_string())
+                    .collect(),
                 installed: Mutex::new(false),
                 commands: Mutex::new(Vec::new()),
             }
@@ -699,7 +850,11 @@ mod tests {
         }
         fn running_processes(&self, image_names: &[String]) -> Vec<String> {
             let running = self.running.lock().unwrap();
-            image_names.iter().filter(|n| running.contains(n)).cloned().collect()
+            image_names
+                .iter()
+                .filter(|n| running.contains(n))
+                .cloned()
+                .collect()
         }
         fn run_installer(&self, command: &InstallerCommand) -> Result<i32, String> {
             self.commands.lock().unwrap().push(command.clone());
@@ -715,12 +870,20 @@ mod tests {
         }
     }
 
-    fn signed_item(state: &str, package_id: Uuid, sha_hex: &str, size: i64) -> AgentPendingDeploymentDto {
+    fn signed_item(
+        state: &str,
+        package_id: Uuid,
+        sha_hex: &str,
+        size: i64,
+    ) -> AgentPendingDeploymentDto {
         let mut seed = [0u8; 32];
         seed[0] = 0x21;
         seed[31] = 7;
         let key = SigningKey::from_slice(&seed).unwrap();
-        let pem = key.verifying_key().to_public_key_pem(LineEnding::LF).unwrap();
+        let pem = key
+            .verifying_key()
+            .to_public_key_pem(LineEnding::LF)
+            .unwrap();
         let now = Utc::now();
         let manifest = SignedReleaseManifest {
             release_id: Uuid::new_v4(),
@@ -760,7 +923,14 @@ mod tests {
         }
     }
 
-    fn setup(state: &str) -> (tempfile::TempDir, InstallSettings, FakeTransport, AgentPendingDeploymentDto) {
+    fn setup(
+        state: &str,
+    ) -> (
+        tempfile::TempDir,
+        InstallSettings,
+        FakeTransport,
+        AgentPendingDeploymentDto,
+    ) {
         let dir = tempfile::tempdir().unwrap();
         let settings = InstallSettings {
             api_base_url: "https://hive.test".into(),
@@ -794,10 +964,20 @@ mod tests {
         let host = FakeHost::new(0, &["4.7.3.0"]);
         let mut memory = InstallMemory::default();
 
-        let outcomes = run_install_cycle(&settings, &transport, &host, &mut memory, Utc::now()).unwrap();
+        let outcomes =
+            run_install_cycle(&settings, &transport, &host, &mut memory, Utc::now()).unwrap();
 
         assert_eq!(outcomes, vec![(item.target_id, TargetOutcome::Verified)]);
-        assert_eq!(states(&transport), ["Downloading", "Staged", "Installing", "Verifying", "Verified"]);
+        assert_eq!(
+            states(&transport),
+            [
+                "Downloading",
+                "Staged",
+                "Installing",
+                "Verifying",
+                "Verified"
+            ]
+        );
         let events = transport.recorded_deployment_events();
         let lease = events[2].1.lease_id.expect("Installing carries the lease");
         assert!(events[2..].iter().all(|(_, e)| e.lease_id == Some(lease)));
@@ -806,13 +986,19 @@ mod tests {
         let command = host.commands.lock().unwrap()[0].clone();
         assert!(command.program.ends_with("msiexec.exe"));
         for required in ["/i", "/qn", "/norestart", "REBOOT=ReallySuppress"] {
-            assert!(command.args.iter().any(|a| a == required), "missing {required}: {:?}", command.args);
+            assert!(
+                command.args.iter().any(|a| a == required),
+                "missing {required}: {:?}",
+                command.args
+            );
         }
         assert_eq!(command.args.iter().filter(|a| *a == "/qn").count(), 1);
         // The package is removed once verified.
-        assert!(std::fs::read_dir(&settings.package_dir).unwrap().all(|e| {
-            !e.unwrap().path().extension().is_some_and(|x| x == "msi")
-        }));
+        assert!(
+            std::fs::read_dir(&settings.package_dir)
+                .unwrap()
+                .all(|e| { !e.unwrap().path().extension().is_some_and(|x| x == "msi") })
+        );
     }
 
     #[test]
@@ -824,7 +1010,10 @@ mod tests {
         let now = Utc::now();
 
         let outcomes = run_install_cycle(&settings, &transport, &host, &mut memory, now).unwrap();
-        assert_eq!(outcomes[0].1, TargetOutcome::Deferred("protected_workload_active".into()));
+        assert_eq!(
+            outcomes[0].1,
+            TargetOutcome::Deferred("protected_workload_active".into())
+        );
         assert_eq!(states(&transport), ["Deferred"]);
         assert!(transport.recorded_lease_requests().is_empty());
         assert!(host.commands.lock().unwrap().is_empty());
@@ -832,16 +1021,36 @@ mod tests {
         // Too soon: nothing happens.
         transport.set_deployment_sync(AgentSyncResponse {
             server_utc: now,
-            pending_deployments: vec![AgentPendingDeploymentDto { state: "Deferred".into(), ..item.clone() }],
+            pending_deployments: vec![AgentPendingDeploymentDto {
+                state: "Deferred".into(),
+                ..item.clone()
+            }],
         });
-        let outcomes = run_install_cycle(&settings, &transport, &host, &mut memory, now + TimeDelta::minutes(5)).unwrap();
+        let outcomes = run_install_cycle(
+            &settings,
+            &transport,
+            &host,
+            &mut memory,
+            now + TimeDelta::minutes(5),
+        )
+        .unwrap();
         assert_eq!(outcomes[0].1, TargetOutcome::Waiting);
 
         // Tool closed and the wait is over.
         host.running.lock().unwrap().clear();
-        let outcomes = run_install_cycle(&settings, &transport, &host, &mut memory, now + TimeDelta::minutes(20)).unwrap();
+        let outcomes = run_install_cycle(
+            &settings,
+            &transport,
+            &host,
+            &mut memory,
+            now + TimeDelta::minutes(20),
+        )
+        .unwrap();
         assert_eq!(outcomes[0].1, TargetOutcome::Verified);
-        assert_eq!(states(&transport), ["Deferred", "Staged", "Installing", "Verifying", "Verified"]);
+        assert_eq!(
+            states(&transport),
+            ["Deferred", "Staged", "Installing", "Verifying", "Verified"]
+        );
     }
 
     #[test]
@@ -860,13 +1069,27 @@ mod tests {
         let now = Utc::now();
 
         let outcomes = run_install_cycle(&settings, &transport, &host, &mut memory, now).unwrap();
-        assert_eq!(outcomes[0].1, TargetOutcome::Deferred("protection_state_unknown".into()));
+        assert_eq!(
+            outcomes[0].1,
+            TargetOutcome::Deferred("protection_state_unknown".into())
+        );
 
         let mut memory = InstallMemory::default();
         let outcomes = run_install_cycle(&settings, &transport, &host, &mut memory, now).unwrap();
         assert_eq!(outcomes[0].1, TargetOutcome::PendingReboot);
-        assert_eq!(states(&transport), ["Deferred", "Installing", "Verifying", "PendingReboot"]);
-        assert_eq!(transport.recorded_deployment_events().last().unwrap().1.exit_code, Some(3010));
+        assert_eq!(
+            states(&transport),
+            ["Deferred", "Installing", "Verifying", "PendingReboot"]
+        );
+        assert_eq!(
+            transport
+                .recorded_deployment_events()
+                .last()
+                .unwrap()
+                .1
+                .exit_code,
+            Some(3010)
+        );
     }
 
     #[test]
@@ -874,16 +1097,44 @@ mod tests {
         // Installer error code.
         let (_dir, settings, transport, _item) = setup("Staged");
         let host = FakeHost::new(1603, &[]);
-        let outcomes = run_install_cycle(&settings, &transport, &host, &mut InstallMemory::default(), Utc::now()).unwrap();
-        assert_eq!(outcomes[0].1, TargetOutcome::Failed("installer_failed".into()));
-        let last = transport.recorded_deployment_events().last().unwrap().1.clone();
-        assert_eq!((last.state.as_str(), last.exit_code), ("Failed", Some(1603)));
+        let outcomes = run_install_cycle(
+            &settings,
+            &transport,
+            &host,
+            &mut InstallMemory::default(),
+            Utc::now(),
+        )
+        .unwrap();
+        assert_eq!(
+            outcomes[0].1,
+            TargetOutcome::Failed("installer_failed".into())
+        );
+        let last = transport
+            .recorded_deployment_events()
+            .last()
+            .unwrap()
+            .1
+            .clone();
+        assert_eq!(
+            (last.state.as_str(), last.exit_code),
+            ("Failed", Some(1603))
+        );
 
         // Installer "succeeded" but the old version is still there.
         let (_dir, settings, transport, _item) = setup("Staged");
         let host = FakeHost::new(0, &["4.7.1"]);
-        let outcomes = run_install_cycle(&settings, &transport, &host, &mut InstallMemory::default(), Utc::now()).unwrap();
-        assert_eq!(outcomes[0].1, TargetOutcome::Failed("verification_failed".into()));
+        let outcomes = run_install_cycle(
+            &settings,
+            &transport,
+            &host,
+            &mut InstallMemory::default(),
+            Utc::now(),
+        )
+        .unwrap();
+        assert_eq!(
+            outcomes[0].1,
+            TargetOutcome::Failed("verification_failed".into())
+        );
 
         // Server serves bytes that don't match the signed hash: never run.
         let (_dir, settings, transport, item) = setup("Pending");
@@ -895,16 +1146,42 @@ mod tests {
         .unwrap();
         transport.set_package(package_id, b"pretend this is an MSJ".to_vec());
         let host = FakeHost::new(0, &["4.7.3"]);
-        let outcomes = run_install_cycle(&settings, &transport, &host, &mut InstallMemory::default(), Utc::now()).unwrap();
-        assert_eq!(outcomes[0].1, TargetOutcome::Failed("package_hash_mismatch".into()));
+        let outcomes = run_install_cycle(
+            &settings,
+            &transport,
+            &host,
+            &mut InstallMemory::default(),
+            Utc::now(),
+        )
+        .unwrap();
+        assert_eq!(
+            outcomes[0].1,
+            TargetOutcome::Failed("package_hash_mismatch".into())
+        );
         assert!(host.commands.lock().unwrap().is_empty());
 
         // Tampered manifest.
         let (_dir, settings, transport, mut item) = setup("Pending");
-        item.envelope.manifest_canonical_json = item.envelope.manifest_canonical_json.replace("4.7.3", "4.7.9");
-        transport.set_deployment_sync(AgentSyncResponse { server_utc: Utc::now(), pending_deployments: vec![item] });
-        let outcomes = run_install_cycle(&settings, &transport, &host, &mut InstallMemory::default(), Utc::now()).unwrap();
-        assert_eq!(outcomes[0].1, TargetOutcome::Failed("manifest_invalid_signature".into()));
+        item.envelope.manifest_canonical_json = item
+            .envelope
+            .manifest_canonical_json
+            .replace("4.7.3", "4.7.9");
+        transport.set_deployment_sync(AgentSyncResponse {
+            server_utc: Utc::now(),
+            pending_deployments: vec![item],
+        });
+        let outcomes = run_install_cycle(
+            &settings,
+            &transport,
+            &host,
+            &mut InstallMemory::default(),
+            Utc::now(),
+        )
+        .unwrap();
+        assert_eq!(
+            outcomes[0].1,
+            TargetOutcome::Failed("manifest_invalid_signature".into())
+        );
         assert_eq!(transport.recorded_package_downloads(), 0);
     }
 
@@ -913,8 +1190,18 @@ mod tests {
         let (_dir, settings, transport, _item) = setup("Downloading");
         let mut host = FakeHost::new(0, &["4.7.3"]);
         host.free = Some(1024 * 1024 * 1024);
-        let outcomes = run_install_cycle(&settings, &transport, &host, &mut InstallMemory::default(), Utc::now()).unwrap();
-        assert_eq!(outcomes[0].1, TargetOutcome::Deferred("insufficient_disk_space".into()));
+        let outcomes = run_install_cycle(
+            &settings,
+            &transport,
+            &host,
+            &mut InstallMemory::default(),
+            Utc::now(),
+        )
+        .unwrap();
+        assert_eq!(
+            outcomes[0].1,
+            TargetOutcome::Deferred("insufficient_disk_space".into())
+        );
         assert_eq!(states(&transport), ["Deferred"]);
         assert_eq!(transport.recorded_package_downloads(), 0);
     }
@@ -925,7 +1212,14 @@ mod tests {
             let (_dir, settings, transport, _item) = setup(state);
             let host = FakeHost::new(0, &["4.7.3"]);
             *host.installed.lock().unwrap() = true;
-            let outcomes = run_install_cycle(&settings, &transport, &host, &mut InstallMemory::default(), Utc::now()).unwrap();
+            let outcomes = run_install_cycle(
+                &settings,
+                &transport,
+                &host,
+                &mut InstallMemory::default(),
+                Utc::now(),
+            )
+            .unwrap();
             assert_eq!(outcomes[0].1, TargetOutcome::Verified, "{state}");
             let expected: &[&str] = if state == "Installing" {
                 &["Unknown", "Verifying", "Verified"]
@@ -933,7 +1227,10 @@ mod tests {
                 &["Verifying", "Verified"]
             };
             assert_eq!(states(&transport), expected, "{state}");
-            assert!(host.commands.lock().unwrap().is_empty(), "{state}: must not reinstall");
+            assert!(
+                host.commands.lock().unwrap().is_empty(),
+                "{state}: must not reinstall"
+            );
         }
     }
 
@@ -946,7 +1243,10 @@ mod tests {
             Path::new(r"C:\ProgramData\CordonHive\packages"),
         );
         assert!(cmd.args.contains(&"ALLUSERS=1".to_string()));
-        assert!(!cmd.args.iter().any(|a| a == "/forcerestart" || a == "/quiet" || a == "REBOOT=Force" || a.contains("calc")));
+        assert!(!cmd.args.iter().any(|a| a == "/forcerestart"
+            || a == "/quiet"
+            || a == "REBOOT=Force"
+            || a.contains("calc")));
         assert_eq!(cmd.args.iter().filter(|a| a.as_str() == "/qn").count(), 1);
     }
 

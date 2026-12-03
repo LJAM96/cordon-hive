@@ -133,7 +133,16 @@ mod win32 {
         let mut buf = vec![0u64; (needed as usize).div_ceil(8)];
         let capacity = (buf.len() * 8) as u32;
         // SAFETY: `buf` is 8-byte aligned with `capacity >= needed` bytes.
-        if unsafe { GetTokenInformation(token, TokenUser, buf.as_mut_ptr().cast(), capacity, &mut needed) } == 0 {
+        if unsafe {
+            GetTokenInformation(
+                token,
+                TokenUser,
+                buf.as_mut_ptr().cast(),
+                capacity,
+                &mut needed,
+            )
+        } == 0
+        {
             return None;
         }
         // SAFETY: Buffer starts with a TOKEN_USER written by Win32.
@@ -161,7 +170,13 @@ mod win32 {
         let mut bytes = 0u32;
         // SAFETY: WTS allocates `buffer`; WtsMemory frees it.
         let ok = unsafe {
-            WTSQuerySessionInformationW(WTS_CURRENT_SERVER_HANDLE, session_id, WTSSessionInfo, &mut buffer, &mut bytes)
+            WTSQuerySessionInformationW(
+                WTS_CURRENT_SERVER_HANDLE,
+                session_id,
+                WTSSessionInfo,
+                &mut buffer,
+                &mut bytes,
+            )
         };
         let _mem = WtsMemory(buffer.cast());
         if ok == 0 || buffer.is_null() || (bytes as usize) < std::mem::size_of::<WTSINFOW>() {
@@ -176,7 +191,8 @@ mod win32 {
         let mut raw: *mut WTS_SESSION_INFOW = ptr::null_mut();
         let mut count = 0u32;
         // SAFETY: WTS allocates `raw` (freed by WtsMemory) holding `count` entries.
-        let ok = unsafe { WTSEnumerateSessionsW(WTS_CURRENT_SERVER_HANDLE, 0, 1, &mut raw, &mut count) };
+        let ok =
+            unsafe { WTSEnumerateSessionsW(WTS_CURRENT_SERVER_HANDLE, 0, 1, &mut raw, &mut count) };
         let _mem = WtsMemory(raw.cast());
         if ok == 0 || raw.is_null() {
             return Vec::new();
@@ -196,7 +212,9 @@ mod win32 {
                 continue;
             }
             let _token = HandleGuard(token);
-            let Some(sid) = token_user_sid(token) else { continue };
+            let Some(sid) = token_user_sid(token) else {
+                continue;
+            };
             if !is_user_account_sid(&sid) {
                 continue;
             }
@@ -216,7 +234,12 @@ mod win32 {
                 account_name,
                 display_name,
                 logon_at_utc: session_logon_time(session.SessionId).and_then(filetime_to_utc),
-                session_state: if state == WTS_ACTIVE { "Active" } else { "Disconnected" }.to_string(),
+                session_state: if state == WTS_ACTIVE {
+                    "Active"
+                } else {
+                    "Disconnected"
+                }
+                .to_string(),
             });
         }
         normalize_signed_in_users(users)
