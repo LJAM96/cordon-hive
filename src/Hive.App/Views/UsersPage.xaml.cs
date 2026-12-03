@@ -69,7 +69,7 @@ public sealed partial class UsersPage : Page
                     displayNameBox.Text.Trim(),
                     passwordBox.Password,
                     roles,
-                    [LabSite.Id],
+                    new[] { LabSite.Id },
                     AllSitesAccess: true));
 
                 if (error is not null)
@@ -133,7 +133,7 @@ public sealed partial class UsersPage : Page
                     new UpdateUserRequest(
                         displayNameBox.Text.Trim(),
                         ParseCsv(rolesBox.Text),
-                        [LabSite.Id],
+                        new[] { LabSite.Id },
                         true,
                         activeToggle.IsChecked == true));
 

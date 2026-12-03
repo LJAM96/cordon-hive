@@ -486,7 +486,7 @@ public sealed partial class MainViewModel : ObservableObject
 
         if (IsUserView)
         {
-            me = me with { Roles = [nameof(HiveRole.Examiner)], AllSitesAccess = false };
+            me = me with { Roles = new[] { nameof(HiveRole.Examiner) }, AllSitesAccess = false };
         }
 
         if (_lastAuthenticatedSid is not null &&
