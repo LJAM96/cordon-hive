@@ -5,6 +5,7 @@ using Cordon.UI.Controls;
 using Hive.App.Services;
 using Hive.Contracts;
 using Hive.Domain.Identity;
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
 namespace Hive.App.ViewModels;
@@ -168,6 +169,22 @@ public sealed partial class MainViewModel : ObservableObject
 
     [ObservableProperty]
     public partial int UnresolvedNotificationCount { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(NotificationProgressVisibility))]
+    public partial bool HasNotificationUpdateInProgress { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(NotificationAlertVisibility))]
+    public partial bool HasNotificationAttention { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(NotificationDoneVisibility))]
+    public partial bool HasNotificationUpdateCompleted { get; set; }
+
+    public Visibility NotificationProgressVisibility => HasNotificationUpdateInProgress ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility NotificationAlertVisibility => HasNotificationAttention ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility NotificationDoneVisibility => HasNotificationUpdateCompleted ? Visibility.Visible : Visibility.Collapsed;
 
     [ObservableProperty]
     public partial string ConnectionPillLabel { get; set; } = "Connecting";
@@ -622,7 +639,8 @@ public sealed partial class MainViewModel : ObservableObject
 
         AddNavItem(PageKeys.Resources, "Resources", Symbol.Manage);
 
-        if (roles.Any(r => r is HiveRole.Examiner or HiveRole.Supervisor or HiveRole.Administrator or HiveRole.Auditor))
+        // The map shows every PC, so only administrators (and supervisors/auditors) see it.
+        if (roles.Any(r => r is HiveRole.Supervisor or HiveRole.Administrator or HiveRole.Auditor))
         {
             AddNavItem(PageKeys.Laboratory, "Lab Map", Symbol.Map);
         }
@@ -636,7 +654,6 @@ public sealed partial class MainViewModel : ObservableObject
             AddNavItem(PageKeys.Users, "Users", Symbol.People);
         }
 
-        AddNavItem(PageKeys.Software, "Software", Symbol.Library);
         AddNavItem(PageKeys.SoftwareCentre, "Software Centre", Symbol.Shop);
 
         if (roles.Any(r => r is HiveRole.Administrator or HiveRole.SoftwareAdmin or HiveRole.SoftwareApprover))

@@ -6,12 +6,12 @@
     xmlns:vm="using:Hive.App.ViewModels">
 
     <ScrollViewer>
-        <StackPanel Spacing="16" Padding="0,0,12,16">
+        <StackPanel Spacing="16" Padding="0,0,0,16">
             <ui:PageHeader
                 Title="Quality Assurance &amp; Validation Register"
                 Subtitle="{x:Bind ViewModel.PolicyCaveatText, Mode=OneWay}">
                 <ui:PageHeader.ActionsContent>
-                    <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <ui:FlowPanel Spacing="8" VerticalAlignment="Center">
                         <Button
                             Content="Create Validation Record"
                             Visibility="{x:Bind ViewModel.CreateControlsVisibility, Mode=OneWay}"
@@ -24,7 +24,7 @@
                             IsEnabled="{x:Bind ViewModel.IsNotBusy, Mode=OneWay}"
                             Command="{x:Bind ViewModel.RefreshCommand}"
                             AutomationProperties.Name="Refresh Quality Assurance" />
-                    </StackPanel>
+                    </ui:FlowPanel>
                 </ui:PageHeader.ActionsContent>
             </ui:PageHeader>
 
@@ -49,25 +49,19 @@
                 <StackPanel Spacing="10">
                     <TextBlock Text="Validation Records (Immutable Revisions)" Style="{ThemeResource SubtitleTextBlockStyle}" />
 
-                    <Grid ColumnSpacing="12">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="2*" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
+                    <ui:FlowPanel MinimumItemWidth="210" MaximumColumns="2" Spacing="10">
                         <TextBox
-                            Grid.Column="0"
                             Header="Search Register"
                             PlaceholderText="Search product, scope, intended use, limitations..."
                             Text="{x:Bind ViewModel.SearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                             AutomationProperties.Name="Search Validation Register" />
                         <ComboBox
-                            Grid.Column="1"
                             Header="Status / Review Filter"
                             HorizontalAlignment="Stretch"
                             ItemsSource="{x:Bind ViewModel.StatusFilterOptions}"
                             SelectedItem="{x:Bind ViewModel.SelectedStatusFilter, Mode=TwoWay}"
                             AutomationProperties.Name="Filter Validation Register Status" />
-                    </Grid>
+                    </ui:FlowPanel>
 
                     <ui:EmptyStatePanel
                         Glyph="&#xE7C3;"
@@ -104,7 +98,7 @@
                         </ListView.ItemTemplate>
                     </ListView>
 
-                    <StackPanel Orientation="Horizontal" Spacing="8">
+                    <ui:FlowPanel Spacing="8">
                         <Button
                             Content="Approve / Review with Rationale"
                             Style="{ThemeResource AccentButtonStyle}"
@@ -118,7 +112,7 @@
                             IsEnabled="{x:Bind ViewModel.CanWithdrawSelectedButton, Mode=OneWay}"
                             Click="WithdrawRecordButton_Click"
                             AutomationProperties.Name="Withdraw Validation Record" />
-                    </StackPanel>
+                    </ui:FlowPanel>
 
                     <Border
                         Visibility="{x:Bind ViewModel.HasSelectedRecordVisibility, Mode=OneWay}"
@@ -191,30 +185,21 @@
                 Padding="16">
                 <StackPanel Spacing="10">
                     <TextBlock Text="Historical As-Of Compliance Report" Style="{ThemeResource SubtitleTextBlockStyle}" />
-                    <Grid ColumnSpacing="12" RowSpacing="8">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
+                    <ui:FlowPanel MinimumItemWidth="140" MaximumColumns="4" Spacing="10">
 
                         <DatePicker
-                            Grid.Column="0"
                             Header="As-Of Date (Local)"
                             Date="{x:Bind ViewModel.AsOfDateLocal, Mode=TwoWay}"
                             HorizontalAlignment="Stretch"
                             AutomationProperties.Name="As-Of Local Date Picker" />
 
                         <TimePicker
-                            Grid.Column="1"
                             Header="As-Of Time (Local)"
                             Time="{x:Bind ViewModel.AsOfTimeLocal, Mode=TwoWay}"
                             HorizontalAlignment="Stretch"
                             AutomationProperties.Name="As-Of Local Time Picker" />
 
                         <Button
-                            Grid.Column="2"
                             Content="Run Query"
                             VerticalAlignment="Bottom"
                             IsEnabled="{x:Bind ViewModel.IsNotBusy, Mode=OneWay}"
@@ -222,14 +207,13 @@
                             AutomationProperties.Name="Run As-Of Compliance Query" />
 
                         <Button
-                            Grid.Column="3"
                             Content="Save CSV"
                             VerticalAlignment="Bottom"
                             Visibility="{x:Bind ViewModel.ExportControlsVisibility, Mode=OneWay}"
                             IsEnabled="{x:Bind ViewModel.IsNotBusy, Mode=OneWay}"
                             Command="{x:Bind ViewModel.ExportCsvCommand}"
                             AutomationProperties.Name="Export As-Of CSV" />
-                    </Grid>
+                    </ui:FlowPanel>
 
                     <TextBlock
                         Text="{x:Bind ViewModel.LastExportPathText, Mode=OneWay}"

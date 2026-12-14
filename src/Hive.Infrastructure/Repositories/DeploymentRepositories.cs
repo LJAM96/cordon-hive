@@ -33,6 +33,21 @@ public interface IPackageArtifactStore
     Stream OpenReadRange(string storagePath, long startOffset, long length);
 
     void DeleteIfExists(string storagePath);
+
+    /// <summary>
+    /// Where a package's file is now: its recorded path, or (after the store was reorganised or remounted) the same
+    /// file name in a known older location. Null when it cannot be found.
+    /// </summary>
+    string? Locate(string storagePath);
+
+    /// <summary>The path of <paramref name="fullPath"/> relative to the store root ('/' separated).</summary>
+    string RelativePath(string fullPath);
+
+    /// <summary>
+    /// Moves a package file to <paramref name="relativeDestination"/> under the store root (folders created as
+    /// needed) and returns its new full path. A different file already there is never overwritten.
+    /// </summary>
+    string Move(string fullPath, string relativeDestination);
 }
 
 public sealed class FileSystemPackageArtifactStore : IPackageArtifactStore
@@ -64,10 +79,13 @@ public sealed class FileSystemPackageArtifactStore : IPackageArtifactStore
         ArgumentNullException.ThrowIfNull(content);
         Directory.CreateDirectory(_rootFullPath);
 
+        // New uploads wait in _incoming until a release files them under their tool (see SoftwareLibraryService).
+        var incoming = Path.Combine(_rootFullPath, IncomingFolderName);
+        Directory.CreateDirectory(incoming);
         var tempFileName = $"{Guid.NewGuid():N}.tmp";
-        var tempPath = Path.Combine(_rootFullPath, tempFileName);
+        var tempPath = Path.Combine(incoming, tempFileName);
         var finalFileName = $"{Guid.NewGuid():N}.pkg";
-        var finalPath = Path.Combine(_rootFullPath, finalFileName);
+        var finalPath = Path.Combine(incoming, finalFileName);
 
         try
         {
@@ -110,6 +128,77 @@ public sealed class FileSystemPackageArtifactStore : IPackageArtifactStore
             DeleteFileQuietly(finalPath);
             throw;
         }
+    }
+
+    /// <summary>Folder (under the root) for uploads not yet filed under a tool.</summary>
+    public const string IncomingFolderName = "_incoming";
+
+    public string? Locate(string storagePath)
+    {
+        if (string.IsNullOrWhiteSpace(storagePath))
+        {
+            return null;
+        }
+
+        var fileName = Path.GetFileName(storagePath);
+        var candidates = new List<string>
+        {
+            storagePath,
+            Path.Combine(_rootFullPath, fileName),
+            Path.Combine(_rootFullPath, "packages", fileName),
+            Path.Combine(_rootFullPath, IncomingFolderName, fileName),
+        };
+
+        // The store root moved up a level (it was the "packages" folder): the same relative path under packages.
+        var full = Path.GetFullPath(storagePath);
+        if (full.StartsWith(_rootFullPath + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+        {
+            candidates.Add(Path.Combine(_rootFullPath, "packages", Path.GetRelativePath(_rootFullPath, full)));
+        }
+        foreach (var candidate in candidates)
+        {
+            string fullPath;
+            try
+            {
+                fullPath = ResolveSafePath(candidate);
+            }
+            catch (InvalidOperationException)
+            {
+                continue;
+            }
+
+            if (File.Exists(fullPath))
+            {
+                return fullPath;
+            }
+        }
+
+        return null;
+    }
+
+    public string RelativePath(string fullPath) =>
+        Path.GetRelativePath(_rootFullPath, ResolveSafePath(fullPath)).Replace(Path.DirectorySeparatorChar, '/');
+
+    public string Move(string fullPath, string relativeDestination)
+    {
+        var source = ResolveSafePath(fullPath);
+        var destination = ResolveSafePath(Path.Combine(_rootFullPath, relativeDestination));
+        if (string.Equals(source, destination, StringComparison.Ordinal))
+        {
+            return source;
+        }
+
+        if (File.Exists(destination))
+        {
+            // Never overwrite: keep both, with the new one made unique.
+            var unique = $"{Path.GetFileNameWithoutExtension(destination)}-{Guid.NewGuid():N}"[..^24] +
+                         Path.GetExtension(destination);
+            destination = Path.Combine(Path.GetDirectoryName(destination)!, unique);
+        }
+
+        Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+        File.Move(source, destination);
+        return destination;
     }
 
     public bool Exists(string storagePath)
@@ -314,6 +403,9 @@ public interface IDeploymentRepository
 
     Task<PackageArtifact?> GetPackageBySha256Async(string sha256, CancellationToken cancellationToken = default);
 
+    /// <summary>Records where a package's file was moved to.</summary>
+    Task UpdatePackageStoragePathAsync(Guid packageId, string storagePath, CancellationToken cancellationToken = default);
+
     Task SaveSignedManifestAsync(
         Guid releaseId,
         Guid productId,
@@ -498,6 +590,19 @@ public sealed class InMemoryDeploymentRepository : IDeploymentRepository
         lock (_store.SyncRoot)
         {
             _store.Packages[package.Id] = package;
+        }
+
+        return Task.CompletedTask;
+    }
+
+    public Task UpdatePackageStoragePathAsync(Guid packageId, string storagePath, CancellationToken cancellationToken = default)
+    {
+        lock (_store.SyncRoot)
+        {
+            if (_store.Packages.TryGetValue(packageId, out var package))
+            {
+                _store.Packages[packageId] = package with { StoragePath = storagePath };
+            }
         }
 
         return Task.CompletedTask;
@@ -1044,6 +1149,16 @@ public sealed class PostgresDeploymentRepository : IDeploymentRepository
         cmd.Parameters.AddWithValue("uploaded_by_sid", package.UploadedBySid);
         cmd.Parameters.AddWithValue("uploaded_at_utc", package.UploadedUtc);
 
+        await cmd.ExecuteNonQueryAsync(cancellationToken);
+    }
+
+    public async Task UpdatePackageStoragePathAsync(Guid packageId, string storagePath, CancellationToken cancellationToken = default)
+    {
+        await using var conn = await _dataSource.OpenConnectionAsync(cancellationToken);
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = "UPDATE packages SET storage_path = @storage_path WHERE package_id = @package_id;";
+        cmd.Parameters.AddWithValue("package_id", packageId);
+        cmd.Parameters.AddWithValue("storage_path", storagePath);
         await cmd.ExecuteNonQueryAsync(cancellationToken);
     }
 

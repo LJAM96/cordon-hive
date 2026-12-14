@@ -19,6 +19,26 @@ public sealed partial class WorkstationsPage : Page
         DataContext = ViewModel;
     }
 
+    private DataTemplate? _fleetTableTemplate;
+
+    private void FleetViewport_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        _fleetTableTemplate ??= WorkstationsListView.ItemTemplate;
+        var compact = e.NewSize.Width < 1040;
+        FleetLayout.MinWidth = compact ? 0 : e.NewSize.Width;
+        FleetLayout.Width = compact ? e.NewSize.Width : double.NaN;
+        FleetTableHeader.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
+        FleetCompactSort.Visibility = compact ? Visibility.Visible : Visibility.Collapsed;
+
+        var template = compact
+            ? (DataTemplate)WorkstationsListView.Resources["CompactFleetRow"]
+            : _fleetTableTemplate;
+        if (WorkstationsListView.ItemTemplate != template)
+        {
+            WorkstationsListView.ItemTemplate = template;
+        }
+    }
+
     protected override async void OnNavigatedTo(NavigationEventArgs e)
     {
         base.OnNavigatedTo(e);

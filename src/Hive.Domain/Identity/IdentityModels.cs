@@ -48,6 +48,13 @@ public sealed record ActorIdentity(
         if (!string.IsNullOrWhiteSpace(UserSid))
         {
             keys.Add(UserSid.Trim());
+
+            // Assignments and notifications sometimes name a Hive user by the bare id instead of "hive-user:{id}".
+            const string prefix = "hive-user:";
+            if (UserSid.Trim().StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+            {
+                keys.Add(UserSid.Trim()[prefix.Length..]);
+            }
         }
 
         if (!string.IsNullOrWhiteSpace(WindowsSid))
@@ -115,15 +122,33 @@ public static class ScopeAuthorizationService
         !actor.IsDevice &&
         actor.Roles.Count > 0;
 
+    /// <summary>
+    /// Anyone signed in to the lab may put forward a new version of a tool (upload its installer and submit it). It only
+    /// reaches lab PCs once an administrator or software approver approves it.
+    /// </summary>
+    public static bool CanSubmitSoftwareUpdate(ActorIdentity actor) =>
+        !actor.IsDevice &&
+        actor.HasAnyRole(
+            HiveRole.Examiner,
+            HiveRole.Supervisor,
+            HiveRole.SoftwareAdmin,
+            HiveRole.SoftwareApprover,
+            HiveRole.Administrator);
+
     public static bool CanManageSoftwareCatalogue(ActorIdentity actor) =>
         !actor.IsDevice &&
         actor.HasAnyRole(HiveRole.SoftwareAdmin, HiveRole.Administrator);
 
+    /// <summary>
+    /// Administrators may approve any release, including their own (one-step publish). Software Approvers may only
+    /// approve releases someone else drafted, so updates put forward by tool owners still need a second person.
+    /// </summary>
     public static bool CanApproveSoftwareRelease(ActorIdentity actor, string createdBySid) =>
         !actor.IsDevice &&
-        actor.HasAnyRole(HiveRole.SoftwareApprover, HiveRole.Administrator) &&
         !string.IsNullOrWhiteSpace(createdBySid) &&
-        !string.Equals(actor.UserSid, createdBySid, StringComparison.OrdinalIgnoreCase);
+        (actor.HasRole(HiveRole.Administrator) ||
+         (actor.HasRole(HiveRole.SoftwareApprover) &&
+          !string.Equals(actor.UserSid, createdBySid, StringComparison.OrdinalIgnoreCase)));
 
     public static bool CanManageSoftwareExemptions(ActorIdentity actor) =>
         !actor.IsDevice &&
@@ -302,10 +327,11 @@ public static class ScopeAuthorizationService
         !string.IsNullOrWhiteSpace(reporterUserSid) &&
         !string.Equals(actor.UserSid, reporterUserSid, StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>The map shows every PC's state, so it is for administrators only: users never see other PCs.</summary>
     public static bool CanViewLaboratoryMap(ActorIdentity actor, string siteId) =>
         !actor.IsDevice &&
         actor.CanAccessSite(siteId) &&
-        actor.HasAnyRole(HiveRole.Administrator, HiveRole.Supervisor, HiveRole.Auditor, HiveRole.Examiner);
+        actor.HasAnyRole(HiveRole.Administrator, HiveRole.Supervisor, HiveRole.Auditor);
 
     public static bool CanEditLaboratoryMap(ActorIdentity actor, string siteId) =>
         !actor.IsDevice &&

@@ -5,7 +5,9 @@
     xmlns:ui="using:Cordon.UI.Controls"
     xmlns:vm="using:Hive.App.ViewModels">
 
-    <Grid Padding="0,0,12,0" RowSpacing="12">
+    <ScrollViewer HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled">
+        <ui:WorkspaceViewport CompactBodyHeight="400" CompactWidth="860">
+    <Grid Padding="0,0,0,0" RowSpacing="12">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
@@ -18,7 +20,7 @@
             Title="Notifications"
             Subtitle="{x:Bind ViewModel.RoleScopeSummaryText, Mode=OneWay}">
             <ui:PageHeader.ActionsContent>
-                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                <ui:FlowPanel Spacing="8" VerticalAlignment="Center">
                     <Border
                         Padding="8,2"
                         CornerRadius="10"
@@ -60,7 +62,7 @@
                         IsEnabled="{x:Bind ViewModel.IsNotBusy, Mode=OneWay}"
                         Command="{x:Bind ViewModel.RefreshCommand}"
                         AutomationProperties.Name="Refresh Notifications" />
-                </StackPanel>
+                </ui:FlowPanel>
             </ui:PageHeader.ActionsContent>
         </ui:PageHeader>
 
@@ -86,29 +88,21 @@
                 </Grid.RowDefinitions>
 
                 <StackPanel Grid.Row="0" Spacing="10">
-                    <Grid ColumnSpacing="12">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="220" />
-                            <ColumnDefinition Width="180" />
-                        </Grid.ColumnDefinitions>
+                    <ui:FlowPanel MinimumItemWidth="185" MaximumColumns="3" Spacing="10">
                         <TextBlock
-                            Grid.Column="0"
                             Text="My Notifications"
                             Style="{StaticResource HiveSectionHeadingTextBlockStyle}"
                             VerticalAlignment="Center" />
                         <TextBox
-                            Grid.Column="1"
                             PlaceholderText="Search title or summary..."
                             Text="{x:Bind ViewModel.InboxSearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                             AutomationProperties.Name="Search My Notifications" />
                         <ComboBox
-                            Grid.Column="2"
                             HorizontalAlignment="Stretch"
                             ItemsSource="{x:Bind ViewModel.InboxFilterOptions}"
                             SelectedItem="{x:Bind ViewModel.SelectedInboxFilter, Mode=TwoWay}"
                             AutomationProperties.Name="Filter My Notifications" />
-                    </Grid>
+                    </ui:FlowPanel>
 
                     <ui:EmptyStatePanel
                         Glyph="&#xEA8F;"
@@ -136,14 +130,48 @@
                                 BorderBrush="{ThemeResource HiveBorderBrush}"
                                 BorderThickness="1"
                                 AutomationProperties.Name="{x:Bind AccessibilityName}">
-                                <Grid ColumnSpacing="14" RowSpacing="8">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
+                                <ui:FlowPanel MinimumItemWidth="255" MaximumColumns="2" Spacing="10">
 
-                                    <StackPanel Grid.Column="0" Spacing="4">
+                                    <StackPanel Spacing="4">
                                         <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <!-- Tool update status: red alert, spinner, green tick, restart, failed. -->
+                                            <Grid
+                                                Width="20"
+                                                Height="20"
+                                                VerticalAlignment="Center"
+                                                Visibility="{x:Bind UpdateStatusVisibility}">
+                                                <FontIcon
+                                                    Glyph="&#xEA39;"
+                                                    FontSize="18"
+                                                    Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+                                                    Visibility="{x:Bind UpdateAvailableVisibility}"
+                                                    AutomationProperties.Name="Update available" />
+                                                <ProgressRing
+                                                    Width="18"
+                                                    Height="18"
+                                                    IsActive="{x:Bind IsUpdateInProgress}"
+                                                    Visibility="{x:Bind UpdateInProgressVisibility}"
+                                                    AutomationProperties.Name="Update in progress" />
+                                                <FontIcon
+                                                    Glyph="&#xEC61;"
+                                                    FontSize="18"
+                                                    Foreground="{ThemeResource SystemFillColorSuccessBrush}"
+                                                    Visibility="{x:Bind UpdateCompletedVisibility}"
+                                                    AutomationProperties.Name="Update complete" />
+                                                <FontIcon
+                                                    Glyph="&#xE777;"
+                                                    FontSize="18"
+                                                    Foreground="{ThemeResource SystemFillColorCautionBrush}"
+                                                    Visibility="{x:Bind UpdateRestartVisibility}"
+                                                    AutomationProperties.Name="Restart needed" />
+                                                <FontIcon
+                                                    Glyph="&#xEB90;"
+                                                    FontSize="18"
+                                                    Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+                                                    Visibility="{x:Bind UpdateFailedVisibility}"
+                                                    AutomationProperties.Name="Update did not complete" />
+                                            </Grid>
+
                                             <Border
                                                 Padding="6,2"
                                                 CornerRadius="4"
@@ -229,29 +257,30 @@
                                             TextWrapping="Wrap" />
                                     </StackPanel>
 
-                                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                    <ui:FlowPanel Spacing="6" VerticalAlignment="Center">
+                                        <!-- Only the buttons the notification's type needs (see NotificationItemViewModel). -->
                                         <Button
-                                            Content="Mark Read"
+                                            Content="Update"
                                             Tag="{x:Bind}"
-                                            IsEnabled="{x:Bind CanMarkRead}"
-                                            Click="MarkReadButton_Click"
-                                            AutomationProperties.Name="Mark Read" />
+                                            Visibility="{x:Bind UpdateButtonVisibility}"
+                                            Style="{ThemeResource AccentButtonStyle}"
+                                            Click="UpdateButton_Click"
+                                            AutomationProperties.Name="Update" />
                                         <Button
                                             Content="Acknowledge"
                                             Tag="{x:Bind}"
-                                            IsEnabled="{x:Bind CanAcknowledge}"
+                                            Visibility="{x:Bind AcknowledgeVisibility}"
                                             Click="AcknowledgeButton_Click"
                                             AutomationProperties.Name="Acknowledge" />
                                         <Button
                                             Content="Complete"
                                             Tag="{x:Bind}"
                                             Visibility="{x:Bind CompleteVisibility}"
-                                            IsEnabled="{x:Bind CanComplete}"
                                             Style="{ThemeResource AccentButtonStyle}"
                                             Click="CompleteButton_Click"
                                             AutomationProperties.Name="Complete" />
-                                    </StackPanel>
-                                </Grid>
+                                    </ui:FlowPanel>
+                                </ui:FlowPanel>
                             </Border>
                         </DataTemplate>
                     </ListView.ItemTemplate>
@@ -295,13 +324,9 @@
                                 BorderBrush="{ThemeResource HiveBorderBrush}"
                                 BorderThickness="1"
                                 AutomationProperties.Name="{x:Bind AccessibilityName}">
-                                <Grid ColumnSpacing="12">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
+                                <ui:FlowPanel MinimumItemWidth="230" MaximumColumns="2" Spacing="10">
 
-                                    <StackPanel Grid.Column="0" Spacing="3">
+                                    <StackPanel Spacing="3">
                                         <StackPanel Orientation="Horizontal" Spacing="8">
                                             <TextBlock Text="{x:Bind Title}" Style="{ThemeResource BodyStrongTextBlockStyle}" />
                                             <TextBlock
@@ -340,7 +365,6 @@
                                     </StackPanel>
 
                                     <Button
-                                        Grid.Column="1"
                                         Content="Cancel"
                                         Tag="{x:Bind}"
                                         Visibility="{x:Bind CancelVisibility}"
@@ -348,7 +372,7 @@
                                         VerticalAlignment="Center"
                                         Click="CancelNotificationButton_Click"
                                         AutomationProperties.Name="Cancel Notification" />
-                                </Grid>
+                                </ui:FlowPanel>
                             </Border>
                         </DataTemplate>
                     </ListView.ItemTemplate>
@@ -356,4 +380,6 @@
             </StackPanel>
         </Expander>
     </Grid>
+        </ui:WorkspaceViewport>
+    </ScrollViewer>
 </Page>

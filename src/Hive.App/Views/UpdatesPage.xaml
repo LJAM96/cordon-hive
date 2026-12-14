@@ -6,12 +6,12 @@
     xmlns:vm="using:Hive.App.ViewModels">
 
     <ScrollViewer>
-        <StackPanel Spacing="16" Padding="0,0,12,16" MaxWidth="920" HorizontalAlignment="Left">
+        <StackPanel Spacing="16" Padding="0,0,0,16">
             <ui:PageHeader
                 Title="Updates"
                 Subtitle="{x:Bind ViewModel.SignedInAccountSummary, Mode=OneWay}">
                 <ui:PageHeader.ActionsContent>
-                    <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <ui:FlowPanel Spacing="8" VerticalAlignment="Center">
                         <TextBlock
                             Text="{x:Bind ViewModel.LastRefreshedLocalText, Mode=OneWay}"
                             Foreground="{ThemeResource HiveTextSecondaryBrush}"
@@ -19,12 +19,17 @@
                             VerticalAlignment="Center"
                             Margin="0,0,4,0" />
                         <Button
+                            Content="Publish Hive Update"
+                            Visibility="{x:Bind ViewModel.PublishHiveUpdateVisibility, Mode=OneWay}"
+                            Click="PublishHiveUpdateButton_Click"
+                            AutomationProperties.Name="Publish Hive Update" />
+                        <Button
                             Content="Refresh"
                             Style="{ThemeResource AccentButtonStyle}"
                             IsEnabled="{x:Bind ViewModel.IsNotBusy, Mode=OneWay}"
                             Command="{x:Bind ViewModel.RefreshCommand}"
                             AutomationProperties.Name="Refresh Updates" />
-                    </StackPanel>
+                    </ui:FlowPanel>
                 </ui:PageHeader.ActionsContent>
             </ui:PageHeader>
 
@@ -56,14 +61,9 @@
                         Header="Signed Hive Component Lifecycle (E2 Admin)"
                         Description="{x:Bind ViewModel.LifecycleStatusText, Mode=OneWay}" />
 
-                    <Grid ColumnSpacing="16" RowSpacing="12">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
+                    <ui:FlowPanel MinimumItemWidth="365" MaximumColumns="2" Spacing="10">
 
                         <Border
-                            Grid.Column="0"
                             Background="{ThemeResource HiveSurfaceSubtleBrush}"
                             BorderBrush="{ThemeResource HiveBorderBrush}"
                             BorderThickness="1"
@@ -71,26 +71,19 @@
                             Padding="12"
                             VerticalAlignment="Top">
                             <StackPanel Spacing="8">
-                                <Grid ColumnSpacing="8">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
-                                    <TextBlock Grid.Column="0" Text="Signed Component Releases" Style="{ThemeResource BodyStrongTextBlockStyle}" VerticalAlignment="Center" />
+                                <ui:FlowPanel MinimumItemWidth="140" MaximumColumns="3" Spacing="10">
+                                    <TextBlock Text="Signed Component Releases" Style="{ThemeResource BodyStrongTextBlockStyle}" VerticalAlignment="Center" />
                                     <Button
-                                        Grid.Column="1"
                                         Content="Approve"
                                         IsEnabled="{x:Bind ViewModel.CanApproveSelectedComponentRelease, Mode=OneWay}"
                                         Command="{x:Bind ViewModel.ApproveSelectedComponentReleaseCommand}"
                                         AutomationProperties.Name="Approve Selected Component Release" />
                                     <Button
-                                        Grid.Column="2"
                                         Content="Revoke"
                                         IsEnabled="{x:Bind ViewModel.CanRevokeSelectedComponentRelease, Mode=OneWay}"
                                         Click="RevokeComponentReleaseButton_Click"
                                         AutomationProperties.Name="Revoke Selected Component Release" />
-                                </Grid>
+                                </ui:FlowPanel>
                                 <TextBlock
                                     Text="No signed component releases loaded."
                                     Visibility="{x:Bind ViewModel.EmptyReleasesVisibility, Mode=OneWay}"
@@ -120,7 +113,6 @@
                         </Border>
 
                         <Border
-                            Grid.Column="1"
                             Background="{ThemeResource HiveSurfaceSubtleBrush}"
                             BorderBrush="{ThemeResource HiveBorderBrush}"
                             BorderThickness="1"
@@ -128,26 +120,19 @@
                             Padding="12"
                             VerticalAlignment="Top">
                             <StackPanel Spacing="8">
-                                <Grid ColumnSpacing="8">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
-                                    <TextBlock Grid.Column="0" Text="Update Rings" Style="{ThemeResource BodyStrongTextBlockStyle}" VerticalAlignment="Center" />
+                                <ui:FlowPanel MinimumItemWidth="140" MaximumColumns="3" Spacing="10">
+                                    <TextBlock Text="Update Rings" Style="{ThemeResource BodyStrongTextBlockStyle}" VerticalAlignment="Center" />
                                     <Button
-                                        Grid.Column="1"
                                         Content="Pause Ring"
                                         IsEnabled="{x:Bind ViewModel.CanPauseSelectedRing, Mode=OneWay}"
                                         Command="{x:Bind ViewModel.PauseSelectedRingCommand}"
                                         AutomationProperties.Name="Pause Selected Update Ring" />
                                     <Button
-                                        Grid.Column="2"
                                         Content="Resume Ring"
                                         IsEnabled="{x:Bind ViewModel.CanResumeSelectedRing, Mode=OneWay}"
                                         Command="{x:Bind ViewModel.ResumeSelectedRingCommand}"
                                         AutomationProperties.Name="Resume Selected Update Ring" />
-                                </Grid>
+                                </ui:FlowPanel>
                                 <TextBlock
                                     Text="No update rings loaded."
                                     Visibility="{x:Bind ViewModel.EmptyRingsVisibility, Mode=OneWay}"
@@ -188,7 +173,7 @@
                                 </ListView>
                             </StackPanel>
                         </Border>
-                    </Grid>
+                    </ui:FlowPanel>
 
                     <Border
                         Background="{ThemeResource HiveSurfaceSubtleBrush}"

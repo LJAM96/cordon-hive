@@ -231,8 +231,11 @@ public static class MachineProvisioning
         // Remote Desktop Users, arms wired NICs for Wake-on-LAN, reports the wake capability and relays wakes
         // for its own subnet.
         agent["ConfigureRemoteDesktop"] = true;
-        agent["RemoteDesktopUserSids"] = new JsonArray(
-            (settings.RemoteDesktopSids ?? []).Select(sid => (JsonNode?)JsonValue.Create(sid)).ToArray());
+        var wanted = settings.RemoteDesktopSids ?? [];
+        var revoke = RemoteDesktopRevokeList(
+            StringsOf(agent["RemoteDesktopUserSids"]), StringsOf(agent["RemoteDesktopRevokeSids"]), wanted);
+        agent["RemoteDesktopUserSids"] = new JsonArray(wanted.Select(sid => (JsonNode?)JsonValue.Create(sid)).ToArray());
+        agent["RemoteDesktopRevokeSids"] = new JsonArray(revoke.Select(sid => (JsonNode?)JsonValue.Create(sid)).ToArray());
         agent["ConfigureWakeOnLan"] = true;
         agent["EnableWakeRelay"] = true;
 
@@ -249,6 +252,27 @@ public static class MachineProvisioning
 
         new FileInfo(path).SetAccessControl(security);
     }
+
+    /// <summary>
+    /// Accounts the agent should take out of Remote Desktop Users: those an earlier package listed (or already
+    /// marked for removal) that this package no longer lists. Kept until listed again, so removal is retried.
+    /// </summary>
+    internal static string[] RemoteDesktopRevokeList(
+        IEnumerable<string> previouslyListed,
+        IEnumerable<string> previouslyRevoked,
+        IReadOnlyCollection<string> nowListed) =>
+        previouslyListed.Concat(previouslyRevoked)
+            .Select(sid => sid.Trim())
+            .Where(sid => sid.Length > 0 && !nowListed.Contains(sid, StringComparer.OrdinalIgnoreCase))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+
+    private static string[] StringsOf(JsonNode? node) =>
+        node is JsonArray array
+            ? array.Select(item => item is JsonValue value && value.TryGetValue<string>(out var text) ? text : null)
+                .OfType<string>()
+                .ToArray()
+            : [];
 
     private static void EnsureServiceRegisteredAndRestarted(string agentBinary)
     {

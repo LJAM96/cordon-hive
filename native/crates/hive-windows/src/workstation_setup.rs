@@ -142,13 +142,23 @@ fn ps_quote_list(items: &[String]) -> String {
 }
 
 /// Enables Remote Desktop with NLA, scopes inbound 3389 to `addresses` on Domain/Private networks, and
-/// adds `sids` to the local Remote Desktop Users group (S-1-5-32-555; works on any Windows language).
-pub fn remote_desktop_script(sids: &[String], addresses: &[String]) -> String {
-    let sid_list = if sids.is_empty() {
-        "@()".to_string()
-    } else {
-        format!("@({})", ps_quote_list(sids))
+/// adds `sids` to the local Remote Desktop Users group (S-1-5-32-555; works on any Windows language), and removes
+/// `revoke` accounts (no longer listed by the lab package) from it. A SID in both lists is kept.
+pub fn remote_desktop_script(sids: &[String], revoke: &[String], addresses: &[String]) -> String {
+    let ps_list = |items: &[String]| {
+        if items.is_empty() {
+            "@()".to_string()
+        } else {
+            format!("@({})", ps_quote_list(items))
+        }
     };
+    let sid_list = ps_list(sids);
+    let revoke: Vec<String> = revoke
+        .iter()
+        .filter(|r| !sids.iter().any(|s| s.eq_ignore_ascii_case(r)))
+        .cloned()
+        .collect();
+    let revoke_list = ps_list(&revoke);
     format!(
         r#"$ErrorActionPreference = 'Stop'
 $changes = New-Object System.Collections.Generic.List[string]
@@ -189,10 +199,21 @@ foreach ($sid in {sid_list}) {{
     $changes.Add("warning: could not add $sid to ${{group}}: $($_.Exception.Message)")
   }}
 }}
+foreach ($sid in {revoke_list}) {{
+  try {{
+    Remove-LocalGroupMember -Group $group -Member $sid -ErrorAction Stop
+    $changes.Add("removed $sid from $group")
+  }} catch [Microsoft.PowerShell.Commands.MemberNotFoundException] {{
+  }} catch [Microsoft.PowerShell.Commands.PrincipalNotFoundException] {{
+  }} catch {{
+    $changes.Add("warning: could not remove $sid from ${{group}}: $($_.Exception.Message)")
+  }}
+}}
 if ($changes.Count -eq 0) {{ 'no changes' }} else {{ $changes -join '; ' }}
 "#,
         addresses = ps_quote_list(addresses),
         sid_list = sid_list,
+        revoke_list = revoke_list,
     )
 }
 
@@ -306,14 +327,26 @@ pub fn run_powershell(_script: &str, _timeout: std::time::Duration) -> Result<St
 
 const SETUP_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(120);
 
-pub fn apply_remote_desktop(sids: &[String], allowed_addresses: &str) -> Result<String, String> {
+pub fn apply_remote_desktop(
+    sids: &[String],
+    revoke: &[String],
+    allowed_addresses: &str,
+) -> Result<String, String> {
     let addresses = parse_remote_addresses(allowed_addresses)
         .ok_or_else(|| format!("invalid RemoteDesktopAllowedAddresses '{allowed_addresses}'"))?;
     let (valid, invalid): (Vec<String>, Vec<String>) = sids
         .iter()
         .map(|s| s.trim().to_string())
         .partition(|s| is_valid_sid(s));
-    let mut result = run_powershell(&remote_desktop_script(&valid, &addresses), SETUP_TIMEOUT)?;
+    let revoke: Vec<String> = revoke
+        .iter()
+        .map(|s| s.trim().to_string())
+        .filter(|s| is_valid_sid(s))
+        .collect();
+    let mut result = run_powershell(
+        &remote_desktop_script(&valid, &revoke, &addresses),
+        SETUP_TIMEOUT,
+    )?;
     if !invalid.is_empty() {
         result.push_str(&format!("; ignored invalid SIDs: {}", invalid.join(", ")));
     }
@@ -572,11 +605,18 @@ mod tests {
         assert!(parse_remote_addresses("").is_none());
 
         let script = remote_desktop_script(
-            &["S-1-5-21-1-2-3-1143".to_string()],
+            &["S-1-5-21-1-2-3-1347".to_string()],
+            &[
+                "S-1-5-21-1-2-3-1143".to_string(),
+                "S-1-5-21-1-2-3-1347".to_string(),
+            ],
             &["10.0.0.0/8".to_string()],
         );
         assert!(script.contains("$addresses = @('10.0.0.0/8')"));
+        assert!(script.contains("foreach ($sid in @('S-1-5-21-1-2-3-1347'))"));
+        // Revoked accounts are removed, except one that is listed again.
         assert!(script.contains("foreach ($sid in @('S-1-5-21-1-2-3-1143'))"));
+        assert!(script.contains("Remove-LocalGroupMember -Group $group -Member $sid"));
         assert!(script.contains("UserAuthentication -Value 1"));
         assert!(!wake_on_lan_script().contains("Restart-NetAdapter"));
         assert!(wake_on_lan_script().matches("-NoRestart").count() >= 2);

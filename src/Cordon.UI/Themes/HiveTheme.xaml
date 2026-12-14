@@ -6,11 +6,12 @@
         <ResourceDictionary x:Key="Dark">
             <SolidColorBrush x:Key="HiveCanvasBrush" Color="#16181C" />
             <SolidColorBrush x:Key="HiveNavigationBrush" Color="#1B1E23" />
-            <SolidColorBrush x:Key="HiveSurfaceBrush" Color="#21242A" />
-            <SolidColorBrush x:Key="HiveSurfaceSubtleBrush" Color="#282C34" />
-            <SolidColorBrush x:Key="HiveBorderBrush" Color="#34383F" />
-            <SolidColorBrush x:Key="HiveAccentBrush" Color="#E8B86C" />
-            <SolidColorBrush x:Key="HiveAccentSurfaceBrush" Color="#332A1C" />
+            <!-- Translucent card fills so the window's Mica shows through; accent follows the Windows accent colour. -->
+            <SolidColorBrush x:Key="HiveSurfaceBrush" Color="{ThemeResource CardBackgroundFillColorDefault}" />
+            <SolidColorBrush x:Key="HiveSurfaceSubtleBrush" Color="{ThemeResource CardBackgroundFillColorSecondary}" />
+            <SolidColorBrush x:Key="HiveBorderBrush" Color="{ThemeResource CardStrokeColorDefault}" />
+            <SolidColorBrush x:Key="HiveAccentBrush" Color="{ThemeResource SystemAccentColorLight2}" />
+            <SolidColorBrush x:Key="HiveAccentSurfaceBrush" Color="{ThemeResource SystemAccentColor}" Opacity="0.18" />
             <SolidColorBrush x:Key="HiveTextPrimaryBrush" Color="#F0F1F4" />
             <SolidColorBrush x:Key="HiveTextSecondaryBrush" Color="#A6ADB8" />
             <SolidColorBrush x:Key="HiveHealthyBrush" Color="#70CBA1" />
@@ -24,11 +25,11 @@
         <ResourceDictionary x:Key="Light">
             <SolidColorBrush x:Key="HiveCanvasBrush" Color="#F5F5F7" />
             <SolidColorBrush x:Key="HiveNavigationBrush" Color="#EBEDF0" />
-            <SolidColorBrush x:Key="HiveSurfaceBrush" Color="#FFFFFF" />
-            <SolidColorBrush x:Key="HiveSurfaceSubtleBrush" Color="#F0F2F5" />
-            <SolidColorBrush x:Key="HiveBorderBrush" Color="#D7D9DE" />
-            <SolidColorBrush x:Key="HiveAccentBrush" Color="#80500C" />
-            <SolidColorBrush x:Key="HiveAccentSurfaceBrush" Color="#FBF3E4" />
+            <SolidColorBrush x:Key="HiveSurfaceBrush" Color="{ThemeResource CardBackgroundFillColorDefault}" />
+            <SolidColorBrush x:Key="HiveSurfaceSubtleBrush" Color="{ThemeResource CardBackgroundFillColorSecondary}" />
+            <SolidColorBrush x:Key="HiveBorderBrush" Color="{ThemeResource CardStrokeColorDefault}" />
+            <SolidColorBrush x:Key="HiveAccentBrush" Color="{ThemeResource SystemAccentColorDark1}" />
+            <SolidColorBrush x:Key="HiveAccentSurfaceBrush" Color="{ThemeResource SystemAccentColor}" Opacity="0.12" />
             <SolidColorBrush x:Key="HiveTextPrimaryBrush" Color="#202124" />
             <SolidColorBrush x:Key="HiveTextSecondaryBrush" Color="#555B65" />
             <SolidColorBrush x:Key="HiveHealthyBrush" Color="#176B43" />
@@ -57,6 +58,11 @@
             <SolidColorBrush x:Key="HiveCriticalSurfaceBrush" Color="{ThemeResource SystemColorWindowColor}" />
         </ResourceDictionary>
     </ResourceDictionary.ThemeDictionaries>
+
+    <!-- Let Mica show through the navigation pane, as in Windows Settings. -->
+    <SolidColorBrush x:Key="NavigationViewDefaultPaneBackground" Color="Transparent" />
+    <SolidColorBrush x:Key="NavigationViewExpandedPaneBackground" Color="Transparent" />
+    <SolidColorBrush x:Key="NavigationViewTopPaneBackground" Color="Transparent" />
 
     <CornerRadius x:Key="HiveCardCornerRadius">8</CornerRadius>
     <CornerRadius x:Key="HiveControlCornerRadius">6</CornerRadius>

@@ -11,6 +11,10 @@ public sealed class SoftwareVersionComparerTests
     [InlineData("1.2", "1.2.0", VersionComparisonOutcome.Equal)]
     [InlineData("10.0.19045.5131", "10.0.19045.5131", VersionComparisonOutcome.Equal)]
     [InlineData("1.0.0", "1.0.1", VersionComparisonOutcome.Older)]
+    // Installers that add a "v" or build details after the number (S21 VisionX, Cellebrite Decoder).
+    [InlineData("v3.0.1, Build 260929", "3.0.1", VersionComparisonOutcome.Equal)]
+    [InlineData("v3.0.1, Build 260929", "3.1.0", VersionComparisonOutcome.Older)]
+    [InlineData("2.8 (Build 2, Revision 159)", "2.8", VersionComparisonOutcome.Equal)]
     public void NumericSegments_ComparesNumericallyNotLexicographically(
         string observed,
         string target,

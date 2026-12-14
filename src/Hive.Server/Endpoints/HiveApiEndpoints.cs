@@ -100,6 +100,8 @@ public static class HiveApiEndpoints
         api.MapAuthAndUserEndpoints();
         api.MapUpdateFeedEndpoints();
         api.MapSoftwareEndpoints();
+        api.MapSoftwareUpdateEndpoints();
+        api.MapSoftwareCatalogueEndpoints();
         api.MapNotificationEndpoints();
         api.MapRemoteAccessEndpoints();
         api.MapDeploymentEndpoints();

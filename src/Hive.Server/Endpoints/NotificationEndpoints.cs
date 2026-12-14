@@ -590,11 +590,8 @@ public static class NotificationEndpoints
         IDeviceRepository deviceRepository,
         CancellationToken cancellationToken)
     {
-        var keys = new List<string>();
-        if (!string.IsNullOrWhiteSpace(actor.UserSid))
-        {
-            keys.Add($"user:{actor.UserSid.Trim()}");
-        }
+        // Every identifier this person may have been addressed by: "hive-user:{id}", the bare id, or a Windows SID.
+        var keys = actor.AssigneeKeys().Select(k => $"user:{k}").ToList();
 
         var assignedDevices = new List<Hive.Domain.Devices.Device>();
         foreach (var assigneeKey in actor.AssigneeKeys())
@@ -624,6 +621,8 @@ public static class NotificationEndpoints
         var userSids = recipientKeys
             .Where(k => k.StartsWith("user:", StringComparison.OrdinalIgnoreCase))
             .Select(k => k[5..])
+            // Live pushes go to the group named by the sign-in subject; a bare Hive user id means "hive-user:{id}".
+            .Select(sid => Guid.TryParse(sid, out var hiveUserId) ? $"hive-user:{hiveUserId:D}" : sid)
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToArray();
 

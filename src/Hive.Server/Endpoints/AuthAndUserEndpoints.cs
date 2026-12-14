@@ -43,6 +43,12 @@ public static class AuthAndUserEndpoints
         api.MapPatch("/users/{id:guid}", UpdateUser)
             .RequireAuthorization(HiveAuthPolicies.UserOnly);
 
+        api.MapGet("/users/access", GetUserAccess)
+            .RequireAuthorization(HiveAuthPolicies.UserOnly);
+
+        api.MapPut("/users/access/{userSid}", SetUserAccess)
+            .RequireAuthorization(HiveAuthPolicies.UserOnly);
+
         return api;
     }
 
@@ -208,6 +214,7 @@ public static class AuthAndUserEndpoints
         JwtTokenService jwtTokenService,
         IOptionsMonitor<AgentVouchedSignInOptions> vouchOptions,
         IOptionsMonitor<AdRoleMappingOptions> roleMappingOptions,
+        IUserAccessRepository accessRepository,
         TimeProvider timeProvider,
         CancellationToken cancellationToken)
     {
@@ -247,7 +254,11 @@ public static class AuthAndUserEndpoints
             return HiveApiEndpoints.ValidationProblem("GroupSids must contain only Windows SIDs.");
         }
 
-        var mapping = AdRoleMapper.Map(roleMappingOptions.CurrentValue, userSid, groupSids);
+        // AD groups decide by default; an administrator's choice on the Users page wins.
+        var accessOverride = await accessRepository.GetAsync(userSid, cancellationToken);
+        var mapping = AdRoleMapper.ApplyOverride(
+            AdRoleMapper.Map(roleMappingOptions.CurrentValue, userSid, groupSids),
+            accessOverride?.Level);
         var username = AgentVouchedAccounts.UsernameFor(userSid);
         // The AD display name ("Luke Mulvaney") when the agent could read it, else DOMAIN\user.
         var displayName = AgentVouchedAccounts.ResolveDisplayName(
@@ -726,6 +737,148 @@ public static class AuthAndUserEndpoints
 
         return Results.Ok(ToUserAccountDto(updated));
     }
+
+    private static async Task<IResult> GetUserAccess(
+        HttpContext context,
+        IOptionsMonitor<AdRoleMappingOptions> roleMappingOptions,
+        IUserAccessRepository accessRepository,
+        CancellationToken cancellationToken)
+    {
+        var actor = context.User.ToActorIdentity();
+        if (!ScopeAuthorizationService.CanManageUsers(actor))
+        {
+            return HiveApiEndpoints.ForbiddenProblem("Only administrators can manage who has access.");
+        }
+
+        string[] SidsFor(HiveRole role) =>
+            roleMappingOptions.CurrentValue.RoleGroupMappings
+                .Where(m => Enum.TryParse<HiveRole>(m.Key, ignoreCase: true, out var r) && r == role)
+                .SelectMany(m => m.Value)
+                .Where(v => !string.IsNullOrWhiteSpace(v))
+                .Select(v => v.Trim())
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToArray();
+
+        var overrides = await accessRepository.ListAsync(cancellationToken);
+        return Results.Ok(new UserAccessOverviewDto(
+            SidsFor(HiveRole.Administrator),
+            SidsFor(HiveRole.Examiner),
+            overrides.Select(ToAccessDto).OrderBy(o => o.DisplayName ?? o.AccountName ?? o.UserSid, StringComparer.OrdinalIgnoreCase).ToArray(),
+            actor.WindowsSid ?? actor.UserSid));
+    }
+
+    private static async Task<IResult> SetUserAccess(
+        string userSid,
+        SetUserAccessRequest request,
+        HttpContext context,
+        IUserAccessRepository accessRepository,
+        IUserAccountRepository userRepository,
+        IAuditRepository auditRepository,
+        TimeProvider timeProvider,
+        CancellationToken cancellationToken)
+    {
+        var actor = context.User.ToActorIdentity();
+        if (!ScopeAuthorizationService.CanManageUsers(actor))
+        {
+            return HiveApiEndpoints.ForbiddenProblem("Only administrators can change who has access.");
+        }
+
+        userSid = userSid.Trim();
+        if (!userSid.StartsWith("S-1-5-21-", StringComparison.OrdinalIgnoreCase))
+        {
+            return HiveApiEndpoints.ValidationProblem("Choose a CCU domain account (S-1-5-21-...).");
+        }
+
+        // Nobody can lock themselves out: another administrator must change your access.
+        if (string.Equals(userSid, actor.WindowsSid, StringComparison.OrdinalIgnoreCase))
+        {
+            return HiveApiEndpoints.Problem(
+                StatusCodes.Status409Conflict, "That's you", "Ask another administrator to change your own access.");
+        }
+
+        var requested = request.Level?.Trim() ?? "";
+        UserAccessLevel? level;
+        if (string.Equals(requested, "Default", StringComparison.OrdinalIgnoreCase))
+        {
+            level = null;
+        }
+        else if (Enum.TryParse<UserAccessLevel>(requested, ignoreCase: true, out var parsed) && Enum.IsDefined(parsed))
+        {
+            level = parsed;
+        }
+        else
+        {
+            return HiveApiEndpoints.ValidationProblem("Level must be Administrator, User or Default.");
+        }
+
+        var nowUtc = timeProvider.GetUtcNow();
+        var accountName = DeviceIdentityEndpoints.CleanName(request.AccountName);
+        var displayName = DeviceIdentityEndpoints.CleanName(request.DisplayName);
+        var previous = await accessRepository.GetAsync(userSid, cancellationToken);
+        if (level is { } chosen)
+        {
+            await accessRepository.UpsertAsync(
+                new UserAccessOverride(userSid, chosen, accountName, displayName, actor.UserSid, nowUtc), cancellationToken);
+        }
+        else
+        {
+            await accessRepository.RemoveAsync(userSid, cancellationToken);
+        }
+
+        // Already signed in to Hive: change their account now. Losing administrator also ends their sessions so it
+        // applies at once (the app signs them in again through the agent, with the new access).
+        var account = await userRepository.GetByUsernameAsync(AgentVouchedAccounts.UsernameFor(userSid), cancellationToken);
+        if (account is not null && level is { } apply)
+        {
+            var roles = new HashSet<HiveRole>(account.Roles);
+            if (apply == UserAccessLevel.Administrator)
+            {
+                roles.Add(HiveRole.Administrator);
+            }
+            else
+            {
+                roles.Remove(HiveRole.Administrator);
+                roles.Add(HiveRole.Examiner);
+            }
+
+            await userRepository.UpdateAsync(
+                account.UserId, null, roles, null, allSitesAccess: true, isActive: null,
+                newPasswordHash: null, mustChangePassword: null, updatedAtUtc: nowUtc, ct: cancellationToken);
+        }
+
+        if (account is not null && (level != UserAccessLevel.Administrator))
+        {
+            await userRepository.RevokeAllUserRefreshTokensAsync(account.UserId, nowUtc, cancellationToken);
+        }
+
+        await auditRepository.AppendAsync(
+            AuditEvent.Create(
+                "User",
+                actor.UserSid,
+                "UserAccessChanged",
+                "WindowsAccount",
+                userSid,
+                "Success",
+                null,
+                CorrelationIdMiddleware.GetCorrelationId(context),
+                nowUtc,
+                JsonSerializer.Serialize(new
+                {
+                    account = accountName,
+                    displayName,
+                    from = previous?.Level.ToString() ?? "Default",
+                    to = level?.ToString() ?? "Default"
+                })),
+            cancellationToken);
+
+        var overrides = await accessRepository.ListAsync(cancellationToken);
+        return Results.Ok(overrides.FirstOrDefault(o => string.Equals(o.UserSid, userSid, StringComparison.OrdinalIgnoreCase)) is { } saved
+            ? ToAccessDto(saved)
+            : new UserAccessOverrideDto(userSid, "Default", accountName, displayName, actor.UserSid, nowUtc));
+    }
+
+    private static UserAccessOverrideDto ToAccessDto(UserAccessOverride o) =>
+        new(o.UserSid, o.Level.ToString(), o.AccountName, o.DisplayName, o.UpdatedBySid, o.UpdatedAtUtc);
 
     private static async Task<LoginResponse> IssueSessionTokensAsync(
         UserAccount user,

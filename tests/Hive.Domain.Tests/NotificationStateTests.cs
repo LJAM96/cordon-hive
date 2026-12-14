@@ -22,9 +22,7 @@ public sealed class NotificationStateTests
             Version: 1);
 
     [Theory]
-    [InlineData(NotificationType.SoftwareUpdate)]
     [InlineData(NotificationType.RequiredAction)]
-    [InlineData(NotificationType.Maintenance)]
     [InlineData(NotificationType.CriticalCondition)]
     public void ActionableTypes_RemainUnresolvedAfterAcknowledge_AndClearOnComplete(NotificationType type)
     {
@@ -57,14 +55,28 @@ public sealed class NotificationStateTests
         Assert.False(acked.IsActionableUnresolved());
     }
 
-    [Fact]
-    public void Informational_ClearsOnRead()
+    [Theory]
+    [InlineData(NotificationType.Informational)]
+    [InlineData(NotificationType.Maintenance)]
+    [InlineData(NotificationType.SoftwareUpdate)]
+    public void AcknowledgeTypes_ClearOnAcknowledge_NotOnReadAlone(NotificationType type)
     {
-        var initial = CreateState(NotificationType.Informational);
+        var initial = CreateState(type);
         Assert.True(initial.IsActionableUnresolved());
 
         var read = initial.MarkRead(BaseTime.AddMinutes(1));
-        Assert.False(read.IsActionableUnresolved());
+        Assert.True(read.IsActionableUnresolved());
+
+        Assert.False(read.MarkAcknowledged(BaseTime.AddMinutes(2)).IsActionableUnresolved());
+    }
+
+    [Fact]
+    public void CriticalCondition_NeedsBothAcknowledgeAndComplete()
+    {
+        var initial = CreateState(NotificationType.CriticalCondition);
+        Assert.True(initial.MarkCompleted(BaseTime.AddMinutes(1)).IsActionableUnresolved());
+        Assert.True(initial.MarkAcknowledged(BaseTime.AddMinutes(1)).IsActionableUnresolved());
+        Assert.False(initial.MarkAcknowledged(BaseTime.AddMinutes(1)).MarkCompleted(BaseTime.AddMinutes(2)).IsActionableUnresolved());
     }
 
     [Theory]

@@ -190,8 +190,9 @@ public sealed class SoftwareProductItemViewModel
 
 public sealed class SoftwareReleaseItemViewModel
 {
-    public SoftwareReleaseItemViewModel(SoftwareReleaseDto dto, string productName, string? currentUserSid)
+    public SoftwareReleaseItemViewModel(SoftwareReleaseDto dto, string productName, string? currentUserSid, bool isCurrent = false)
     {
+        IsCurrent = isCurrent;
         Dto = dto;
         ReleaseId = dto.ReleaseId;
         ProductId = dto.ProductId;
@@ -203,9 +204,17 @@ public sealed class SoftwareReleaseItemViewModel
         IsSelfAuthored = !string.IsNullOrWhiteSpace(currentUserSid) &&
                          string.Equals(dto.CreatedBySid, currentUserSid, StringComparison.OrdinalIgnoreCase);
 
-        StatusText = ApprovalState;
+        // The approved version PCs are on is "Current"; earlier versions are kept in the tool's archive for rollback.
+        StatusText = ApprovalState switch
+        {
+            nameof(ReleaseApprovalState.Approved) when isCurrent => "Current",
+            nameof(ReleaseApprovalState.Approved) => "Archived",
+            nameof(ReleaseApprovalState.Withdrawn) => "Withdrawn · archived",
+            _ => ApprovalState
+        };
         StatusGlyph = ApprovalState switch
         {
+            nameof(ReleaseApprovalState.Approved) when !isCurrent => "\uE7B8",
             nameof(ReleaseApprovalState.Approved) => "\uE73E",
             nameof(ReleaseApprovalState.Draft) => "\uE70F",
             nameof(ReleaseApprovalState.Withdrawn) => "\uE711",
@@ -230,6 +239,7 @@ public sealed class SoftwareReleaseItemViewModel
     public string ApprovalState { get; }
     public bool IsDraft { get; }
     public bool IsWithdrawn { get; }
+    public bool IsCurrent { get; }
     public bool IsSelfAuthored { get; }
     public string StatusText { get; }
     public string StatusGlyph { get; }
@@ -295,11 +305,15 @@ public sealed partial class SoftwareViewModel : ObservableObject, IAuthStateRese
     private readonly List<DeviceComplianceItemViewModel> _allDevices = [];
     private readonly List<SoftwareReleaseItemViewModel> _allReleases = [];
 
+    /// <summary>Every release of every tool (unfiltered), for Software Centre's Manage menu.</summary>
+    public IReadOnlyList<SoftwareReleaseItemViewModel> AllReleases => _allReleases;
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsNotBusy))]
     [NotifyPropertyChangedFor(nameof(LoadingVisibility))]
     [NotifyPropertyChangedFor(nameof(CanApproveReleaseButton))]
     [NotifyPropertyChangedFor(nameof(CanWithdrawReleaseButton))]
+    [NotifyPropertyChangedFor(nameof(CanRollBackButton))]
     [NotifyPropertyChangedFor(nameof(CanRevokeExemptionButton))]
     public partial bool IsBusy { get; set; }
 
@@ -342,6 +356,12 @@ public sealed partial class SoftwareViewModel : ObservableObject, IAuthStateRese
     [ObservableProperty]
     public partial bool CanManageExemptions { get; set; }
 
+    /// <summary>Anyone in the lab may put forward a new version of a tool; it waits for an administrator to approve it.</summary>
+    public bool CanSubmitUpdates { get; private set; }
+
+    /// <summary>Administrators publish updates in one step; everyone else's wait for an approver.</summary>
+    public bool CanPublishWithoutApproval { get; private set; }
+
     [ObservableProperty]
     public partial Visibility FleetSectionVisibility { get; set; } = Visibility.Collapsed;
 
@@ -375,6 +395,7 @@ public sealed partial class SoftwareViewModel : ObservableObject, IAuthStateRese
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanApproveReleaseButton))]
     [NotifyPropertyChangedFor(nameof(CanWithdrawReleaseButton))]
+    [NotifyPropertyChangedFor(nameof(CanRollBackButton))]
     public partial SoftwareReleaseItemViewModel? SelectedRelease { get; set; }
 
     [ObservableProperty]
@@ -394,6 +415,13 @@ public sealed partial class SoftwareViewModel : ObservableObject, IAuthStateRese
     public bool CanApproveReleaseButton => CanApproveSelectedRelease();
 
     public bool CanWithdrawReleaseButton => CanWithdrawSelectedRelease();
+
+    /// <summary>An earlier, released version of a tool is selected and the user may roll the tool back to it.</summary>
+    public bool CanRollBackButton =>
+        !IsBusy &&
+        CanApproveReleases &&
+        SelectedRelease is { IsDraft: false, IsCurrent: false } selected &&
+        _allReleases.Any(r => r.ProductId == selected.ProductId && r.IsCurrent);
 
     public bool CanRevokeExemptionButton => CanRevokeSelectedExemption();
 
@@ -556,6 +584,129 @@ public sealed partial class SoftwareViewModel : ObservableObject, IAuthStateRese
         return null;
     }
 
+    /// <summary>
+    /// Uploads the installer and its side files (reporting progress), then publishes the update. Returns an error
+    /// message for the dialog, or null when done (the result is shown in the page's feedback bar).
+    /// </summary>
+    public async Task<string?> PublishUpdateAsync(
+        Guid productId,
+        InstallerSelection selection,
+        string version,
+        string family,
+        string silentArgs,
+        IReadOnlyList<string> programsToClose,
+        string updatePolicy,
+        IProgress<string> progress,
+        IProgress<double> fraction,
+        CancellationToken cancellationToken,
+        PortableInstallRequest? portable = null,
+        string? portableExclusions = null)
+    {
+        if (!CanSubmitUpdates)
+        {
+            return "You can't put forward tool updates.";
+        }
+
+        using var busy = AppActivity.Busy();
+        string? packedArchive = null;
+        try
+        {
+            if (selection.PortableFolder is { } folder)
+            {
+                // A portable tool travels as one signed .zip of the folder.
+                progress.Report("Packing the folder…");
+                fraction.Report(0);
+                var name = string.Concat(Path.GetFileName(folder.TrimEnd('\\')).Where(c => char.IsAsciiLetterOrDigit(c) || c is ' ' or '-' or '_' or '.'));
+                var workDir = Directory.CreateTempSubdirectory("hive-publish-").FullName;
+                packedArchive = Path.Combine(workDir, $"{(name.Length > 0 ? name : "tool")} {version.Trim()}.zip");
+                var exclusions = InstallerInspector.ParseExclusions(portableExclusions ?? InstallerInspector.DefaultPortableExclusions);
+                await Task.Run(
+                    () => InstallerInspector.CreatePortableArchive(folder, packedArchive, exclusions, cancellationToken),
+                    cancellationToken);
+                selection = selection with { MainFile = packedArchive, TotalBytes = new FileInfo(packedArchive).Length };
+            }
+
+            return await UploadAndPublishAsync(productId, selection, version, family, silentArgs, programsToClose, updatePolicy, progress, fraction, portable, cancellationToken);
+        }
+        finally
+        {
+            if (packedArchive is not null)
+            {
+                try
+                {
+                    Directory.Delete(Path.GetDirectoryName(packedArchive)!, recursive: true);
+                }
+                catch (IOException)
+                {
+                }
+            }
+        }
+    }
+
+    private async Task<string?> UploadAndPublishAsync(
+        Guid productId,
+        InstallerSelection selection,
+        string version,
+        string family,
+        string silentArgs,
+        IReadOnlyList<string> programsToClose,
+        string updatePolicy,
+        IProgress<string> progress,
+        IProgress<double> fraction,
+        PortableInstallRequest? portable,
+        CancellationToken cancellationToken)
+    {
+        var files = new[] { selection.MainFile }.Concat(selection.SideFiles).ToArray();
+        var ids = new List<Guid>(files.Length);
+        long doneBefore = 0;
+        for (var i = 0; i < files.Length; i++)
+        {
+            var file = files[i];
+            var size = new FileInfo(file).Length;
+            var label = $"Copying {Path.GetFileName(file)} ({i + 1} of {files.Length})";
+            progress.Report(label);
+            var before = doneBefore;
+            var fileProgress = new Progress<long>(sent =>
+            {
+                fraction.Report(selection.TotalBytes == 0 ? 0 : (before + sent) / (double)selection.TotalBytes);
+            });
+            var uploaded = await _apiClient.StreamPackageFileAsync(file, fileProgress, cancellationToken);
+            if (!uploaded.IsSuccess || uploaded.Value is null)
+            {
+                return uploaded.ErrorMessage ?? $"Copying {Path.GetFileName(file)} to the server failed.";
+            }
+
+            ids.Add(uploaded.Value.PackageId);
+            doneBefore += size;
+        }
+
+        progress.Report(CanPublishWithoutApproval ? "Signing and releasing…" : "Submitting for approval…");
+        var result = await _apiClient.PublishSoftwareUpdateAsync(
+            productId,
+            new PublishSoftwareUpdateRequest(
+                version.Trim(),
+                ids[0],
+                ids.Skip(1).ToArray(),
+                family,
+                string.IsNullOrWhiteSpace(silentArgs) ? null : silentArgs.Trim(),
+                programsToClose,
+                updatePolicy,
+                null,
+                portable),
+            cancellationToken);
+        if (!result.IsSuccess || result.Value is null)
+        {
+            return result.ErrorMessage ?? "The server didn't accept the update.";
+        }
+
+        await LoadAsync();
+        SetFeedback(
+            result.Value.Released ? InfoBarSeverity.Success : InfoBarSeverity.Informational,
+            result.Value.Released ? "Update Published" : "Submitted for Approval",
+            result.Value.Message);
+        return null;
+    }
+
     /// <summary>The tool's update policy ("NotifyOnly" or "ForceUpdate"); NotifyOnly if it can't be read.</summary>
     public async Task<string> GetUpdatePolicyAsync(Guid productId)
     {
@@ -678,11 +829,29 @@ public sealed partial class SoftwareViewModel : ObservableObject, IAuthStateRese
                 return;
             }
 
+            // Approving also signs the installer and applies the tool's update policy, so it reaches lab PCs now.
+            var released = result.Value.PackageSha256 is null
+                ? null
+                : await _apiClient.ReleaseSoftwareUpdateAsync(result.Value.ReleaseId);
             await LoadAsync();
-            SetFeedback(
-                InfoBarSeverity.Success,
-                "Release Approved",
-                $"Approved {result.Value.VersionRaw} ({result.Value.ValidationReference}).");
+            if (released is { IsSuccess: true, Value: not null })
+            {
+                SetFeedback(InfoBarSeverity.Success, "Update Released", released.Value.Message);
+            }
+            else if (released is not null)
+            {
+                SetFeedback(
+                    InfoBarSeverity.Warning,
+                    "Approved, Not Released",
+                    $"Approved {result.Value.VersionRaw}, but it couldn't be signed for lab PCs: {released.ErrorMessage}");
+            }
+            else
+            {
+                SetFeedback(
+                    InfoBarSeverity.Success,
+                    "Release Approved",
+                    $"Approved {result.Value.VersionRaw} ({result.Value.ValidationReference}).");
+            }
         }
         finally
         {
@@ -727,6 +896,38 @@ public sealed partial class SoftwareViewModel : ObservableObject, IAuthStateRese
                 InfoBarSeverity.Success,
                 "Release Withdrawn",
                 $"Withdrew {result.Value.VersionRaw} ({result.Value.ValidationReference}).");
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    public async Task RollBackToSelectedReleaseAsync(string reason)
+    {
+        if (SelectedRelease is not { } target || !CanRollBackButton)
+        {
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(reason))
+        {
+            SetFeedback(InfoBarSeverity.Warning, "Reason Required", "Say what is wrong with the current version.");
+            return;
+        }
+
+        IsBusy = true;
+        try
+        {
+            var result = await _apiClient.RollBackSoftwareAsync(target.ProductId, target.ReleaseId, reason.Trim());
+            if (!result.IsSuccess || result.Value is null)
+            {
+                SetFeedback(InfoBarSeverity.Error, "Roll Back Failed", result.ErrorMessage ?? "Unable to roll the tool back.");
+                return;
+            }
+
+            await LoadAsync();
+            SetFeedback(InfoBarSeverity.Success, "Rolled Back", result.Value.Message);
         }
         finally
         {
@@ -867,6 +1068,8 @@ public sealed partial class SoftwareViewModel : ObservableObject, IAuthStateRese
         CanManageCatalogue = ScopeAuthorizationService.CanManageSoftwareCatalogue(actor);
         CanApproveReleases = !actor.IsDevice && actor.HasAnyRole(HiveRole.SoftwareApprover, HiveRole.Administrator);
         CanManageExemptions = ScopeAuthorizationService.CanManageSoftwareExemptions(actor);
+        CanPublishWithoutApproval = !actor.IsDevice && actor.HasRole(HiveRole.Administrator);
+        CanSubmitUpdates = ScopeAuthorizationService.CanSubmitSoftwareUpdate(actor);
 
         FleetSectionVisibility = CanViewFleetCompliance ? Visibility.Visible : Visibility.Collapsed;
         ManageCatalogueVisibility = CanManageCatalogue ? Visibility.Visible : Visibility.Collapsed;
@@ -932,13 +1135,20 @@ public sealed partial class SoftwareViewModel : ObservableObject, IAuthStateRese
         _allReleases.Clear();
         if (releasesTask.Result.IsSuccess && releasesTask.Result.Value is not null)
         {
+            // Same rule as the server: the most recently approved release of each tool is the current one.
+            var currentIds = releasesTask.Result.Value
+                .Where(r => string.Equals(r.ApprovalState, nameof(ReleaseApprovalState.Approved), StringComparison.OrdinalIgnoreCase))
+                .GroupBy(r => r.ProductId)
+                .Select(g => g.OrderByDescending(r => r.ApprovedAtUtc ?? r.CreatedAtUtc).ThenByDescending(r => r.CreatedAtUtc).First().ReleaseId)
+                .ToHashSet();
             foreach (var release in releasesTask.Result.Value
                          .OrderByDescending(r => r.CreatedAtUtc))
             {
                 var productName = productNames.TryGetValue(release.ProductId, out var name)
                     ? name
                     : release.ProductId.ToString("D");
-                _allReleases.Add(new SoftwareReleaseItemViewModel(release, productName, actor.UserSid));
+                _allReleases.Add(new SoftwareReleaseItemViewModel(
+                    release, productName, actor.UserSid, currentIds.Contains(release.ReleaseId)));
             }
         }
         else if (!releasesTask.Result.IsSuccess && releasesTask.Result.ErrorMessage is { } relErr)
@@ -947,6 +1157,7 @@ public sealed partial class SoftwareViewModel : ObservableObject, IAuthStateRese
         }
 
         ApplyFilters(selectedDeviceId, selectedReleaseId);
+        OnPropertyChanged(nameof(CanRollBackButton));
 
         var selectedExemptionId = SelectedExemption?.ExemptionId;
         Exemptions.Clear();
@@ -992,6 +1203,16 @@ public sealed partial class SoftwareViewModel : ObservableObject, IAuthStateRese
     private async Task LoadExaminerComplianceViewAsync()
     {
         Products.Clear();
+        // The tool list (names only), so a user can put forward a new version of one.
+        var products = await _apiClient.GetSoftwareProductsAsync();
+        if (products.IsSuccess && products.Value is not null)
+        {
+            foreach (var product in products.Value.OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase))
+            {
+                Products.Add(new SoftwareProductItemViewModel(product));
+            }
+        }
+
         _allReleases.Clear();
         Releases.Clear();
         Exemptions.Clear();

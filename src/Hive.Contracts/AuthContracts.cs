@@ -59,3 +59,25 @@ public sealed record UpdateUserRequest(
     IReadOnlyList<string>? AllowedSiteIds,
     bool? AllSitesAccess,
     bool? IsActive);
+
+/// <summary>
+/// Who has which Hive access. The app combines this with the CCU directory: AD group membership (the mapped groups
+/// below) is the default, and an administrator's choice on the Users page wins over it.
+/// </summary>
+public sealed record UserAccessOverviewDto(
+    IReadOnlyList<string> AdministratorSourceSids,
+    IReadOnlyList<string> UserSourceSids,
+    IReadOnlyList<UserAccessOverrideDto> Overrides,
+    string CallerSid);
+
+/// <summary>Level: "Administrator" or "User".</summary>
+public sealed record UserAccessOverrideDto(
+    string UserSid,
+    string Level,
+    string? AccountName,
+    string? DisplayName,
+    string UpdatedBySid,
+    DateTimeOffset UpdatedAtUtc);
+
+/// <summary>Level: "Administrator", "User", or "Default" (back to AD groups).</summary>
+public sealed record SetUserAccessRequest(string Level, string? AccountName, string? DisplayName);

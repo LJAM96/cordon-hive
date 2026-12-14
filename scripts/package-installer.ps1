@@ -24,7 +24,7 @@
 .EXAMPLE
     ./scripts/package-installer.ps1 -Version 1.0.0 -ApiBaseUrl https://dfu-server:5001 -SiteId CCU-LAB `
         -EnrollmentKey (Get-Content ~/hive-lab-key.txt) -CaCertificate ~/hive-lab-ca.crt `
-        -RemoteDesktopSid S-1-5-21-...-1143
+        -RemoteDesktopSid S-1-5-21-...-1347
 #>
 [CmdletBinding()]
 param(

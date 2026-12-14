@@ -375,7 +375,7 @@ public sealed class LaboratoryMappingDomainTests
     [InlineData(HiveRole.Administrator, true, true)]
     [InlineData(HiveRole.Supervisor, true, true)]
     [InlineData(HiveRole.Auditor, true, false)]
-    [InlineData(HiveRole.Examiner, true, false)]
+    [InlineData(HiveRole.Examiner, false, false)]
     [InlineData(HiveRole.SoftwareAdmin, false, false)]
     [InlineData(HiveRole.SoftwareApprover, false, false)]
     [InlineData(HiveRole.RemoteAccess, false, false)]

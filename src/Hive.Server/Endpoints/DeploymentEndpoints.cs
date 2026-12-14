@@ -9,6 +9,7 @@ using Hive.Infrastructure.Repositories;
 using Hive.Server.Authentication;
 using Hive.Server.Middleware;
 using Hive.Server.Services;
+using Microsoft.AspNetCore.Http.Features;
 using Microsoft.Net.Http.Headers;
 
 namespace Hive.Server.Endpoints;
@@ -25,6 +26,10 @@ public static class DeploymentEndpoints
         api.MapPost("/packages", UploadPackage)
             .RequireAuthorization(HiveAuthPolicies.UserOnly)
             .DisableAntiforgery();
+
+        // Large installers (several GB each) are streamed straight to disk instead of going through a form upload.
+        api.MapPut("/packages/stream", StreamPackage)
+            .RequireAuthorization(HiveAuthPolicies.UserOnly);
 
         api.MapGet("/packages/{packageId:guid}/content", DownloadPackageContent)
             .RequireAuthorization(HiveAuthPolicies.UserOrDevice);
@@ -132,6 +137,81 @@ public static class DeploymentEndpoints
                 artifact.UploadedUtc));
     }
 
+    /// <summary>
+    /// Stores the raw request body as a package. The SHA-256 is computed while writing; if an identical package is
+    /// already stored it is reused, so re-publishing the same installer doesn't keep a second copy.
+    /// </summary>
+    private static async Task<IResult> StreamPackage(
+        string? fileName,
+        HttpContext context,
+        IPackageArtifactStore artifactStore,
+        IDeploymentRepository deploymentRepository,
+        IAuditRepository auditRepository,
+        TimeProvider timeProvider,
+        CancellationToken cancellationToken)
+    {
+        var actor = context.User.ToActorIdentity();
+        // Anyone may upload the installer for a version they put forward; it only reaches PCs once approved.
+        if (!ScopeAuthorizationService.CanSubmitSoftwareUpdate(actor))
+        {
+            return HiveApiEndpoints.ForbiddenProblem("Caller is not authorized to upload software packages.");
+        }
+
+        var rawName = Path.GetFileName(fileName ?? string.Empty).Trim();
+        if (rawName.Length == 0 || rawName.Length > MaxFileNameLength || rawName is "." or ".." ||
+            rawName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+        {
+            return HiveApiEndpoints.ValidationProblem("A plain 'fileName' query value is required.");
+        }
+
+        var sizeFeature = context.Features.Get<IHttpMaxRequestBodySizeFeature>();
+        if (sizeFeature is { IsReadOnly: false })
+        {
+            sizeFeature.MaxRequestBodySize = null;
+        }
+
+        var stored = await artifactStore.StoreAsync(context.Request.Body, rawName, cancellationToken);
+        if (stored.SizeBytes <= 0)
+        {
+            return HiveApiEndpoints.ValidationProblem("Uploaded package file must not be empty.");
+        }
+
+        if (context.Request.ContentLength is long declared && declared != stored.SizeBytes)
+        {
+            artifactStore.DeleteIfExists(stored.StoragePath);
+            return HiveApiEndpoints.ValidationProblem(
+                $"Upload was incomplete: received {stored.SizeBytes} of {declared} bytes.");
+        }
+
+        var existing = await deploymentRepository.GetPackageBySha256Async(stored.Sha256, cancellationToken);
+        if (existing is not null && string.Equals(existing.FileName, rawName, StringComparison.Ordinal))
+        {
+            artifactStore.DeleteIfExists(stored.StoragePath);
+            return Results.Ok(new StreamedPackageResponse(existing.Id, existing.FileName, existing.Sha256, existing.SizeBytes, true));
+        }
+
+        var nowUtc = timeProvider.GetUtcNow();
+        var artifact = new PackageArtifact(
+            Guid.NewGuid(), rawName, stored.Sha256, stored.SizeBytes, stored.StoragePath, actor.UserSid, nowUtc);
+        await deploymentRepository.CreatePackageAsync(artifact, cancellationToken);
+
+        await auditRepository.AppendAsync(
+            AuditEvent.Create(
+                "User",
+                actor.UserSid,
+                "PackageUploaded",
+                "Package",
+                artifact.Id.ToString("D"),
+                "Success",
+                null,
+                CorrelationIdMiddleware.GetCorrelationId(context),
+                nowUtc,
+                JsonSerializer.Serialize(new { fileName = artifact.FileName, sha256 = artifact.Sha256, sizeBytes = artifact.SizeBytes })),
+            cancellationToken);
+
+        return Results.Ok(new StreamedPackageResponse(artifact.Id, artifact.FileName, artifact.Sha256, artifact.SizeBytes, false));
+    }
+
     private static async Task<IResult> DownloadPackageContent(
         Guid packageId,
         HttpContext context,
@@ -212,12 +292,9 @@ public static class DeploymentEndpoints
         Guid releaseId,
         HttpContext context,
         ISoftwareRepository softwareRepository,
-        IDeploymentRepository deploymentRepository,
-        ReleaseSigningService signingService,
-        IAuditRepository auditRepository,
+        SoftwareReleasePublisher publisher,
         SoftwareUpdateRolloutService rolloutService,
         ILoggerFactory loggerFactory,
-        TimeProvider timeProvider,
         CancellationToken cancellationToken)
     {
         var actor = context.User.ToActorIdentity();
@@ -271,78 +348,14 @@ public static class DeploymentEndpoints
                 $"Software product '{release.ProductId}' was not found.");
         }
 
-        PackageArtifact? package = !string.IsNullOrWhiteSpace(release.PackageSha256)
-            ? await deploymentRepository.GetPackageBySha256Async(release.PackageSha256, cancellationToken)
-            : null;
-
-        var installerType = package?.FileName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) == true
-            ? "EXE"
-            : "MSI";
-        var installProfile = string.Equals(installerType, "MSI", StringComparison.OrdinalIgnoreCase)
-            ? "validated-msi-no-restart"
-            : "validated-exe-silent";
-        var silentArgs = string.Equals(installerType, "MSI", StringComparison.OrdinalIgnoreCase)
-            ? "/qn /norestart"
-            : "/S";
-
-        var protectedProcesses = product.ProtectedProcessNames
-            .Concat(signRequest.ProtectedProcesses ?? Array.Empty<string>())
-            .Where(p => !string.IsNullOrWhiteSpace(p))
-            .Select(p => p.Trim())
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToArray();
-
-        var nowUtc = timeProvider.GetUtcNow();
-        var manifest = new SignedReleaseManifest(
-            release.ReleaseId,
-            product.ProductId,
-            product.Name,
-            release.VersionRaw,
-            installerType,
-            package?.Sha256 ?? release.PackageSha256 ?? new string('0', 64),
-            package?.SizeBytes ?? 0L,
-            package is not null
-                ? $"{ProtocolConstants.ApiPrefix}/packages/{package.Id:D}/content"
-                : $"{ProtocolConstants.ApiPrefix}/packages/{Guid.Empty:D}/content",
-            silentArgs,
-            "SoftwareInventory",
-            product.MatchPattern,
-            release.VersionRaw,
-            protectedProcesses,
+        var envelope = await publisher.SignAsync(
+            release,
+            product,
+            signRequest.ProtectedProcesses,
             signRequest.RebootAllowed,
-            installProfile,
-            nowUtc,
-            nowUtc.AddDays(signRequest.ValidDays),
-            signingService.KeyId);
-
-        var envelope = signingService.SignManifest(manifest);
-
-        await deploymentRepository.SaveSignedManifestAsync(
-            release.ReleaseId,
-            product.ProductId,
-            envelope,
+            signRequest.ValidDays,
             actor.UserSid,
-            nowUtc,
-            cancellationToken);
-
-        await auditRepository.AppendAsync(
-            AuditEvent.Create(
-                "User",
-                actor.UserSid,
-                "SoftwareReleaseSigned",
-                "SoftwareRelease",
-                release.ReleaseId.ToString("D"),
-                "Success",
-                null,
-                CorrelationIdMiddleware.GetCorrelationId(context),
-                nowUtc,
-                JsonSerializer.Serialize(new
-                {
-                    productId = product.ProductId,
-                    version = release.VersionRaw,
-                    keyId = envelope.Manifest.KeyId,
-                    packageSha256 = envelope.Manifest.PackageSha256
-                })),
+            CorrelationIdMiddleware.GetCorrelationId(context),
             cancellationToken);
 
         await SoftwareEndpoints.ApplyUpdatePoliciesSafelyAsync(
@@ -357,6 +370,9 @@ public static class DeploymentEndpoints
         HttpContext context,
         IDeviceRepository deviceRepository,
         IDeploymentRepository deploymentRepository,
+        ISoftwareRepository softwareRepository,
+        ISoftwareUpdatePolicyRepository policyRepository,
+        SoftwareUpdateRolloutService rolloutService,
         TimeProvider timeProvider,
         CancellationToken cancellationToken)
     {
@@ -383,7 +399,35 @@ public static class DeploymentEndpoints
                 ToEnvelopeDto(item.Envelope)))
             .ToArray();
 
-        return Results.Ok(new AgentSyncResponse(timeProvider.GetUtcNow(), items));
+        var detections = await BuildPortableDetectionsAsync(softwareRepository, policyRepository, rolloutService, cancellationToken);
+        return Results.Ok(new AgentSyncResponse(timeProvider.GetUtcNow(), items, detections));
+    }
+
+    /// <summary>One rule per tool whose current release is a portable folder.</summary>
+    internal static async Task<IReadOnlyList<PortableDetectionRuleDto>> BuildPortableDetectionsAsync(
+        ISoftwareRepository softwareRepository,
+        ISoftwareUpdatePolicyRepository policyRepository,
+        SoftwareUpdateRolloutService rolloutService,
+        CancellationToken ct)
+    {
+        var rules = new List<PortableDetectionRuleDto>();
+        foreach (var product in await softwareRepository.ListProductsAsync(ct))
+        {
+            if (await rolloutService.GetCurrentReleaseAsync(product.ProductId, ct) is not { } release ||
+                await policyRepository.GetInstallOptionsAsync(release.ReleaseId, ct) is not { Portable: { } portable } options)
+            {
+                continue;
+            }
+
+            var exeNames = new[] { portable.LaunchExe }
+                .Concat(options.ProtectedProcesses)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToArray();
+            var displayName = string.IsNullOrWhiteSpace(product.MatchPattern) ? product.Name : product.MatchPattern.Trim();
+            rules.Add(new PortableDetectionRuleDto(displayName, exeNames, $@"{portable.InstallDir}\{portable.LaunchExe}"));
+        }
+
+        return rules;
     }
 
     private static async Task<IResult> AcquireDeploymentLease(
@@ -471,6 +515,8 @@ public static class DeploymentEndpoints
         IDeviceRepository deviceRepository,
         IDeploymentRepository deploymentRepository,
         IAuditRepository auditRepository,
+        SoftwareUpdateRolloutService rolloutService,
+        ILoggerFactory loggerFactory,
         TimeProvider timeProvider,
         CancellationToken cancellationToken)
     {
@@ -485,6 +531,10 @@ public static class DeploymentEndpoints
         {
             return HiveApiEndpoints.ForbiddenProblem("Device is not active.");
         }
+
+        // What the install was doing before this event (for user notifications without repeats).
+        var before = (await deploymentRepository.ListActiveDeploymentsForDeviceAsync(deviceId, cancellationToken))
+            .FirstOrDefault(item => item.Target.Id == targetId);
 
         if (request is null ||
             !Enum.TryParse<DeploymentState>(request.State?.Trim(), ignoreCase: true, out var nextState) ||
@@ -567,6 +617,30 @@ public static class DeploymentEndpoints
                     exitCode = request.ExitCode
                 })),
             cancellationToken);
+
+        if (before is not null)
+        {
+            try
+            {
+                await rolloutService.NotifyInstallProgressAsync(
+                    deviceId,
+                    before.Envelope.Manifest.ProductId,
+                    before.Envelope.Manifest.ProductName,
+                    before.Envelope.Manifest.Version,
+                    updated.State,
+                    reasonCode,
+                    before.Target.State,
+                    before.Target.LastReasonCode,
+                    nowUtc,
+                    cancellationToken,
+                    policy: before.Job.Policy);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // A notification problem must never fail the agent's report.
+                loggerFactory.CreateLogger("DeploymentNotifications").LogWarning(ex, "Install progress notification failed for {TargetId}.", targetId);
+            }
+        }
 
         return Results.Ok(ToTargetDto(updated, device.Hostname));
     }
@@ -672,7 +746,14 @@ public static class DeploymentEndpoints
                 envelope.Manifest.InstallProfile,
                 envelope.Manifest.IssuedUtc,
                 envelope.Manifest.ExpiresUtc,
-                envelope.Manifest.KeyId),
+                envelope.Manifest.KeyId,
+                envelope.Manifest.PackageFileName,
+                envelope.Manifest.AdditionalFiles?
+                    .Select(f => new SignedManifestFileDto(f.FileName, f.PackageSha256, f.PackageSizeBytes, f.DownloadRelativeUrl))
+                    .ToArray(),
+                envelope.Manifest.Portable is { } portable
+                    ? new SignedPortableInstallDto(portable.InstallDir, portable.LaunchExe, portable.ShortcutName)
+                    : null),
             envelope.ManifestCanonicalJson,
             envelope.SignatureBase64,
             envelope.Algorithm,

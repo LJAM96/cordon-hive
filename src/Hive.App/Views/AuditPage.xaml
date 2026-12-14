@@ -6,12 +6,12 @@
     xmlns:vm="using:Hive.App.ViewModels">
 
     <ScrollViewer>
-        <StackPanel Spacing="16" Padding="0,0,12,16">
+        <StackPanel Spacing="16" Padding="0,0,0,16">
             <ui:PageHeader
                 Title="Audit &amp; Operations"
                 Subtitle="{x:Bind ViewModel.RoleScopeSummaryText, Mode=OneWay}">
                 <ui:PageHeader.ActionsContent>
-                    <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <ui:FlowPanel Spacing="8" VerticalAlignment="Center">
                         <TextBlock
                             Text="{x:Bind ViewModel.LastRefreshedLocalText, Mode=OneWay}"
                             Foreground="{ThemeResource HiveTextSecondaryBrush}"
@@ -24,7 +24,7 @@
                             IsEnabled="{x:Bind ViewModel.IsNotBusy, Mode=OneWay}"
                             Command="{x:Bind ViewModel.RefreshCommand}"
                             AutomationProperties.Name="Refresh Audit and Operations" />
-                    </StackPanel>
+                    </ui:FlowPanel>
                 </ui:PageHeader.ActionsContent>
             </ui:PageHeader>
 
@@ -58,46 +58,37 @@
                     </StackPanel>
 
 
-                    <Grid ColumnSpacing="16" RowSpacing="12">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                        </Grid.RowDefinitions>
+                    <ui:FlowPanel MinimumItemWidth="210" MaximumColumns="3" Spacing="10">
 
-                        <StackPanel Grid.Row="0" Grid.Column="0" Spacing="2">
+                        <StackPanel Spacing="2">
                             <TextBlock Text="Status" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
                             <TextBlock Text="{x:Bind ViewModel.OperationalStatusValue, Mode=OneWay}" Style="{ThemeResource BodyStrongTextBlockStyle}" />
                         </StackPanel>
 
-                        <StackPanel Grid.Row="0" Grid.Column="1" Spacing="2">
+                        <StackPanel Spacing="2">
                             <TextBlock Text="Storage Provider" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
                             <TextBlock Text="{x:Bind ViewModel.StorageProviderValue, Mode=OneWay}" Style="{ThemeResource BodyStrongTextBlockStyle}" />
                         </StackPanel>
 
-                        <StackPanel Grid.Row="0" Grid.Column="2" Spacing="2">
+                        <StackPanel Spacing="2">
                             <TextBlock Text="Protocol Version" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
                             <TextBlock Text="{x:Bind ViewModel.ProtocolVersionValue, Mode=OneWay}" Style="{ThemeResource BodyStrongTextBlockStyle}" />
                         </StackPanel>
 
 
-                        <StackPanel Grid.Row="1" Grid.Column="1" Spacing="2">
+                        <StackPanel Spacing="2">
                             <TextBlock Text="Pending Outbox Count" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
                             <TextBlock Text="{x:Bind ViewModel.PendingOutboxCountValue, Mode=OneWay}" Style="{ThemeResource BodyStrongTextBlockStyle}" />
                         </StackPanel>
 
-                        <StackPanel Grid.Row="1" Grid.Column="2" Spacing="2">
+                        <StackPanel Spacing="2">
                             <TextBlock Text="Last Telemetry Prune (Local)" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
                             <TextBlock
                                 Text="{x:Bind ViewModel.LastTelemetryPruneLocalValue, Mode=OneWay}"
                                 ToolTipService.ToolTip="{x:Bind ViewModel.LastTelemetryPruneUtcValue, Mode=OneWay}"
                                 Style="{ThemeResource BodyStrongTextBlockStyle}" />
                         </StackPanel>
-                    </Grid>
+                    </ui:FlowPanel>
 
                 </StackPanel>
             </Border>
@@ -119,47 +110,38 @@
                             TextWrapping="Wrap" />
                     </StackPanel>
 
-                    <Grid ColumnSpacing="16" RowSpacing="12">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                        </Grid.RowDefinitions>
+                    <ui:FlowPanel MinimumItemWidth="210" MaximumColumns="3" Spacing="10">
 
-                        <StackPanel Grid.Row="0" Grid.Column="0" Spacing="2">
+                        <StackPanel Spacing="2">
                             <TextBlock Text="Fleet Connectivity" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
                             <TextBlock Text="{x:Bind ViewModel.FleetDevicesSummaryValue, Mode=OneWay}" Style="{ThemeResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" />
                         </StackPanel>
 
-                        <StackPanel Grid.Row="0" Grid.Column="1" Spacing="2">
+                        <StackPanel Spacing="2">
                             <TextBlock Text="Degraded Critical Queues" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
                             <TextBlock Text="{x:Bind ViewModel.DegradedQueuesValue, Mode=OneWay}" Style="{ThemeResource BodyStrongTextBlockStyle}" />
                         </StackPanel>
 
-                        <StackPanel Grid.Row="0" Grid.Column="2" Spacing="2">
+                        <StackPanel Spacing="2">
                             <TextBlock Text="Reported Queue Backlog / Drops" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
                             <TextBlock Text="{x:Bind ViewModel.PendingQueueItemsValue, Mode=OneWay}" Style="{ThemeResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" />
                         </StackPanel>
 
-                        <StackPanel Grid.Row="1" Grid.Column="0" Spacing="2">
+                        <StackPanel Spacing="2">
                             <TextBlock Text="Deduplicated Replay Events" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
                             <TextBlock Text="{x:Bind ViewModel.DeduplicatedEventsValue, Mode=OneWay}" Style="{ThemeResource BodyStrongTextBlockStyle}" />
                         </StackPanel>
 
-                        <StackPanel Grid.Row="1" Grid.Column="1" Spacing="2">
+                        <StackPanel Spacing="2">
                             <TextBlock Text="Projected Telemetry Load" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
                             <TextBlock Text="{x:Bind ViewModel.EstimatedDailySamplesValue, Mode=OneWay}" Style="{ThemeResource BodyStrongTextBlockStyle}" />
                         </StackPanel>
 
-                        <StackPanel Grid.Row="1" Grid.Column="2" Spacing="2">
+                        <StackPanel Spacing="2">
                             <TextBlock Text="This Workstation Local Agent" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
                             <TextBlock Text="{x:Bind ViewModel.LocalAgentSyncSummaryValue, Mode=OneWay}" Style="{ThemeResource CaptionTextBlockStyle}" TextWrapping="Wrap" />
                         </StackPanel>
-                    </Grid>
+                    </ui:FlowPanel>
                 </StackPanel>
             </Border>
 
@@ -180,28 +162,23 @@
                             TextWrapping="Wrap" />
                     </StackPanel>
 
-                    <Grid ColumnSpacing="16" RowSpacing="12">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
+                    <ui:FlowPanel MinimumItemWidth="190" MaximumColumns="3" Spacing="10">
 
-                        <StackPanel Grid.Column="0" Spacing="2">
+                        <StackPanel Spacing="2">
                             <TextBlock Text="Feature Mode" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
                             <TextBlock Text="{x:Bind ViewModel.PeerCacheModeValue, Mode=OneWay}" Style="{ThemeResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" />
                         </StackPanel>
 
-                        <StackPanel Grid.Column="1" Spacing="2">
+                        <StackPanel Spacing="2">
                             <TextBlock Text="Cache Hosts" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
                             <TextBlock Text="{x:Bind ViewModel.PeerCacheHostsSummaryValue, Mode=OneWay}" Style="{ThemeResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" />
                         </StackPanel>
 
-                        <StackPanel Grid.Column="2" Spacing="2">
+                        <StackPanel Spacing="2">
                             <TextBlock Text="Transfer &amp; Integrity Metrics" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
                             <TextBlock Text="{x:Bind ViewModel.PeerCacheTransferSummaryValue, Mode=OneWay}" Style="{ThemeResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" />
                         </StackPanel>
-                    </Grid>
+                    </ui:FlowPanel>
 
                     <Border
                         Visibility="{x:Bind ViewModel.EmergencyStopControlsVisibility, Mode=OneWay}"
@@ -210,24 +187,18 @@
                         BorderThickness="1"
                         CornerRadius="6"
                         Padding="12">
-                        <Grid ColumnSpacing="12">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
+                        <ui:FlowPanel MinimumItemWidth="180" MaximumColumns="2" Spacing="10">
                             <TextBox
-                                Grid.Column="0"
                                 Header="Peer Cache Kill Switch Reason (Administrator Only)"
                                 PlaceholderText="Enter mandatory reason to activate/clear peer cache kill switch..."
                                 Text="{x:Bind ViewModel.PeerCacheKillSwitchReason, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                 AutomationProperties.Name="Peer Cache Kill Switch Reason" />
                             <Button
-                                Grid.Column="1"
                                 VerticalAlignment="Bottom"
                                 Content="{x:Bind ViewModel.PeerCacheKillSwitchButtonText, Mode=OneWay}"
                                 Command="{x:Bind ViewModel.TogglePeerCacheKillSwitchCommand}"
                                 AutomationProperties.Name="Toggle Peer Cache Kill Switch" />
-                        </Grid>
+                        </ui:FlowPanel>
                     </Border>
 
                     <TextBlock
@@ -278,47 +249,38 @@
                             TextWrapping="Wrap" />
                     </StackPanel>
 
-                    <Grid ColumnSpacing="16" RowSpacing="12">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                        </Grid.RowDefinitions>
+                    <ui:FlowPanel MinimumItemWidth="185" MaximumColumns="3" Spacing="10">
 
-                        <StackPanel Grid.Row="0" Grid.Column="0" Spacing="2">
+                        <StackPanel Spacing="2">
                             <TextBlock Text="HA Mode &amp; Role" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
                             <TextBlock Text="{x:Bind ViewModel.HaModeValue, Mode=OneWay}" Style="{ThemeResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" />
                         </StackPanel>
 
-                        <StackPanel Grid.Row="0" Grid.Column="1" Spacing="2">
+                        <StackPanel Spacing="2">
                             <TextBlock Text="Primary &amp; Fencing Epoch" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
                             <TextBlock Text="{x:Bind ViewModel.HaPrimaryEpochValue, Mode=OneWay}" Style="{ThemeResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" />
                         </StackPanel>
 
-                        <StackPanel Grid.Row="0" Grid.Column="2" Spacing="2">
+                        <StackPanel Spacing="2">
                             <TextBlock Text="Replication &amp; Backup RPO" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
                             <TextBlock Text="{x:Bind ViewModel.HaReplicationBackupValue, Mode=OneWay}" Style="{ThemeResource BodyStrongTextBlockStyle}" TextWrapping="Wrap" />
                         </StackPanel>
 
-                        <StackPanel Grid.Row="1" Grid.Column="0" Spacing="2">
+                        <StackPanel Spacing="2">
                             <TextBlock Text="Artifact &amp; Key Consistency" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
                             <TextBlock Text="{x:Bind ViewModel.HaConsistencyValue, Mode=OneWay}" Style="{ThemeResource CaptionTextBlockStyle}" TextWrapping="Wrap" />
                         </StackPanel>
 
-                        <StackPanel Grid.Row="1" Grid.Column="1" Spacing="2">
+                        <StackPanel Spacing="2">
                             <TextBlock Text="Active Worker Leases" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
                             <TextBlock Text="{x:Bind ViewModel.HaWorkerLeasesValue, Mode=OneWay}" Style="{ThemeResource CaptionTextBlockStyle}" TextWrapping="Wrap" />
                         </StackPanel>
 
-                        <StackPanel Grid.Row="1" Grid.Column="2" Spacing="2">
+                        <StackPanel Spacing="2">
                             <TextBlock Text="HA Alerts" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
                             <TextBlock Text="{x:Bind ViewModel.HaAlertsSummaryValue, Mode=OneWay}" Style="{ThemeResource CaptionTextBlockStyle}" TextWrapping="Wrap" />
                         </StackPanel>
-                    </Grid>
+                    </ui:FlowPanel>
                 </StackPanel>
             </Border>
 
@@ -351,7 +313,7 @@
                                 Foreground="{ThemeResource HiveTextSecondaryBrush}"
                                 TextWrapping="Wrap" />
                         </StackPanel>
-                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                        <ui:FlowPanel Grid.Column="1" Spacing="8" VerticalAlignment="Center">
                             <Button
                                 Content="Apply Filters"
                                 Style="{ThemeResource AccentButtonStyle}"
@@ -365,53 +327,38 @@
                                 Content="Export CSV"
                                 Command="{x:Bind ViewModel.ExportCsvCommand}"
                                 AutomationProperties.Name="Export Audit CSV" />
-                        </StackPanel>
+                        </ui:FlowPanel>
                     </Grid>
 
-                    <Grid ColumnSpacing="12" RowSpacing="8">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                        </Grid.RowDefinitions>
+                    <ui:FlowPanel MinimumItemWidth="175" MaximumColumns="4" Spacing="10">
 
                         <TextBox
-                            Grid.Row="0" Grid.Column="0"
                             Header="Action"
                             PlaceholderText="e.g. deployment.created"
                             Text="{x:Bind ViewModel.ActionFilter, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                             AutomationProperties.Name="Filter by Action" />
                         <TextBox
-                            Grid.Row="0" Grid.Column="1"
                             Header="ActorId"
                             PlaceholderText="SID or username"
                             Text="{x:Bind ViewModel.ActorIdFilter, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                             AutomationProperties.Name="Filter by ActorId" />
                         <TextBox
-                            Grid.Row="0" Grid.Column="2"
                             Header="Result"
                             PlaceholderText="Success / Denied / Failed"
                             Text="{x:Bind ViewModel.ResultFilter, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                             AutomationProperties.Name="Filter by Result" />
 
                         <TextBox
-                            Grid.Row="1" Grid.Column="0"
                             Header="Target Object"
                             PlaceholderText="Device, asset, or object ID"
                             Text="{x:Bind ViewModel.TargetFilter, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                             AutomationProperties.Name="Filter by Target Object" />
                         <TextBox
-                            Grid.Row="1" Grid.Column="1"
                             Header="Correlation ID"
                             PlaceholderText="Filter current page by Correlation ID"
                             Text="{x:Bind ViewModel.CorrelationFilter, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                             AutomationProperties.Name="Filter by Correlation ID" />
-                        <StackPanel Grid.Row="1" Grid.Column="2" Spacing="4">
+                        <StackPanel Spacing="4">
                             <CheckBox
                                 Content="Filter Date Range (Local)"
                                 IsChecked="{x:Bind ViewModel.UseDateRangeFilter, Mode=TwoWay}"
@@ -424,7 +371,6 @@
                                 AutomationProperties.Name="Audit Filter From Date" />
                         </StackPanel>
                         <CalendarDatePicker
-                            Grid.Row="1" Grid.Column="3"
                             Header="To Date (Local)"
                             PlaceholderText="To Date"
                             Date="{x:Bind ViewModel.ToDateOffset, Mode=TwoWay}"
@@ -432,7 +378,7 @@
                             VerticalAlignment="Bottom"
                             HorizontalAlignment="Stretch"
                             AutomationProperties.Name="Audit Filter To Date" />
-                    </Grid>
+                    </ui:FlowPanel>
 
                     <Grid ColumnSpacing="12">
                         <Grid.ColumnDefinitions>
@@ -444,7 +390,7 @@
                             Text="{x:Bind ViewModel.PageSummaryText, Mode=OneWay}"
                             Style="{ThemeResource BodyStrongTextBlockStyle}"
                             VerticalAlignment="Center" />
-                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                        <ui:FlowPanel Grid.Column="1" Spacing="8">
                             <Button
                                 Content="Previous"
                                 Command="{x:Bind ViewModel.PreviousPageCommand}"
@@ -453,68 +399,72 @@
                                 Content="Next"
                                 Command="{x:Bind ViewModel.NextPageCommand}"
                                 AutomationProperties.Name="Next Audit Page" />
+                        </ui:FlowPanel>
+                    </Grid>
+
+                    <ScrollViewer x:Name="AuditTableViewport" HorizontalScrollMode="Enabled" HorizontalScrollBarVisibility="Auto" VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled">
+                        <StackPanel Width="{Binding ViewportWidth, ElementName=AuditTableViewport}" MinWidth="920" Spacing="8">
+                            <Grid
+                                Padding="8,6"
+                                ColumnSpacing="8"
+                                Background="{ThemeResource HiveSurfaceSubtleBrush}"
+                                CornerRadius="4">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="155" />
+                                    <ColumnDefinition Width="1.2*" />
+                                    <ColumnDefinition Width="1.1*" />
+                                    <ColumnDefinition Width="0.9*" />
+                                    <ColumnDefinition Width="1*" />
+                                    <ColumnDefinition Width="80" />
+                                    <ColumnDefinition Width="0" />
+                                    <ColumnDefinition Width="1*" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="Occurred (Local)" Style="{ThemeResource CaptionTextBlockStyle}" FontWeight="SemiBold" />
+                                <TextBlock Grid.Column="1" Text="Action" Style="{ThemeResource CaptionTextBlockStyle}" FontWeight="SemiBold" />
+                                <TextBlock Grid.Column="2" Text="ActorId" Style="{ThemeResource CaptionTextBlockStyle}" FontWeight="SemiBold" />
+                                <TextBlock Grid.Column="3" Text="ObjectType" Style="{ThemeResource CaptionTextBlockStyle}" FontWeight="SemiBold" />
+                                <TextBlock Grid.Column="4" Text="ObjectId" Style="{ThemeResource CaptionTextBlockStyle}" FontWeight="SemiBold" />
+                                <TextBlock Grid.Column="5" Text="Result" Style="{ThemeResource CaptionTextBlockStyle}" FontWeight="SemiBold" />
+                                <TextBlock Grid.Column="7" Text="CorrelationId" Style="{ThemeResource CaptionTextBlockStyle}" FontWeight="SemiBold" />
+                            </Grid>
+
+                            <TextBlock
+                                Text="No audit events match the current scope and filters."
+                                Visibility="{x:Bind ViewModel.EmptyAuditEventsVisibility, Mode=OneWay}"
+                                Foreground="{ThemeResource HiveTextSecondaryBrush}" />
+
+                            <ListView
+                                ItemsSource="{x:Bind ViewModel.AuditEvents, Mode=OneWay}"
+                                SelectedItem="{x:Bind ViewModel.SelectedAuditEvent, Mode=TwoWay}"
+                                SelectionMode="Single"
+                                MaxHeight="420"
+                                AutomationProperties.Name="Scoped Audit Events List">
+                                <ListView.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:AuditEventItemViewModel">
+                                        <Grid Padding="4,6" ColumnSpacing="8" AutomationProperties.Name="{x:Bind AccessibilityName}">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="155" />
+                                                <ColumnDefinition Width="1.2*" />
+                                                <ColumnDefinition Width="1.1*" />
+                                                <ColumnDefinition Width="0.9*" />
+                                                <ColumnDefinition Width="1*" />
+                                                <ColumnDefinition Width="80" />
+                                                <ColumnDefinition Width="0" />
+                                                <ColumnDefinition Width="1*" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Grid.Column="0" Text="{x:Bind OccurredAtLocalText}" ToolTipService.ToolTip="{x:Bind OccurredAtUtcText}" Style="{ThemeResource CaptionTextBlockStyle}" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Grid.Column="1" Text="{x:Bind Action}" Style="{ThemeResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Grid.Column="2" Text="{x:Bind ActorId}" Style="{ThemeResource CaptionTextBlockStyle}" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Grid.Column="3" Text="{x:Bind ObjectType}" Style="{ThemeResource CaptionTextBlockStyle}" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Grid.Column="4" Text="{x:Bind ObjectId}" Style="{ThemeResource CaptionTextBlockStyle}" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Grid.Column="5" Text="{x:Bind Result}" Style="{ThemeResource CaptionTextBlockStyle}" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Grid.Column="7" Text="{x:Bind CorrelationId}" Style="{ThemeResource CaptionTextBlockStyle}" TextTrimming="CharacterEllipsis" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </ListView.ItemTemplate>
+                            </ListView>
                         </StackPanel>
-                    </Grid>
-
-                    <Grid
-                        Padding="8,6"
-                        ColumnSpacing="8"
-                        Background="{ThemeResource HiveSurfaceSubtleBrush}"
-                        CornerRadius="4">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="155" />
-                            <ColumnDefinition Width="1.2*" />
-                            <ColumnDefinition Width="1.1*" />
-                            <ColumnDefinition Width="0.9*" />
-                            <ColumnDefinition Width="1*" />
-                            <ColumnDefinition Width="80" />
-                            <ColumnDefinition Width="0" />
-                            <ColumnDefinition Width="1*" />
-                        </Grid.ColumnDefinitions>
-                        <TextBlock Grid.Column="0" Text="Occurred (Local)" Style="{ThemeResource CaptionTextBlockStyle}" FontWeight="SemiBold" />
-                        <TextBlock Grid.Column="1" Text="Action" Style="{ThemeResource CaptionTextBlockStyle}" FontWeight="SemiBold" />
-                        <TextBlock Grid.Column="2" Text="ActorId" Style="{ThemeResource CaptionTextBlockStyle}" FontWeight="SemiBold" />
-                        <TextBlock Grid.Column="3" Text="ObjectType" Style="{ThemeResource CaptionTextBlockStyle}" FontWeight="SemiBold" />
-                        <TextBlock Grid.Column="4" Text="ObjectId" Style="{ThemeResource CaptionTextBlockStyle}" FontWeight="SemiBold" />
-                        <TextBlock Grid.Column="5" Text="Result" Style="{ThemeResource CaptionTextBlockStyle}" FontWeight="SemiBold" />
-                        <TextBlock Grid.Column="7" Text="CorrelationId" Style="{ThemeResource CaptionTextBlockStyle}" FontWeight="SemiBold" />
-                    </Grid>
-
-                    <TextBlock
-                        Text="No audit events match the current scope and filters."
-                        Visibility="{x:Bind ViewModel.EmptyAuditEventsVisibility, Mode=OneWay}"
-                        Foreground="{ThemeResource HiveTextSecondaryBrush}" />
-
-                    <ListView
-                        ItemsSource="{x:Bind ViewModel.AuditEvents, Mode=OneWay}"
-                        SelectedItem="{x:Bind ViewModel.SelectedAuditEvent, Mode=TwoWay}"
-                        SelectionMode="Single"
-                        MaxHeight="420"
-                        AutomationProperties.Name="Scoped Audit Events List">
-                        <ListView.ItemTemplate>
-                            <DataTemplate x:DataType="vm:AuditEventItemViewModel">
-                                <Grid Padding="4,6" ColumnSpacing="8" AutomationProperties.Name="{x:Bind AccessibilityName}">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="155" />
-                                        <ColumnDefinition Width="1.2*" />
-                                        <ColumnDefinition Width="1.1*" />
-                                        <ColumnDefinition Width="0.9*" />
-                                        <ColumnDefinition Width="1*" />
-                                        <ColumnDefinition Width="80" />
-                                        <ColumnDefinition Width="0" />
-                                        <ColumnDefinition Width="1*" />
-                                    </Grid.ColumnDefinitions>
-                                    <TextBlock Grid.Column="0" Text="{x:Bind OccurredAtLocalText}" ToolTipService.ToolTip="{x:Bind OccurredAtUtcText}" Style="{ThemeResource CaptionTextBlockStyle}" TextTrimming="CharacterEllipsis" />
-                                    <TextBlock Grid.Column="1" Text="{x:Bind Action}" Style="{ThemeResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" />
-                                    <TextBlock Grid.Column="2" Text="{x:Bind ActorId}" Style="{ThemeResource CaptionTextBlockStyle}" TextTrimming="CharacterEllipsis" />
-                                    <TextBlock Grid.Column="3" Text="{x:Bind ObjectType}" Style="{ThemeResource CaptionTextBlockStyle}" TextTrimming="CharacterEllipsis" />
-                                    <TextBlock Grid.Column="4" Text="{x:Bind ObjectId}" Style="{ThemeResource CaptionTextBlockStyle}" TextTrimming="CharacterEllipsis" />
-                                    <TextBlock Grid.Column="5" Text="{x:Bind Result}" Style="{ThemeResource CaptionTextBlockStyle}" TextTrimming="CharacterEllipsis" />
-                                    <TextBlock Grid.Column="7" Text="{x:Bind CorrelationId}" Style="{ThemeResource CaptionTextBlockStyle}" TextTrimming="CharacterEllipsis" />
-                                </Grid>
-                            </DataTemplate>
-                        </ListView.ItemTemplate>
-                    </ListView>
+                    </ScrollViewer>
 
                     <Border
                         Visibility="{x:Bind ViewModel.HasSelectedEventVisibility, Mode=OneWay}"

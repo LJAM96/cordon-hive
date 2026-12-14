@@ -11,6 +11,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Windows.Graphics;
+using Microsoft.UI.Xaml.Media.Animation;
 
 namespace Hive.App;
 
@@ -30,6 +31,9 @@ public sealed partial class MainWindow : Window
 
         AppTitleBar.Loaded += (_, _) => UpdateTitleBarLayoutAndPassthrough();
         AppTitleBar.SizeChanged += (_, _) => UpdateTitleBarLayoutAndPassthrough();
+        GlobalSearchBox.SizeChanged += (_, _) => QueueTitleBarHitTestUpdate();
+        AccountMenuButton.SizeChanged += (_, _) => QueueTitleBarHitTestUpdate();
+        NotificationsShortcutButton.SizeChanged += (_, _) => QueueTitleBarHitTestUpdate();
         AppWindow.Changed += (_, _) => UpdateTitleBarLayoutAndPassthrough();
         RootShellGrid.ActualThemeChanged += (_, _) => ApplyBackdropFallback();
 
@@ -40,7 +44,7 @@ public sealed partial class MainWindow : Window
             // Always navigate (even from Overview) so the page reloads with the new view's data.
             if (ResolvePageType(MainViewModel.PageKeys.Overview) is { } overview)
             {
-                ContentFrame.Navigate(overview);
+                NavigateFrame(overview, null);
                 ViewModel.SelectedPageKey = MainViewModel.PageKeys.Overview;
                 SyncSelectedNavItem(MainViewModel.PageKeys.Overview);
             }
@@ -201,6 +205,14 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    private void NavigateFrame(Type pageType, object? parameter)
+    {
+        NavigationTransitionInfo transition = AppThemeService.IsReducedMotionEffective(App.Settings)
+            ? new SuppressNavigationTransitionInfo()
+            : new EntranceNavigationTransitionInfo();
+        ContentFrame.Navigate(pageType, parameter, transition);
+    }
+
     public bool NavigateTo(string pageKey, object? parameter = null)
     {
         if (!ViewModel.CanNavigateTo(pageKey))
@@ -218,7 +230,7 @@ public sealed partial class MainWindow : Window
 
         if (ContentFrame.CurrentSourcePageType != pageType || parameter is not null)
         {
-            ContentFrame.Navigate(pageType, parameter);
+            NavigateFrame(pageType, parameter);
         }
 
         ViewModel.SelectedPageKey = pageKey;
@@ -325,15 +337,46 @@ public sealed partial class MainWindow : Window
                 : 138.0;
             RightTitleBarInsetColumn.Width = new GridLength(Math.Max(138.0, Math.Ceiling(rightInsetDip + 8.0)));
 
+            var compact = AppTitleBar.ActualWidth < 760;
+            ConnectionPill.Visibility = AppTitleBar.ActualWidth >= 940 ? Visibility.Visible : Visibility.Collapsed;
+            ProductName.Visibility = AppTitleBar.ActualWidth >= 560 ? Visibility.Visible : Visibility.Collapsed;
+            Grid.SetRow(GlobalSearchBox, compact ? 1 : 0);
+            Grid.SetColumn(GlobalSearchBox, compact ? 0 : 2);
+            Grid.SetColumnSpan(GlobalSearchBox, compact ? 7 : 1);
+            GlobalSearchBox.MaxWidth = compact ? double.PositiveInfinity : 420;
+            GlobalSearchBox.Margin = compact ? new Thickness(0, 0, 12, 8) : new Thickness(0);
             TitleBarSubtitleText.Visibility = AppTitleBar.ActualWidth >= 1120
                 ? Visibility.Visible
                 : Visibility.Collapsed;
 
-            if (AppTitleBar.XamlRoot is null)
-            {
-                return;
-            }
+            QueueTitleBarHitTestUpdate();
+        }
+        catch
+        {
+            // The native title bar can be unavailable during window initialization or shutdown.
+        }
+    }
 
+    private bool _titleBarHitTestQueued;
+
+    private void QueueTitleBarHitTestUpdate()
+    {
+        if (_titleBarHitTestQueued)
+            return;
+
+        _titleBarHitTestQueued = DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low,
+            UpdateTitleBarHitTest);
+    }
+
+    private void UpdateTitleBarHitTest()
+    {
+        _titleBarHitTestQueued = false;
+        if (AppTitleBar.XamlRoot is not { } root)
+            return;
+
+        try
+        {
+            var scale = root.RasterizationScale;
             var passthroughRects = new List<RectInt32>(4);
             AddElementPassthroughRect(GlobalSearchBox, scale, passthroughRects);
             AddElementPassthroughRect(NotificationsShortcutButton, scale, passthroughRects);
@@ -461,7 +504,8 @@ public sealed partial class MainWindow : Window
         MainViewModel.PageKeys.Resources => typeof(ResourcesPage),
         MainViewModel.PageKeys.Assets => typeof(AssetsPage),
         MainViewModel.PageKeys.Laboratory => typeof(LaboratoryPage),
-        MainViewModel.PageKeys.Software => typeof(SoftwarePage),
+        // The old Software page is part of Software Centre now.
+        MainViewModel.PageKeys.Software => typeof(SoftwareCentrePage),
         MainViewModel.PageKeys.SoftwareCentre => typeof(SoftwareCentrePage),
         MainViewModel.PageKeys.Quality => typeof(QualityPage),
         MainViewModel.PageKeys.Updates => typeof(UpdatesPage),

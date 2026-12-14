@@ -24,11 +24,11 @@ public sealed partial class NotificationsPage : Page
         await ViewModel.LoadCommand.ExecuteAsync(null);
     }
 
-    private async void MarkReadButton_Click(object sender, RoutedEventArgs e)
+    private async void UpdateButton_Click(object sender, RoutedEventArgs e)
     {
         if ((sender as FrameworkElement)?.Tag is NotificationItemViewModel item)
         {
-            await ViewModel.MarkReadAsync(item);
+            await ViewModel.UpdateToolAsync(item);
         }
     }
 

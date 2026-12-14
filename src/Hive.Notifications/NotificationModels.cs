@@ -98,14 +98,19 @@ public sealed record NotificationRecipientState(
             return false;
         }
 
+        // What each type asks of the user (and the buttons the app offers for it):
+        // Informational, Announcement and Maintenance are acknowledged; a required action is completed;
+        // a critical condition is both acknowledged and completed. A tool update is resolved when the user
+        // acknowledges its "installed" notice (or an admin completes it); "available" and "in progress" notices
+        // are replaced by the next status instead.
         return Type switch
         {
-            NotificationType.Informational => ReadAtUtc is null,
+            NotificationType.Informational => AcknowledgedAtUtc is null,
             NotificationType.Announcement => AcknowledgedAtUtc is null,
             NotificationType.RequiredAction => CompletedAtUtc is null,
-            NotificationType.SoftwareUpdate => CompletedAtUtc is null,
-            NotificationType.Maintenance => CompletedAtUtc is null,
-            NotificationType.CriticalCondition => CompletedAtUtc is null,
+            NotificationType.SoftwareUpdate => AcknowledgedAtUtc is null && CompletedAtUtc is null,
+            NotificationType.Maintenance => AcknowledgedAtUtc is null,
+            NotificationType.CriticalCondition => AcknowledgedAtUtc is null || CompletedAtUtc is null,
             _ => true
         };
     }

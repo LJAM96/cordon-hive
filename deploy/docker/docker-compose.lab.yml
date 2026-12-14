@@ -91,9 +91,13 @@ services:
       - internal_ca
       - lab_enrollment_key
     volumes:
-      - hive_artifacts:/var/lib/hive/artifacts
-      # Velopack release output from scripts/package-installer.ps1 (releases.win.json + *.nupkg).
-      - ${HIVE_UPDATES_DIR:-./updates}:/var/lib/hive/updates:ro
+      # Package store (tool installers, can be tens of GB). Defaults to a Docker volume; set HIVE_ARTIFACTS_DIR to a
+      # host path to keep packages on network storage, e.g. a CIFS mount owned by uid 1654 (mount-hive-packages.sh
+      # sets one up at /mnt/hive-packages).
+      - ${HIVE_ARTIFACTS_DIR:-hive_artifacts}:/var/lib/hive/artifacts
+      # Velopack release output (releases.win.json + *.nupkg). Writable: Administrators publish Hive updates from the
+      # app. The container user (uid 1654) needs write access, e.g. `setfacl -m u:1654:rwx,d:u:1654:rw <dir>`.
+      - ${HIVE_UPDATES_DIR:-./updates}:/var/lib/hive/updates
     read_only: true
     tmpfs:
       - /tmp:rw,noexec,nosuid,size=64m

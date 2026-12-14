@@ -245,6 +245,7 @@ impl<S: AgentStore + ?Sized> AgentIpcHandler<S> {
                 policy_revision: s.policy_revision,
                 protected_mode_active: s.protected_mode_active || runtime_protected,
                 pending_queue_count: pending_count,
+                pending_app_update_version: crate::updater::pending_version(),
             },
             None => IpcAgentStatusResponse {
                 device_id: None,
@@ -254,6 +255,7 @@ impl<S: AgentStore + ?Sized> AgentIpcHandler<S> {
                 policy_revision: 0,
                 protected_mode_active: runtime_protected,
                 pending_queue_count: pending_count,
+                pending_app_update_version: crate::updater::pending_version(),
             },
         };
         self.reply_ok(req, &resp)

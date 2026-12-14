@@ -404,6 +404,7 @@ public static partial class SoftwareEndpoints
         HttpContext context,
         ISoftwareRepository softwareRepository,
         IAuditRepository auditRepository,
+        SoftwareLibraryService library,
         TimeProvider timeProvider,
         CancellationToken cancellationToken)
     {
@@ -465,6 +466,9 @@ public static partial class SoftwareEndpoints
                     reason
                 })),
             cancellationToken);
+
+        // The withdrawn version moves to the tool's archive folder.
+        await library.OrganizeAsync(updated.ProductId, cancellationToken);
 
         return Results.Ok(ToReleaseDto(updated));
     }
@@ -1034,7 +1038,7 @@ public static partial class SoftwareEndpoints
             product.ProtectedProcessNames,
             product.CreatedAtUtc);
 
-    private static SoftwareReleaseDto ToReleaseDto(SoftwareRelease release) =>
+    internal static SoftwareReleaseDto ToReleaseDto(SoftwareRelease release) =>
         new(
             release.ReleaseId,
             release.ProductId,

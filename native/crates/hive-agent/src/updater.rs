@@ -17,6 +17,51 @@ use crate::config::AgentConfig;
 pub const PACKAGE_ID: &str = "CordonHive";
 const FEED_FILE: &str = "releases.win.json";
 const APP_IMAGE_NAME: &str = "Hive.App.exe";
+/// Written just before applying an update: which version, so the restarted agent reopens the app afterwards.
+const RELAUNCH_MARKER: &str = "relaunch-app.txt";
+/// How long an apply may take before the agent gives up waiting and reopens the app anyway.
+const RELAUNCH_WINDOW: std::time::Duration = std::time::Duration::from_secs(10 * 60);
+/// After this many failed applies of one version, stop asking the app to restart for it (it then applies the
+/// next time Hive is closed naturally, e.g. at logoff).
+const MAX_RESTART_ATTEMPTS: u32 = 3;
+
+static PENDING_VERSION: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+static ATTEMPTS: std::sync::Mutex<Option<(String, u32)>> = std::sync::Mutex::new(None);
+
+fn attempts_for(version: &str) -> u32 {
+    ATTEMPTS
+        .lock()
+        .ok()
+        .and_then(|a| a.as_ref().filter(|(v, _)| v == version).map(|(_, n)| *n))
+        .unwrap_or(0)
+}
+
+fn record_attempt(version: &str) {
+    if let Ok(mut slot) = ATTEMPTS.lock() {
+        let next = attempts_for_locked(slot.as_ref(), version) + 1;
+        *slot = Some((version.to_string(), next));
+    }
+}
+
+fn attempts_for_locked(slot: Option<&(String, u32)>, version: &str) -> u32 {
+    slot.filter(|(v, _)| v == version).map_or(0, |(_, n)| *n)
+}
+
+/// The downloaded update waiting for the app to close, if any (reported to the app over IPC).
+pub fn pending_version() -> Option<String> {
+    PENDING_VERSION.lock().ok().and_then(|v| v.clone())
+}
+
+/// True while an applied update still has to reopen the app (check again soon).
+pub fn relaunch_pending() -> bool {
+    staging_dir().join(RELAUNCH_MARKER).is_file()
+}
+
+fn set_pending_version(version: Option<String>) {
+    if let Ok(mut slot) = PENDING_VERSION.lock() {
+        *slot = version;
+    }
+}
 
 #[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "PascalCase")]
@@ -120,6 +165,7 @@ pub fn check_and_apply<T: AgentTransport + ?Sized>(
         return Ok(UpdateOutcome::Disabled);
     }
     let installed = installed_version(&root).ok_or("cannot read installed app version")?;
+    reopen_app_after_update(&root, installed);
     let thumbprint = config.certificate_thumbprint.as_deref();
     let api = config.api_base_url.trim();
 
@@ -129,6 +175,7 @@ pub fn check_and_apply<T: AgentTransport + ?Sized>(
     let feed: ReleaseFeed =
         serde_json::from_slice(&feed_bytes).map_err(|e| format!("update feed JSON: {e}"))?;
     let Some(asset) = select_update(&feed, installed) else {
+        set_pending_version(None);
         return Ok(UpdateOutcome::UpToDate);
     };
 
@@ -151,12 +198,53 @@ pub fn check_and_apply<T: AgentTransport + ?Sized>(
         tracing::info!(version = %asset.version, "app update downloaded and verified");
     }
 
-    if hive_windows::telemetry::is_process_running(APP_IMAGE_NAME) {
+    // Never restart the agent under a running tool install; try again on the next pass.
+    if crate::installs::install_active() {
+        set_pending_version(None);
         return Ok(UpdateOutcome::Staged(asset.version.clone()));
     }
 
+    if hive_windows::telemetry::is_process_running(APP_IMAGE_NAME) {
+        // The app sees this over IPC and restarts itself once nobody is in the middle of something.
+        let ask_app = attempts_for(&asset.version) < MAX_RESTART_ATTEMPTS;
+        set_pending_version(ask_app.then(|| asset.version.clone()));
+        return Ok(UpdateOutcome::Staged(asset.version.clone()));
+    }
+
+    let _ = std::fs::write(dir.join(RELAUNCH_MARKER), &asset.version);
+    set_pending_version(None);
+    record_attempt(&asset.version);
     spawn_detached_apply(&update_exe, &root, &package)?;
     Ok(UpdateOutcome::Applying(asset.version.clone()))
+}
+
+/// After an update has been applied (this agent was restarted by the package hook), reopen the Hive app on the
+/// desktops of everyone signed in, as the app would have been running for them before it closed to update.
+fn reopen_app_after_update(root: &Path, installed: (u64, u64, u64)) {
+    let marker = staging_dir().join(RELAUNCH_MARKER);
+    let Ok(text) = std::fs::read_to_string(&marker) else {
+        return;
+    };
+    let fresh = std::fs::metadata(&marker)
+        .and_then(|m| m.modified())
+        .ok()
+        .and_then(|t| t.elapsed().ok())
+        .is_some_and(|age| age < RELAUNCH_WINDOW);
+    let applied = parse_version(&text).is_some_and(|v| v <= installed);
+    if !applied && fresh {
+        // Still applying; try again on the next pass.
+        return;
+    }
+    let _ = std::fs::remove_file(&marker);
+    // Reopen Hive either way: after a successful update, or because applying it failed and Hive must not stay
+    // closed for the people who had it open.
+    let exe = root.join("current").join(APP_IMAGE_NAME);
+    let sessions = hive_windows::user_sessions::launch_in_active_sessions(&exe, "--background");
+    if applied {
+        tracing::info!(version = %text.trim(), ?sessions, "reopened Hive after updating it");
+    } else {
+        tracing::warn!(version = %text.trim(), ?sessions, "Hive update did not apply in time; reopened the current version");
+    }
 }
 
 /// Starts `Update.exe apply` outside this service's process tree: the package's update hook stops and

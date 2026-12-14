@@ -37,5 +37,8 @@
     <EmbeddedResource Include="Migrations\0019_Benchmarks.sql" />
     <EmbeddedResource Include="Migrations\0020_DeviceIdentity.sql" />
     <EmbeddedResource Include="Migrations\0021_SoftwareUpdatePolicy.sql" />
+    <EmbeddedResource Include="Migrations\0022_SoftwareReleaseInstallOptions.sql" />
+    <EmbeddedResource Include="Migrations\0023_PortableInstallOptions.sql" />
+    <EmbeddedResource Include="Migrations\0024_UserAccessOverrides.sql" />
   </ItemGroup>
 </Project>

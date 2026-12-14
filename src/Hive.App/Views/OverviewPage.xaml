@@ -6,7 +6,7 @@
     xmlns:vm="using:Hive.App.ViewModels">
 
     <ScrollViewer>
-        <StackPanel Spacing="16" Padding="0,0,12,24">
+        <StackPanel Spacing="16" Padding="0,0,0,24">
             <ui:PageHeader
                 Title="Overview"
                 Subtitle="{x:Bind ViewModel.LastRefreshedLocalText, Mode=OneWay}">
@@ -31,19 +31,9 @@
 
             <!-- Supervisor / Admin / Auditor Fleet Overview -->
             <StackPanel Spacing="16" Visibility="{x:Bind ViewModel.SupervisorVisibility, Mode=OneWay}">
-                <Grid ColumnSpacing="10" RowSpacing="10">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                    </Grid.RowDefinitions>
+                <ui:FlowPanel MinimumItemWidth="215" MaximumColumns="5" Spacing="10">
 
                     <ui:MetricCard
-                        Grid.Row="0" Grid.Column="0"
                         Label="Enrolled Workstations"
                         Value="{x:Bind ViewModel.EnrolledValue, Mode=OneWay}"
                         Detail="{x:Bind ViewModel.EnrolledDetail, Mode=OneWay}"
@@ -53,7 +43,6 @@
                         Clicked="MetricCard_Clicked" />
 
                     <ui:MetricCard
-                        Grid.Row="0" Grid.Column="1" Grid.ColumnSpan="2"
                         Label="Online / Connectivity"
                         Value="{x:Bind ViewModel.ConnectivitySummaryValue, Mode=OneWay}"
                         Detail="{x:Bind ViewModel.ConnectivityDetail, Mode=OneWay}"
@@ -64,7 +53,6 @@
 
 
                     <ui:MetricCard
-                        Grid.Row="1" Grid.Column="0"
                         Label="Software Compliance"
                         Value="{x:Bind ViewModel.ComplianceValue, Mode=OneWay}"
                         Detail="{x:Bind ViewModel.ComplianceDetail, Mode=OneWay}"
@@ -74,7 +62,6 @@
                         Clicked="MetricCard_Clicked" />
 
                     <ui:MetricCard
-                        Grid.Row="1" Grid.Column="1"
                         Label="Storage Warnings"
                         Value="{x:Bind ViewModel.StorageWarningsValue, Mode=OneWay}"
                         Detail="{x:Bind ViewModel.StorageWarningsDetail, Mode=OneWay}"
@@ -84,7 +71,6 @@
                         Clicked="MetricCard_Clicked" />
 
                     <ui:MetricCard
-                        Grid.Row="1" Grid.Column="2"
                         Label="Alerts &amp; Open Tickets"
                         Value="{x:Bind ViewModel.AlertsTicketsValue, Mode=OneWay}"
                         Detail="{x:Bind ViewModel.AlertsTicketsDetail, Mode=OneWay}"
@@ -92,15 +78,11 @@
                         IsClickable="True"
                         NavigationTag="Notifications"
                         Clicked="MetricCard_Clicked" />
-                </Grid>
+                </ui:FlowPanel>
 
-                <Grid ColumnSpacing="14">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="1.2*" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
+                <ui:FlowPanel MinimumItemWidth="365" MaximumColumns="2" Spacing="10">
 
-                    <StackPanel Grid.Column="0" Spacing="10">
+                    <StackPanel Spacing="10">
                         <TextBlock Text="Telemetry Trend (Gap-Preserving)" Style="{StaticResource HiveSectionHeadingTextBlockStyle}" />
                         <ui:ResourceSparkChart
                             Title="CPU Utilisation (%)"
@@ -116,7 +98,7 @@
                             Values="{x:Bind ViewModel.RamTrendValues, Mode=OneWay}" />
                     </StackPanel>
 
-                    <Border Grid.Column="1" Style="{StaticResource HiveCardBorderStyle}">
+                    <Border Style="{StaticResource HiveCardBorderStyle}">
                         <StackPanel Spacing="10">
                             <TextBlock Text="Requires Attention" Style="{StaticResource HiveSectionHeadingTextBlockStyle}" />
                             <TextBlock
@@ -154,21 +136,14 @@
                             </ListView>
                         </StackPanel>
                     </Border>
-                </Grid>
+                </ui:FlowPanel>
             </StackPanel>
 
             <!-- Examiner Workstation-Scoped Overview -->
             <StackPanel Spacing="16" Visibility="{x:Bind ViewModel.ExaminerVisibility, Mode=OneWay}">
-                <Grid ColumnSpacing="10">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
+                <ui:FlowPanel MinimumItemWidth="165" MaximumColumns="4" Spacing="10">
 
                     <ui:MetricCard
-                        Grid.Column="0"
                         Label="Assigned / Local Host"
                         Value="{x:Bind ViewModel.ExaminerHostLabel, Mode=OneWay}"
                         Detail="{x:Bind ViewModel.ExaminerConnectivityLabel, Mode=OneWay}"
@@ -178,7 +153,6 @@
                         Clicked="MetricCard_Clicked" />
 
                     <ui:MetricCard
-                        Grid.Column="1"
                         Label="CPU Utilisation"
                         Value="{x:Bind ViewModel.ExaminerCpuValue, Mode=OneWay}"
                         Tone="Accent"
@@ -187,7 +161,6 @@
                         Clicked="MetricCard_Clicked" />
 
                     <ui:MetricCard
-                        Grid.Column="2"
                         Label="RAM Utilisation"
                         Value="{x:Bind ViewModel.ExaminerRamValue, Mode=OneWay}"
                         Tone="Healthy"
@@ -196,14 +169,13 @@
                         Clicked="MetricCard_Clicked" />
 
                     <ui:MetricCard
-                        Grid.Column="3"
                         Label="My Action Queue"
                         Value="{x:Bind ViewModel.ExaminerActionsValue, Mode=OneWay}"
                         Tone="Neutral"
                         IsClickable="True"
                         NavigationTag="Notifications"
                         Clicked="MetricCard_Clicked" />
-                </Grid>
+                </ui:FlowPanel>
 
                 <ui:ResourceSparkChart
                     Title="My Workstation CPU Trend (%)"

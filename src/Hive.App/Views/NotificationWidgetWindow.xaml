@@ -68,14 +68,19 @@
                     Padding="8,4"
                     CornerRadius="4"
                     Background="{ThemeResource HiveWarningSurfaceBrush}">
-                    <StackPanel Orientation="Horizontal" Spacing="6">
+                    <Grid ColumnSpacing="6">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
                         <FontIcon Glyph="&#xE7BA;" FontSize="12" />
                         <TextBlock
+                            Grid.Column="1"
                             x:Name="FlyoutWarningText"
                             Text="Connection offline or stale — showing cached count"
                             Style="{ThemeResource CaptionTextBlockStyle}"
                             TextWrapping="Wrap" />
-                    </StackPanel>
+                    </Grid>
                 </Border>
 
                 <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">

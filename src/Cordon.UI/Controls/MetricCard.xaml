@@ -18,10 +18,12 @@
             <StackPanel Spacing="4">
                 <TextBlock
                     x:Name="BtnLabelText"
+                    TextWrapping="Wrap"
                     Style="{ThemeResource CaptionTextBlockStyle}"
                     Foreground="{ThemeResource HiveTextSecondaryBrush}" />
                 <TextBlock
                     x:Name="BtnValueText"
+                    TextWrapping="Wrap"
                     Style="{ThemeResource TitleTextBlockStyle}" />
                 <TextBlock
                     x:Name="BtnDetailText"
@@ -41,10 +43,12 @@
             <StackPanel Spacing="4">
                 <TextBlock
                     x:Name="StaticLabelText"
+                    TextWrapping="Wrap"
                     Style="{ThemeResource CaptionTextBlockStyle}"
                     Foreground="{ThemeResource HiveTextSecondaryBrush}" />
                 <TextBlock
                     x:Name="StaticValueText"
+                    TextWrapping="Wrap"
                     Style="{ThemeResource TitleTextBlockStyle}" />
                 <TextBlock
                     x:Name="StaticDetailText"

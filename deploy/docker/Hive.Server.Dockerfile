@@ -35,6 +35,11 @@ RUN apt-get update \
 
 COPY --from=build /app/publish ./
 
+# Package store and update feed must be writable by the app user. A new named volume takes this ownership from the
+# image the first time it is mounted.
+RUN mkdir -p /var/lib/hive/artifacts /var/lib/hive/updates \
+    && chown -R $APP_UID:$APP_UID /var/lib/hive
+
 # Non-root execution (standard ASP.NET Core 10 app UID 1654)
 USER $APP_UID
 

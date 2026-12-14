@@ -55,6 +55,9 @@ pub struct AgentConfig {
     /// `remote_desktop_user_sids` in the local Remote Desktop Users group. Written by the lab installer.
     pub configure_remote_desktop: bool,
     pub remote_desktop_user_sids: Vec<String>,
+    /// Accounts an earlier package put in Remote Desktop Users that are no longer listed; the agent removes them.
+    /// Written by the lab installer when an update drops an account from `remote_desktop_user_sids`.
+    pub remote_desktop_revoke_sids: Vec<String>,
     pub remote_desktop_allowed_addresses: String,
     /// Arm wired adapters for magic-packet wake (no adapter restart), disable Fast Startup, and report the
     /// wake capability to the server.
@@ -102,6 +105,7 @@ impl Default for AgentConfig {
             trusted_release_signing_key_id: None,
             configure_remote_desktop: false,
             remote_desktop_user_sids: Vec::new(),
+            remote_desktop_revoke_sids: Vec::new(),
             remote_desktop_allowed_addresses: DEFAULT_REMOTE_DESKTOP_ADDRESSES.to_string(),
             configure_wake_on_lan: false,
             user_pipe_name: USER_PIPE_NAME.to_string(),
@@ -146,6 +150,7 @@ impl From<AgentOptionsDto> for AgentConfig {
             trusted_release_signing_key_id: None,
             configure_remote_desktop: false,
             remote_desktop_user_sids: Vec::new(),
+            remote_desktop_revoke_sids: Vec::new(),
             remote_desktop_allowed_addresses: DEFAULT_REMOTE_DESKTOP_ADDRESSES.to_string(),
             configure_wake_on_lan: false,
             user_pipe_name: dto.user_pipe_name,
@@ -496,14 +501,15 @@ mod tests {
         let path = dir.path().join("appsettings.json");
         std::fs::write(
             &path,
-            r#"{"Agent":{"ConfigureRemoteDesktop":true,"RemoteDesktopUserSids":["S-1-5-21-1-2-3-1143"],"ConfigureWakeOnLan":true,"EnableWakeRelay":true}}"#,
+            r#"{"Agent":{"ConfigureRemoteDesktop":true,"RemoteDesktopUserSids":["S-1-5-21-1-2-3-1347"],"RemoteDesktopRevokeSids":["S-1-5-21-1-2-3-1143"],"ConfigureWakeOnLan":true,"EnableWakeRelay":true}}"#,
         )
         .unwrap();
 
         let cfg = AgentConfig::load_with_paths(&[path], &|_| None).unwrap();
 
         assert!(cfg.configure_remote_desktop && cfg.configure_wake_on_lan && cfg.enable_wake_relay);
-        assert_eq!(cfg.remote_desktop_user_sids, vec!["S-1-5-21-1-2-3-1143"]);
+        assert_eq!(cfg.remote_desktop_user_sids, vec!["S-1-5-21-1-2-3-1347"]);
+        assert_eq!(cfg.remote_desktop_revoke_sids, vec!["S-1-5-21-1-2-3-1143"]);
         assert_eq!(
             cfg.remote_desktop_allowed_addresses,
             DEFAULT_REMOTE_DESKTOP_ADDRESSES

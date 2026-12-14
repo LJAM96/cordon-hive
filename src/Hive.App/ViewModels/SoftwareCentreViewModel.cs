@@ -1,169 +1,213 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Cordon.UI.Controls;
 using Hive.App.Services;
 using Hive.Contracts;
-using Hive.Domain.Identity;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
 namespace Hive.App.ViewModels;
 
-public sealed class SoftwareCentreProductItemViewModel
+/// <summary>One approved tool and where it stands on this PC.</summary>
+public sealed class SoftwareCatalogueItemViewModel
 {
-    public SoftwareCentreProductItemViewModel(SoftwareCentreCatalogEntryDto dto)
+    public SoftwareCatalogueItemViewModel(SoftwareCatalogueItemDto dto, bool hasDevice)
     {
         Dto = dto;
         ProductId = dto.ProductId;
         Name = dto.Name;
         Publisher = dto.Publisher;
-        Category = dto.Category;
-        Description = dto.Description;
-        InstalledVersionDisplay = string.IsNullOrWhiteSpace(dto.InstalledVersionRaw) ? "Not installed" : dto.InstalledVersionRaw;
-        ComplianceStatusDisplay = string.IsNullOrWhiteSpace(dto.ComplianceStatus) ? "Unknown" : dto.ComplianceStatus;
-        LicenceSummary = dto.LicenceEntitlementLimit is int limit
-            ? $"Licences: {dto.LicenceEntitlementUsed}/{limit}"
-            : "Licences: Unrestricted";
-        AccessModeBadge = dto.SelfServiceEnabled ? "Self-Service" : "Approval Required";
-        Subtitle = $"{Publisher} · {Category} · {AccessModeBadge} · Installed: {InstalledVersionDisplay}";
+        Description = string.IsNullOrWhiteSpace(dto.Description) ? null : dto.Description.Trim();
+        ApprovedVersion = dto.ApprovedVersion;
+        InstalledVersionText = dto.InstalledVersion ?? (dto.State == "Unknown" ? "Not reported yet" : "Not installed");
+        ReleasedText = dto.ReleasedAtUtc is { } released ? released.ToLocalTime().ToString("d MMM yyyy") : "Unknown";
+        ReleaseNotes = string.IsNullOrWhiteSpace(dto.ReleaseNotes) ? "No release notes for this version." : dto.ReleaseNotes;
+        IsBusy = dto.ActiveAction is not null;
+        PolicyText = dto.UpdatePolicy == "ForceUpdate"
+            ? "Updates install automatically once the tool is closed."
+            : "You choose when to update.";
+
+        var installed = dto.State is "UpToDate" or "UpdateAvailable" or "Newer" or "PendingRestart";
+        var canAct = hasDevice && !IsBusy;
+        ShowInstall = canAct && dto.State == "NotInstalled" && dto.Installable;
+        ShowUpdate = canAct && dto.State == "UpdateAvailable" && dto.Installable;
+        ShowReinstall = canAct && installed && dto.Installable;
+        ShowUninstall = canAct && installed;
+
+        (StatusText, StatusTone, StatusGlyph) = IsBusy
+            ? (ActiveText(dto), UiTone.Accent, "")
+            : dto.State switch
+            {
+                "UpToDate" => ("Up to date", UiTone.Healthy, ""),
+                "UpdateAvailable" => ($"Update to {dto.ApprovedVersion}", UiTone.Warning, ""),
+                "Newer" => ("Newer than approved", UiTone.Warning, ""),
+                "PendingRestart" => ("Restart to finish", UiTone.Warning, ""),
+                "NotInstalled" => ("Not installed", UiTone.Neutral, ""),
+                _ => ("Waiting for this PC", UiTone.Neutral, "")
+            };
+
+        DetailStatus = IsBusy
+            ? dto.ActiveMessage ?? ActiveText(dto)
+            : dto.State switch
+            {
+                "UpToDate" => $"{dto.Name} {dto.InstalledVersion} is the approved version.",
+                "UpdateAvailable" => $"{dto.InstalledVersion} is installed; {dto.ApprovedVersion} is approved.",
+                "Newer" => $"{dto.InstalledVersion} is newer than the approved {dto.ApprovedVersion}.",
+                "PendingRestart" => "Installed; Windows finishes it when this PC restarts.",
+                "NotInstalled" => dto.Installable
+                    ? $"Not installed. {dto.ApprovedVersion} can be installed from here."
+                    : "Not installed. No installer has been added to Hive for this version yet.",
+                _ => "This PC hasn't reported its installed software to Hive yet."
+            };
+        LastResultText = dto.LastActionResult is null
+            ? null
+            : $"{dto.LastActionResult} ({dto.LastActionAtUtc?.ToLocalTime():g})";
     }
 
-    public SoftwareCentreCatalogEntryDto Dto { get; }
+    private static string ActiveText(SoftwareCatalogueItemDto dto)
+    {
+        var doing = dto.ActiveAction switch
+        {
+            "Uninstall" => "Uninstalling",
+            "Reinstall" => "Reinstalling",
+            "Rollback" => "Rolling back",
+            "Update" => "Updating",
+            _ => "Installing"
+        };
+        return dto.ActiveStatus switch
+        {
+            "Pending" or "Staged" => $"{doing}: queued",
+            "Downloading" => $"{doing}: downloading",
+            "Deferred" => $"{doing}: waiting for {dto.Name} to close",
+            "Verifying" or "Unknown" => $"{doing}: checking",
+            "PendingReboot" => $"{doing}: restart to finish",
+            _ => $"{doing}…"
+        };
+    }
+
+    public SoftwareCatalogueItemDto Dto { get; }
     public Guid ProductId { get; }
     public string Name { get; }
     public string Publisher { get; }
-    public string Category { get; }
-    public string Description { get; }
-    public string InstalledVersionDisplay { get; }
-    public string ComplianceStatusDisplay { get; }
-    public string LicenceSummary { get; }
-    public string AccessModeBadge { get; }
-    public string Subtitle { get; }
+    public string? Description { get; }
+    public string ApprovedVersion { get; }
+    public string InstalledVersionText { get; }
+    public string ReleasedText { get; }
+    public string ReleaseNotes { get; }
+    public string PolicyText { get; }
+    public bool IsBusy { get; }
+    public bool ShowInstall { get; }
+    public bool ShowUpdate { get; }
+    public bool ShowReinstall { get; }
+    public bool ShowUninstall { get; }
+    public string StatusText { get; }
+    public UiTone StatusTone { get; }
+    public string StatusGlyph { get; }
+    public string DetailStatus { get; }
+    public string? LastResultText { get; }
+    public Visibility BusyVisibility => IsBusy ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility DescriptionVisibility => Description is null ? Visibility.Collapsed : Visibility.Visible;
+    public Visibility LastResultVisibility => LastResultText is null ? Visibility.Collapsed : Visibility.Visible;
+    public Visibility InstallVisibility => ShowInstall ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility UpdateVisibility => ShowUpdate ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility ReinstallVisibility => ShowReinstall ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility UninstallVisibility => ShowUninstall ? Visibility.Visible : Visibility.Collapsed;
 }
 
-public sealed class SoftwareCentreReleaseItemViewModel
+/// <summary>Where the selected tool stands on one lab PC (administrators).</summary>
+public sealed class SoftwareMachineItemViewModel
 {
-    public SoftwareCentreReleaseItemViewModel(SoftwareCentreReleaseViewDto dto)
+    public SoftwareMachineItemViewModel(SoftwareProductMachineDto dto)
     {
-        Dto = dto;
-        ReleaseId = dto.ReleaseId;
-        VersionRaw = dto.VersionRaw;
-        ApprovalState = dto.ApprovalState;
-        EligibilityHeadline = dto.IsEligibleForSelfService
-            ? "Eligible (Self-Service)"
-            : $"Status: {dto.IneligibilityReasonCode}";
-        ReleaseNotesPlain = string.IsNullOrWhiteSpace(dto.ReleaseNotesPlain)
-            ? "No plain-text release notes provided."
-            : dto.ReleaseNotesPlain;
-        DetailsLine =
-            $"Installer: {dto.InstallerType} · Size: {FormatBytes(dto.PackageSizeBytes)} · Validation: {dto.ValidationReference}" +
-            (dto.DependencyReleaseIds.Count > 0 ? $" · {dto.DependencyReleaseIds.Count} dependencies" : string.Empty) +
-            (dto.IsHistorical ? " · Historical" : " · Current");
+        Hostname = dto.Hostname;
+        VersionText = dto.InstalledVersion ?? (dto.State == "Unknown" ? "Not reported" : "Not installed");
+        InstalledAtText = dto.InstalledAtUtc is { } at ? at.ToLocalTime().ToString("d MMM yyyy HH:mm") : "—";
+        (StatusText, StatusTone, StatusGlyph) = dto.ActiveAction is { } action
+            ? ($"{action}: {dto.ActiveStatus}", UiTone.Accent, "")
+            : dto.State switch
+            {
+                "UpToDate" => ("Compliant", UiTone.Healthy, ""),
+                "UpdateAvailable" => ("Out of date", UiTone.Warning, ""),
+                "Newer" => ("Newer than approved", UiTone.Warning, ""),
+                "PendingRestart" => ("Restart pending", UiTone.Warning, ""),
+                "NotInstalled" => ("Not installed", UiTone.Neutral, ""),
+                _ => ("Unknown", UiTone.Neutral, "")
+            };
     }
 
-    public SoftwareCentreReleaseViewDto Dto { get; }
-    public Guid ReleaseId { get; }
-    public string VersionRaw { get; }
-    public string ApprovalState { get; }
-    public string EligibilityHeadline { get; }
-    public string ReleaseNotesPlain { get; }
-    public string DetailsLine { get; }
-
-    private static string FormatBytes(long bytes)
-    {
-        if (bytes <= 0) return "0 B";
-        if (bytes < 1024) return $"{bytes} B";
-        if (bytes < 1024 * 1024) return $"{bytes / 1024.0:F1} KiB";
-        return $"{bytes / (1024.0 * 1024.0):F1} MiB";
-    }
+    public string Hostname { get; }
+    public string VersionText { get; }
+    public string InstalledAtText { get; }
+    public string StatusText { get; }
+    public UiTone StatusTone { get; }
+    public string StatusGlyph { get; }
 }
 
-public sealed class SoftwareCentreRequestItemViewModel
-{
-    public SoftwareCentreRequestItemViewModel(SoftwareCentreRequestDto dto)
-    {
-        Dto = dto;
-        RequestId = dto.RequestId;
-        Summary = $"{dto.Kind} · {dto.State} · {dto.ReasonCode}";
-        DetailLine = string.IsNullOrWhiteSpace(dto.Message)
-            ? $"Updated {dto.UpdatedAtUtc.ToLocalTime():g}"
-            : $"{dto.Message} ({dto.UpdatedAtUtc.ToLocalTime():g})";
-    }
-
-    public SoftwareCentreRequestDto Dto { get; }
-    public Guid RequestId { get; }
-    public string Summary { get; }
-    public string DetailLine { get; }
-}
-
-public sealed class SoftwareCentreHistoryItemViewModel
-{
-    public SoftwareCentreHistoryItemViewModel(SoftwareCentreHistoryEntryDto dto)
-    {
-        Summary = $"{dto.Action} ({dto.State}) · {dto.ReasonCode}";
-        TimestampAndActor = $"{dto.OccurredAtUtc.ToLocalTime():g} · {dto.ActorSid}";
-        Message = dto.Message ?? string.Empty;
-    }
-
-    public string Summary { get; }
-    public string TimestampAndActor { get; }
-    public string Message { get; }
-}
-
+/// <summary>
+/// Software Centre: the approved tools, each with this PC's installed version and Install / Update / Reinstall /
+/// Uninstall. Administrators also get each tool's Manage menu and where it stands on every PC.
+/// </summary>
 public sealed partial class SoftwareCentreViewModel : ObservableObject, IAuthStateResettable
 {
     private readonly HiveApiClient _apiClient;
     private readonly MainViewModel _mainViewModel;
-    private readonly List<SoftwareCentreProductItemViewModel> _allProducts = [];
-    private bool _suppressAutoFilter;
+    private bool _polling;
 
-    public ObservableCollection<DeviceSummaryDto> Devices { get; } = [];
-    public ObservableCollection<string> Categories { get; } = ["All"];
-    public ObservableCollection<SoftwareCentreProductItemViewModel> Products { get; } = [];
-    public ObservableCollection<SoftwareCentreReleaseItemViewModel> SelectedProductReleases { get; } = [];
-    public ObservableCollection<MaintenanceWindowDto> MaintenanceWindows { get; } = [];
-    public ObservableCollection<SoftwareCentreRequestItemViewModel> Requests { get; } = [];
-    public ObservableCollection<SoftwareCentreHistoryItemViewModel> History { get; } = [];
+    public SoftwareCentreViewModel(HiveApiClient apiClient, MainViewModel mainViewModel)
+    {
+        _apiClient = apiClient;
+        _mainViewModel = mainViewModel;
+    }
 
-    public IReadOnlyList<string> DeferDurationOptions { get; } = new[] { "+1h", "+2h", "+4h", "+8h" };
+    public ObservableCollection<SoftwareCatalogueItemViewModel> Items { get; } = [];
+    public ObservableCollection<SoftwareMachineItemViewModel> Machines { get; } = [];
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsNotBusy))]
     [NotifyPropertyChangedFor(nameof(LoadingVisibility))]
-    [NotifyPropertyChangedFor(nameof(CanActOnSelectedRequest))]
     public partial bool IsBusy { get; set; }
 
     public bool IsNotBusy => !IsBusy;
 
-    // Skeleton only until the first load completes; later refreshes keep the current content on screen
-    // instead of inserting the skeleton above it (which shifted the layout and read as flashing).
-    private bool _hasCompletedInitialLoad;
-    private bool IsInitialLoad => IsBusy && !_hasCompletedInitialLoad;
-    public Visibility LoadingVisibility => IsInitialLoad ? Visibility.Visible : Visibility.Collapsed;
-
-    partial void OnIsBusyChanged(bool value)
-    {
-        if (!value)
-        {
-            _hasCompletedInitialLoad = true;
-        }
-    }
+    private bool _hasLoaded;
+    public Visibility LoadingVisibility => IsBusy && !_hasLoaded ? Visibility.Visible : Visibility.Collapsed;
 
     public bool ReduceMotion => AppThemeService.IsReducedMotionEffective(App.Settings);
 
-    public bool CanActOnSelectedRequest => !IsBusy && SelectedRequest is not null;
+    /// <summary>This PC in Hive, or null when it isn't enrolled (or not one the user may manage).</summary>
+    [ObservableProperty]
+    public partial Guid? DeviceId { get; set; }
 
     [ObservableProperty]
-    public partial Visibility EmptyCatalogVisibility { get; set; } = Visibility.Visible;
+    public partial string Subtitle { get; set; } = "Approved tools for this PC.";
 
     [ObservableProperty]
-    public partial bool IsTargetProtected { get; set; }
+    [NotifyPropertyChangedFor(nameof(AdminVisibility))]
+    [NotifyPropertyChangedFor(nameof(SuggestVisibility))]
+    public partial bool CanManage { get; set; }
+
+    /// <summary>Users who don't manage the catalogue can still put forward a new version for an administrator to approve.</summary>
+    public Visibility SuggestVisibility => CanManage ? Visibility.Collapsed : Visibility.Visible;
+
+    public Visibility AdminVisibility => CanManage ? Visibility.Visible : Visibility.Collapsed;
 
     [ObservableProperty]
-    public partial string TargetProtectionMessage { get; set; } = string.Empty;
+    [NotifyPropertyChangedFor(nameof(EmptyVisibility))]
+    public partial bool HasItems { get; set; }
+
+    public Visibility EmptyVisibility => HasItems || !_hasLoaded ? Visibility.Collapsed : Visibility.Visible;
 
     [ObservableProperty]
-    public partial string SelectedDeferDuration { get; set; } = "+2h";
+    [NotifyPropertyChangedFor(nameof(DetailVisibility))]
+    [NotifyPropertyChangedFor(nameof(NoSelectionVisibility))]
+    public partial SoftwareCatalogueItemViewModel? SelectedItem { get; set; }
+
+    public Visibility DetailVisibility => SelectedItem is null ? Visibility.Collapsed : Visibility.Visible;
+    public Visibility NoSelectionVisibility => SelectedItem is null ? Visibility.Visible : Visibility.Collapsed;
+
+    [ObservableProperty]
+    public partial string MachinesStatus { get; set; } = string.Empty;
 
     [ObservableProperty]
     public partial bool IsFeedbackOpen { get; set; }
@@ -177,89 +221,17 @@ public sealed partial class SoftwareCentreViewModel : ObservableObject, IAuthSta
     [ObservableProperty]
     public partial string FeedbackMessage { get; set; } = string.Empty;
 
-    [ObservableProperty]
-    public partial string FeatureBannerText { get; set; } = "Self-service execution status unknown.";
-
-    [ObservableProperty]
-    public partial string SearchText { get; set; } = string.Empty;
-
-    [ObservableProperty]
-    public partial string SelectedCategory { get; set; } = "All";
-
-    [ObservableProperty]
-    public partial DeviceSummaryDto? SelectedDevice { get; set; }
-
-    [ObservableProperty]
-    public partial SoftwareCentreProductItemViewModel? SelectedProduct { get; set; }
-
-    [ObservableProperty]
-    public partial SoftwareCentreReleaseItemViewModel? SelectedRelease { get; set; }
-
-    [ObservableProperty]
-    public partial MaintenanceWindowDto? SelectedMaintenanceWindow { get; set; }
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CanActOnSelectedRequest))]
-    public partial SoftwareCentreRequestItemViewModel? SelectedRequest { get; set; }
-
-    [ObservableProperty]
-    public partial string DeferReasonText { get; set; } = string.Empty;
-
-    [ObservableProperty]
-    public partial string RollbackMigrationNotesText { get; set; } = string.Empty;
-
-    [ObservableProperty]
-    public partial Visibility ApproverControlsVisibility { get; set; } = Visibility.Collapsed;
-
-    [ObservableProperty]
-    public partial Visibility RollbackControlsVisibility { get; set; } = Visibility.Collapsed;
-
-    public SoftwareCentreViewModel(HiveApiClient apiClient, MainViewModel mainViewModel)
+    partial void OnSelectedItemChanged(SoftwareCatalogueItemViewModel? value)
     {
-        _apiClient = apiClient;
-        _mainViewModel = mainViewModel;
-    }
-
-    partial void OnSelectedDeviceChanged(DeviceSummaryDto? value)
-    {
-        UpdateTargetProtectionBanner(value);
-        if (!_suppressAutoFilter && !IsBusy && value is not null)
+        if (CanManage && value is not null)
         {
-            _ = ReloadDeviceScopedAsync(value.DeviceId);
+            _ = LoadMachinesAsync(value.ProductId);
         }
-    }
-
-    partial void OnSearchTextChanged(string value)
-    {
-        if (!_suppressAutoFilter)
+        else
         {
-            ApplyCatalogFilters();
+            Machines.Clear();
+            MachinesStatus = string.Empty;
         }
-    }
-
-    partial void OnSelectedCategoryChanged(string value)
-    {
-        if (!_suppressAutoFilter)
-        {
-            ApplyCatalogFilters();
-        }
-    }
-
-    partial void OnSelectedProductChanged(SoftwareCentreProductItemViewModel? value)
-    {
-        SelectedProductReleases.Clear();
-        if (value is null)
-        {
-            SelectedRelease = null;
-            return;
-        }
-
-        foreach (var rel in value.Dto.Releases)
-        {
-            SelectedProductReleases.Add(new SoftwareCentreReleaseItemViewModel(rel));
-        }
-
-        SelectedRelease = SelectedProductReleases.FirstOrDefault();
     }
 
     [RelayCommand]
@@ -271,424 +243,175 @@ public sealed partial class SoftwareCentreViewModel : ObservableObject, IAuthSta
         }
 
         IsBusy = true;
-        _suppressAutoFilter = true;
         try
         {
-            UpdateRoleCapabilities();
+            DeviceId ??= await FindThisPcAsync();
+            await LoadCatalogueAsync();
+        }
+        finally
+        {
+            _hasLoaded = true;
+            IsBusy = false;
+            OnPropertyChanged(nameof(EmptyVisibility));
+        }
+    }
 
-            var devicesResult = _mainViewModel.HasSupervisorScope
-                ? await _apiClient.GetWorkstationsAsync()
-                : await _apiClient.GetMyWorkstationsAsync();
+    private async Task<Guid?> FindThisPcAsync()
+    {
+        var result = _mainViewModel.HasSupervisorScope
+            ? await _apiClient.GetWorkstationsAsync()
+            : await _apiClient.GetMyWorkstationsAsync();
+        return result.Value?.FirstOrDefault(d => HiveApiClient.IsLocalHostname(d.Hostname))?.DeviceId;
+    }
 
-            var previousDeviceId = SelectedDevice?.DeviceId;
-            Devices.Clear();
-            if (devicesResult.IsSuccess && devicesResult.Value is not null)
+    private async Task LoadCatalogueAsync()
+    {
+        var result = await _apiClient.GetSoftwareCatalogueAsync(DeviceId);
+        if (!result.IsSuccess || result.Value is null)
+        {
+            ShowFeedback(InfoBarSeverity.Warning, "Software Centre unavailable", result.ErrorMessage ?? "The tool list could not be loaded.");
+            return;
+        }
+
+        var catalogue = result.Value;
+        CanManage = catalogue.CanManage;
+        Subtitle = catalogue.Hostname is { } host
+            ? $"Approved tools, and what's installed on this PC ({host})."
+            : $"Approved tools. This PC ({Environment.MachineName}) isn't one of your Hive workstations, so nothing can be installed from here.";
+
+        var selectedId = SelectedItem?.ProductId;
+        var hasDevice = catalogue.DeviceId is not null;
+        Items.Clear();
+        foreach (var dto in catalogue.Items)
+        {
+            Items.Add(new SoftwareCatalogueItemViewModel(dto, hasDevice));
+        }
+
+        HasItems = Items.Count > 0;
+        SelectedItem = Items.FirstOrDefault(i => i.ProductId == selectedId);
+        if (Items.Any(i => i.IsBusy) && !_polling)
+        {
+            _ = PollWhileBusyAsync();
+        }
+    }
+
+    public async Task LoadMachinesAsync(Guid productId)
+    {
+        MachinesStatus = "Loading…";
+        var result = await _apiClient.GetSoftwareProductMachinesAsync(productId);
+        if (SelectedItem?.ProductId != productId)
+        {
+            return;
+        }
+
+        Machines.Clear();
+        if (!result.IsSuccess || result.Value is null)
+        {
+            MachinesStatus = result.ErrorMessage ?? "Couldn't load the PCs.";
+            return;
+        }
+
+        foreach (var machine in result.Value)
+        {
+            Machines.Add(new SoftwareMachineItemViewModel(machine));
+        }
+
+        var compliant = result.Value.Count(m => m.State == "UpToDate");
+        MachinesStatus = result.Value.Count == 0
+            ? "No lab PCs are enrolled."
+            : $"{compliant} of {result.Value.Count} PCs on the approved version.";
+    }
+
+    /// <summary>Install, Update, Reinstall or Uninstall the tool on this PC.</summary>
+    public async Task StartActionAsync(SoftwareCatalogueItemViewModel item, string action)
+    {
+        if (DeviceId is not Guid deviceId)
+        {
+            return;
+        }
+
+        var result = await _apiClient.StartSoftwareCatalogueActionAsync(
+            new SoftwareCatalogueActionRequest(deviceId, item.ProductId, action));
+        if (!result.IsSuccess || result.Value is null)
+        {
+            ShowFeedback(InfoBarSeverity.Error, $"{action} didn't start", result.ErrorMessage ?? "The server refused the request.");
+            return;
+        }
+
+        ShowFeedback(InfoBarSeverity.Success, $"{action} started", result.Value.Message);
+        await LoadCatalogueAsync();
+    }
+
+    /// <summary>Starts updating a tool on this PC (the Update button on a tool-update notification).</summary>
+    public async Task<(bool Ok, string Message)> UpdateOnThisPcAsync(Guid productId)
+    {
+        DeviceId ??= await FindThisPcAsync();
+        if (DeviceId is not Guid deviceId)
+        {
+            return (false, "This PC isn't assigned to you in Hive, so tools can't be updated from here.");
+        }
+
+        var result = await _apiClient.StartSoftwareCatalogueActionAsync(
+            new SoftwareCatalogueActionRequest(deviceId, productId, "Update"));
+        return result.IsSuccess && result.Value is not null
+            ? (true, result.Value.Message)
+            : (false, result.ErrorMessage ?? "The server refused the request.");
+    }
+
+    private async Task PollWhileBusyAsync()
+    {
+        _polling = true;
+        try
+        {
+            for (var i = 0; i < 720 && Items.Any(x => x.IsBusy); i++)
             {
-                foreach (var dev in devicesResult.Value)
+                await Task.Delay(TimeSpan.FromSeconds(10));
+                if (!_mainViewModel.IsSignedIn)
                 {
-                    Devices.Add(dev);
+                    break;
+                }
+
+                var busyBefore = Items.Where(x => x.IsBusy).Select(x => x.ProductId).ToHashSet();
+                await LoadCatalogueAsync();
+                foreach (var done in Items.Where(x => busyBefore.Contains(x.ProductId) && !x.IsBusy))
+                {
+                    var failed = done.Dto.LastActionResult?.Contains("failed", StringComparison.OrdinalIgnoreCase) == true;
+                    ShowFeedback(
+                        failed ? InfoBarSeverity.Error : InfoBarSeverity.Success,
+                        failed ? $"{done.Name}: didn't complete" : $"{done.Name}: done",
+                        done.Dto.LastActionResult ?? done.DetailStatus);
+                }
+
+                if (SelectedItem is { } selected && CanManage)
+                {
+                    await LoadMachinesAsync(selected.ProductId);
                 }
             }
-
-            SelectedDevice = Devices.FirstOrDefault(d => d.DeviceId == previousDeviceId) ?? Devices.FirstOrDefault();
-            UpdateTargetProtectionBanner(SelectedDevice);
-
-            await ReloadDeviceScopedCoreAsync(SelectedDevice?.DeviceId);
         }
         finally
         {
-            _suppressAutoFilter = false;
-            IsBusy = false;
+            _polling = false;
         }
     }
 
-    private async Task ReloadDeviceScopedAsync(Guid deviceId)
-    {
-        if (IsBusy)
-        {
-            return;
-        }
-
-        IsBusy = true;
-        _suppressAutoFilter = true;
-        try
-        {
-            await ReloadDeviceScopedCoreAsync(deviceId);
-        }
-        finally
-        {
-            _suppressAutoFilter = false;
-            IsBusy = false;
-        }
-    }
-
-    private async Task ReloadDeviceScopedCoreAsync(Guid? deviceId)
-    {
-        var catalogResult = await _apiClient.GetSoftwareCentreCatalogAsync(
-            deviceId,
-            search: null,
-            category: null);
-
-        if (!catalogResult.IsSuccess || catalogResult.Value is null)
-        {
-            ShowFeedback(InfoBarSeverity.Warning, "Software Centre Unavailable", catalogResult.ErrorMessage ?? "Unable to load Software Centre catalogue.");
-            return;
-        }
-
-        FeatureBannerText = catalogResult.Value.FeatureStatus.SelfServiceExecutionEnabled
-            ? "Self-Service Execution: Enabled (signed MSI packages)"
-            : "Self-Service Execution: Disabled by policy (Catalogue & Approval Request Mode)";
-
-        var knownCategories = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "All" };
-
-        _allProducts.Clear();
-        foreach (var item in catalogResult.Value.Items)
-        {
-            knownCategories.Add(item.Category);
-            _allProducts.Add(new SoftwareCentreProductItemViewModel(item));
-        }
-
-        var prevCat = SelectedCategory;
-        Categories.Clear();
-        foreach (var cat in knownCategories.OrderBy(c => c == "All" ? string.Empty : c, StringComparer.OrdinalIgnoreCase))
-        {
-            Categories.Add(cat);
-        }
-
-        SelectedCategory = Categories.Contains(prevCat) ? prevCat : "All";
-        ApplyCatalogFilters();
-
-        var siteId = SelectedDevice?.SiteId;
-        var windowsResult = await _apiClient.GetMaintenanceWindowsAsync(siteId);
-        MaintenanceWindows.Clear();
-        if (windowsResult.IsSuccess && windowsResult.Value is not null)
-        {
-            foreach (var win in windowsResult.Value.Where(w => w.IsActive))
-            {
-                MaintenanceWindows.Add(win);
-            }
-        }
-
-        var reqResult = await _apiClient.GetSoftwareCentreRequestsAsync(deviceId);
-        Requests.Clear();
-        if (reqResult.IsSuccess && reqResult.Value is not null)
-        {
-            foreach (var req in reqResult.Value)
-            {
-                Requests.Add(new SoftwareCentreRequestItemViewModel(req));
-            }
-        }
-
-        var histResult = await _apiClient.GetSoftwareCentreHistoryAsync(deviceId);
-        History.Clear();
-        if (histResult.IsSuccess && histResult.Value is not null)
-        {
-            foreach (var entry in histResult.Value)
-            {
-                History.Add(new SoftwareCentreHistoryItemViewModel(entry));
-            }
-        }
-    }
-
-    private void ApplyCatalogFilters()
-    {
-        var previousProductId = SelectedProduct?.ProductId;
-        var query = SearchText.Trim();
-        var cat = SelectedCategory;
-
-        Products.Clear();
-        foreach (var item in _allProducts)
-        {
-            if (!string.Equals(cat, "All", StringComparison.OrdinalIgnoreCase) &&
-                !string.Equals(item.Category, cat, StringComparison.OrdinalIgnoreCase))
-            {
-                continue;
-            }
-
-            if (!string.IsNullOrWhiteSpace(query) &&
-                !item.Name.Contains(query, StringComparison.OrdinalIgnoreCase) &&
-                !item.Publisher.Contains(query, StringComparison.OrdinalIgnoreCase) &&
-                !item.Description.Contains(query, StringComparison.OrdinalIgnoreCase) &&
-                !item.Category.Contains(query, StringComparison.OrdinalIgnoreCase))
-            {
-                continue;
-            }
-
-            Products.Add(item);
-        }
-
-        EmptyCatalogVisibility = Products.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        SelectedProduct = Products.FirstOrDefault(p => p.ProductId == previousProductId) ?? Products.FirstOrDefault();
-    }
-
-    private void UpdateTargetProtectionBanner(DeviceSummaryDto? device)
-    {
-        if (device is { ProtectedModeActive: true })
-        {
-            IsTargetProtected = true;
-            TargetProtectionMessage = string.IsNullOrWhiteSpace(device.ProtectedModeReason)
-                ? $"{device.DisplayName} has Protected Forensic Work Mode active. Non-essential installations or restarts are deferred."
-                : $"{device.DisplayName}: {device.ProtectedModeReason}";
-        }
-        else
-        {
-            IsTargetProtected = false;
-            TargetProtectionMessage = string.Empty;
-        }
-    }
-
-    [RelayCommand]
-    public async Task RequestOrInstallAsync()
-    {
-        if (SelectedDevice is null || SelectedProduct is null || SelectedRelease is null)
-        {
-            ShowFeedback(InfoBarSeverity.Warning, "Selection Required", "Select a target workstation, product, and release first.");
-            return;
-        }
-
-        IsBusy = true;
-        try
-        {
-            var result = await _apiClient.CreateSoftwareCentreRequestAsync(
-                new CreateSoftwareCentreRequest(
-                    SelectedDevice.DeviceId,
-                    SelectedProduct.ProductId,
-                    SelectedRelease.ReleaseId,
-                    IdempotencyKey: $"ui-{SelectedDevice.DeviceId:N}-{SelectedRelease.ReleaseId:N}-{DateTimeOffset.UtcNow.ToUnixTimeSeconds()}",
-                    MaintenanceWindowId: SelectedMaintenanceWindow?.WindowId,
-                    CreateSupportTicketIfApprovalRequired: true));
-
-            if (!result.IsSuccess || result.Value is null)
-            {
-                ShowFeedback(InfoBarSeverity.Error, "Request Rejected", result.ErrorMessage ?? "Software Centre rejected the request.");
-                return;
-            }
-
-            ShowFeedback(
-                InfoBarSeverity.Success,
-                $"Request {result.Value.State}",
-                result.Value.Message ?? result.Value.ReasonCode);
-        }
-        finally
-        {
-            IsBusy = false;
-        }
-
-        await RefreshAsync();
-    }
-
-    [RelayCommand]
-    public async Task DeferSelectedRequestAsync()
-    {
-        if (SelectedRequest is null)
-        {
-            ShowFeedback(InfoBarSeverity.Warning, "Select a Request", "Choose an active request to defer.");
-            return;
-        }
-
-        var hours = SelectedDeferDuration switch
-        {
-            "+1h" => 1,
-            "+4h" => 4,
-            "+8h" => 8,
-            _ => 2
-        };
-
-        var reason = string.IsNullOrWhiteSpace(DeferReasonText) ? "User deferred from Software Centre" : DeferReasonText.Trim();
-        IsBusy = true;
-        try
-        {
-            var result = await _apiClient.DeferSoftwareCentreRequestAsync(
-                SelectedRequest.RequestId,
-                new DeferSoftwareCentreRequest(DateTimeOffset.UtcNow.AddHours(hours), reason));
-
-            if (!result.IsSuccess)
-            {
-                ShowFeedback(InfoBarSeverity.Error, "Defer Failed", result.ErrorMessage ?? "Unable to defer request.");
-                return;
-            }
-
-            ShowFeedback(InfoBarSeverity.Informational, "Request Deferred", $"Deployment request deferred for {hours} hour(s).");
-        }
-        finally
-        {
-            IsBusy = false;
-        }
-
-        await RefreshAsync();
-    }
-
-    [RelayCommand]
-    public Task ApproveSelectedRequestAsync() => ApproveSelectedRequestWithReasonAsync("Approved via Software Centre");
-
-    public async Task ApproveSelectedRequestWithReasonAsync(string reason)
-    {
-        if (SelectedRequest is null)
-        {
-            ShowFeedback(InfoBarSeverity.Warning, "Select a Request", "Choose a pending approval request.");
-            return;
-        }
-
-        IsBusy = true;
-        try
-        {
-            var result = await _apiClient.ApproveSoftwareCentreRequestAsync(
-                SelectedRequest.RequestId,
-                new ApproveSoftwareCentreRequest(reason.Trim(), SelectedMaintenanceWindow?.WindowId));
-
-            if (!result.IsSuccess)
-            {
-                ShowFeedback(InfoBarSeverity.Error, "Approval Denied", result.ErrorMessage ?? "Unable to approve request.");
-                return;
-            }
-
-            ShowFeedback(InfoBarSeverity.Success, "Request Approved", "Software Centre request approved.");
-        }
-        finally
-        {
-            IsBusy = false;
-        }
-
-        await RefreshAsync();
-    }
-
-    public async Task RejectSelectedRequestWithReasonAsync(string reason)
-    {
-        if (SelectedRequest is null)
-        {
-            ShowFeedback(InfoBarSeverity.Warning, "Select a Request", "Choose a pending approval request.");
-            return;
-        }
-
-        IsBusy = true;
-        try
-        {
-            var result = await _apiClient.RejectSoftwareCentreRequestAsync(SelectedRequest.RequestId, reason.Trim());
-            if (!result.IsSuccess)
-            {
-                ShowFeedback(InfoBarSeverity.Error, "Rejection Failed", result.ErrorMessage ?? "Unable to reject request.");
-                return;
-            }
-
-            ShowFeedback(InfoBarSeverity.Informational, "Request Rejected", "Software Centre request rejected.");
-        }
-        finally
-        {
-            IsBusy = false;
-        }
-
-        await RefreshAsync();
-    }
-
-    [RelayCommand]
-    public async Task RollbackToSelectedReleaseAsync()
-    {
-        if (SelectedDevice is null || SelectedProduct is null || SelectedRelease is null)
-        {
-            ShowFeedback(InfoBarSeverity.Warning, "Selection Required", "Select a workstation, product, and older approved rollback target release.");
-            return;
-        }
-
-        var currentActive = SelectedProduct.Dto.Releases.FirstOrDefault(r => r.IsActiveApproved);
-        if (currentActive is null)
-        {
-            ShowFeedback(InfoBarSeverity.Warning, "No Active Release", "Current active release could not be identified for rollback comparison.");
-            return;
-        }
-
-        var migrationNotes = string.IsNullOrWhiteSpace(RollbackMigrationNotesText)
-            ? SelectedRelease.Dto.MigrationNotes ?? string.Empty
-            : RollbackMigrationNotesText.Trim();
-
-        if (string.IsNullOrWhiteSpace(migrationNotes))
-        {
-            ShowFeedback(InfoBarSeverity.Warning, "Migration Notes Required", "Enter documented configuration/data migration notes before authorizing rollback.");
-            return;
-        }
-
-        IsBusy = true;
-        try
-        {
-            var result = await _apiClient.CreateSoftwareRollbackRequestAsync(
-                new CreateSoftwareRollbackRequest(
-                    SelectedDevice.DeviceId,
-                    SelectedProduct.ProductId,
-                    currentActive.ReleaseId,
-                    SelectedRelease.ReleaseId,
-                    migrationNotes,
-                    "Authorized Software Centre rollback"));
-
-            if (!result.IsSuccess || result.Value is null)
-            {
-                ShowFeedback(InfoBarSeverity.Error, "Rollback Rejected", result.ErrorMessage ?? "Rollback request was rejected.");
-                return;
-            }
-
-            ShowFeedback(InfoBarSeverity.Success, $"Rollback {result.Value.State}", result.Value.Message ?? result.Value.ReasonCode);
-        }
-        finally
-        {
-            IsBusy = false;
-        }
-
-        await RefreshAsync();
-    }
-
-    private void UpdateRoleCapabilities()
-    {
-        var rawRoles = _mainViewModel.CurrentUser?.Roles ?? [];
-        var roles = new HashSet<HiveRole>();
-        foreach (var raw in rawRoles)
-        {
-            if (Enum.TryParse<HiveRole>(raw, ignoreCase: true, out var parsed))
-            {
-                roles.Add(parsed);
-            }
-        }
-
-        ApproverControlsVisibility = roles.Any(r => r is HiveRole.SoftwareApprover or HiveRole.Supervisor or HiveRole.Administrator)
-            ? Visibility.Visible
-            : Visibility.Collapsed;
-        RollbackControlsVisibility = roles.Any(r => r is HiveRole.SoftwareAdmin or HiveRole.SoftwareApprover or HiveRole.Administrator)
-            ? Visibility.Visible
-            : Visibility.Collapsed;
-    }
-
-    public void ClearSensitiveState()
-    {
-        _suppressAutoFilter = true;
-        try
-        {
-            _allProducts.Clear();
-            Devices.Clear();
-            Products.Clear();
-            SelectedProductReleases.Clear();
-            MaintenanceWindows.Clear();
-            Requests.Clear();
-            History.Clear();
-            SelectedDevice = null;
-            SelectedProduct = null;
-            SelectedRelease = null;
-            SelectedMaintenanceWindow = null;
-            SelectedRequest = null;
-            IsTargetProtected = false;
-            TargetProtectionMessage = string.Empty;
-            EmptyCatalogVisibility = Visibility.Visible;
-            ApproverControlsVisibility = Visibility.Collapsed;
-            RollbackControlsVisibility = Visibility.Collapsed;
-            FeatureBannerText = "Sign in to load Software Centre.";
-        }
-        finally
-        {
-            _suppressAutoFilter = false;
-        }
-    }
-
-    private void ShowFeedback(InfoBarSeverity severity, string title, string message)
+    public void ShowFeedback(InfoBarSeverity severity, string title, string message)
     {
         FeedbackSeverity = severity;
         FeedbackTitle = title;
         FeedbackMessage = message;
         IsFeedbackOpen = true;
+    }
+
+    public void ClearSensitiveState()
+    {
+        Items.Clear();
+        Machines.Clear();
+        SelectedItem = null;
+        DeviceId = null;
+        CanManage = false;
+        HasItems = false;
+        _hasLoaded = false;
+        IsFeedbackOpen = false;
+        Subtitle = "Sign in to see the approved tools.";
     }
 }

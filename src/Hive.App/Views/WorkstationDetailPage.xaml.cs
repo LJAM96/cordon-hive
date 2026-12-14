@@ -26,6 +26,34 @@ public sealed partial class WorkstationDetailPage : Page
         DataContext = ViewModel;
     }
 
+    private void DetailTabs_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        var tabs = (TabView)sender;
+        var mode = e.NewSize.Width < 860
+            ? TabViewWidthMode.Compact
+            : TabViewWidthMode.SizeToContent;
+        if (tabs.TabWidthMode != mode)
+        {
+            tabs.TabWidthMode = mode;
+        }
+    }
+
+    private void DetailTabs_SelectionChanged(object sender, SelectionChangedEventArgs _)
+    {
+        if (sender is not TabView { IsLoaded: true, SelectedItem: TabViewItem { Content: UIElement content } } ||
+            ViewModel.ReduceMotion)
+        {
+            return;
+        }
+
+        var visual = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(content);
+        var fade = visual.Compositor.CreateScalarKeyFrameAnimation();
+        fade.InsertKeyFrame(0, 0.65f);
+        fade.InsertKeyFrame(1, 1f);
+        fade.Duration = TimeSpan.FromMilliseconds(160);
+        visual.StartAnimation(nameof(visual.Opacity), fade);
+    }
+
     protected override async void OnNavigatedTo(NavigationEventArgs e)
     {
         base.OnNavigatedTo(e);

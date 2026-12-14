@@ -24,6 +24,27 @@ public sealed class NotificationIntegrationTests
     }
 
     [Fact]
+    public async Task UserNotification_SentToTheBareHiveUserId_ReachesThatSignedInUser()
+    {
+        await using var factory = new HiveServerFactory();
+        var userId = Guid.NewGuid();
+        using var supervisor = factory.CreateUserClient("S-1-5-21-supervisor", "Supervisor", "*");
+        using var user = factory.CreateUserClient($"hive-user:{userId:D}", "Examiner", "site-a");
+
+        // The admin picker sends the user's id, while their sign-in carries "hive-user:{id}".
+        (await supervisor.PostAsJsonAsync(
+            "/api/v1/notifications",
+            new CreateNotificationRequest("Announcement", "Normal", "TEST", "Test message.", "User", [userId.ToString("D")])))
+            .EnsureSuccessStatusCode();
+
+        var note = Assert.Single((await user.GetFromJsonAsync<NotificationSyncResponse>("/api/v1/me/notifications"))!.Items);
+        Assert.Equal("TEST", note.Title);
+        (await user.PostAsJsonAsync(
+            $"/api/v1/me/notifications/{note.NotificationId:D}/read",
+            new NotificationActionRequest(note.RecipientVersion))).EnsureSuccessStatusCode();
+    }
+
+    [Fact]
     public async Task Notifications_PublishIsolationAckSemanticsAndSoftwareUpdateCompleteAuthorization()
     {
         await using var factory = new HiveServerFactory();
@@ -99,7 +120,7 @@ public sealed class NotificationIntegrationTests
         Assert.NotNull(syncAfterAckAnn);
         Assert.Equal(1, syncAfterAckAnn.UnresolvedActionableCount);
 
-        // Acknowledging SoftwareUpdate keeps IsActionableUnresolved == true (V10).
+        // Acknowledging a SoftwareUpdate notice (the "installed" notice) resolves it.
         var ackUpdateResp = await userA.PostAsJsonAsync(
             $"/api/v1/me/notifications/{update.NotificationId}/ack",
             new NotificationActionRequest(dtoUpdate.RecipientVersion));
@@ -108,11 +129,11 @@ public sealed class NotificationIntegrationTests
         Assert.NotNull(ackedUpdate);
         Assert.NotNull(ackedUpdate.AcknowledgedAtUtc);
         Assert.Null(ackedUpdate.CompletedAtUtc);
-        Assert.True(ackedUpdate.IsActionableUnresolved);
+        Assert.False(ackedUpdate.IsActionableUnresolved);
 
         var syncAfterAckUpd = await userA.GetFromJsonAsync<NotificationSyncResponse>("/api/v1/me/notifications");
         Assert.NotNull(syncAfterAckUpd);
-        Assert.Equal(1, syncAfterAckUpd.UnresolvedActionableCount);
+        Assert.Equal(0, syncAfterAckUpd.UnresolvedActionableCount);
 
         // Regular user calling /complete on SoftwareUpdate gets 403 Forbidden.
         var userACompleteResp = await userA.PostAsJsonAsync(
@@ -177,10 +198,10 @@ public sealed class NotificationIntegrationTests
         Assert.Equal(2, initialSync.Items.Count);
         Assert.Equal(2, initialSync.UnresolvedActionableCount);
 
-        // Read only the first notification -> changes its change_seq.
+        // Acknowledge only the first notification (Informational is resolved by Acknowledge) -> changes its change_seq.
         var firstDto = Assert.Single(initialSync.Items, i => i.NotificationId == first.NotificationId);
         var readResp = await userA.PostAsJsonAsync(
-            $"/api/v1/me/notifications/{first.NotificationId}/read",
+            $"/api/v1/me/notifications/{first.NotificationId}/ack",
             new NotificationActionRequest(firstDto.RecipientVersion));
         Assert.Equal(HttpStatusCode.OK, readResp.StatusCode);
 
@@ -192,7 +213,7 @@ public sealed class NotificationIntegrationTests
         Assert.False(deltaSync.SnapshotReset);
         var deltaItem = Assert.Single(deltaSync.Items);
         Assert.Equal(first.NotificationId, deltaItem.NotificationId);
-        Assert.NotNull(deltaItem.ReadAtUtc);
+        Assert.NotNull(deltaItem.AcknowledgedAtUtc);
         Assert.Equal(1, deltaSync.UnresolvedActionableCount);
 
         // Delta sync with latest cursor and no new changes returns empty items.

@@ -41,6 +41,19 @@ public static partial class SoftwareVersionComparer
     [GeneratedRegex(@"^\d+(?:\.\d+)*$")]
     private static partial Regex NumericSegmentsRegex();
 
+    /// <summary>
+    /// A version number at the start of the text, as installers often write it: "v3.0.1, Build 260929" or
+    /// "2.8 (Build 2, Revision 159)". Only a space, comma or bracket may follow it, so "1.2.3-beta" is not cut short.
+    /// </summary>
+    [GeneratedRegex(@"^[vV]?(?<version>\d+(?:\.\d+)*)(?=$|[\s,(])")]
+    private static partial Regex LeadingNumericVersionRegex();
+
+    private static string LeadingNumericVersion(string raw)
+    {
+        var match = LeadingNumericVersionRegex().Match(raw);
+        return match.Success ? match.Groups["version"].Value : raw;
+    }
+
     public static VersionComparisonOutcome Compare(string? observedRaw, string? targetRaw, VersionScheme scheme)
     {
         if (string.IsNullOrWhiteSpace(observedRaw) || string.IsNullOrWhiteSpace(targetRaw))
@@ -64,6 +77,8 @@ public static partial class SoftwareVersionComparer
 
     private static VersionComparisonOutcome CompareNumericSegments(string observed, string target)
     {
+        observed = LeadingNumericVersion(observed);
+        target = LeadingNumericVersion(target);
         if (!NumericSegmentsRegex().IsMatch(observed) || !NumericSegmentsRegex().IsMatch(target))
         {
             return VersionComparisonOutcome.Unknown;

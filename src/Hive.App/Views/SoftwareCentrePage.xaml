@@ -5,293 +5,289 @@
     xmlns:ui="using:Cordon.UI.Controls"
     xmlns:vm="using:Hive.App.ViewModels">
 
-    <Grid Padding="0,0,12,0" RowSpacing="12">
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="*" />
-        </Grid.RowDefinitions>
+    <ScrollViewer HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled">
+        <ui:WorkspaceViewport CompactBodyHeight="900" CompactWidth="860">
+            <Grid RowSpacing="12">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
 
-        <ui:PageHeader
-            Grid.Row="0"
-            Title="Software Centre"
-            Subtitle="{x:Bind ViewModel.FeatureBannerText, Mode=OneWay}">
-            <ui:PageHeader.ActionsContent>
-                <Button
-                    Content="Refresh"
-                    Style="{ThemeResource AccentButtonStyle}"
-                    IsEnabled="{x:Bind ViewModel.IsNotBusy, Mode=OneWay}"
-                    Command="{x:Bind ViewModel.RefreshCommand}"
-                    AutomationProperties.Name="Refresh Software Centre" />
-            </ui:PageHeader.ActionsContent>
-        </ui:PageHeader>
-
-        <StackPanel Grid.Row="1" Spacing="10">
-            <InfoBar
-                IsOpen="{x:Bind ViewModel.IsFeedbackOpen, Mode=TwoWay}"
-                Severity="{x:Bind ViewModel.FeedbackSeverity, Mode=OneWay}"
-                Title="{x:Bind ViewModel.FeedbackTitle, Mode=OneWay}"
-                Message="{x:Bind ViewModel.FeedbackMessage, Mode=OneWay}"
-                AutomationProperties.Name="Software Centre Feedback Banner" />
-
-
-            <ui:SkeletonPlaceholder
-                Label="Loading Software Centre catalogue and requests..."
-                Visibility="{x:Bind ViewModel.LoadingVisibility, Mode=OneWay}"
-                ReduceMotion="{x:Bind ViewModel.ReduceMotion, Mode=OneWay}" />
-
-            <Border Style="{StaticResource HiveCardBorderStyle}">
-                <Grid ColumnSpacing="12" RowSpacing="8">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="1.2*" />
-                        <ColumnDefinition Width="1*" />
-                        <ColumnDefinition Width="1.2*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-
-                    <ComboBox
-                        Grid.Column="0"
-                        Header="Target Workstation"
-                        ItemsSource="{x:Bind ViewModel.Devices, Mode=OneWay}"
-                        SelectedItem="{x:Bind ViewModel.SelectedDevice, Mode=TwoWay}"
-                        DisplayMemberPath="Hostname"
-                        HorizontalAlignment="Stretch"
-                        AutomationProperties.Name="Target Workstation Selector" />
-
-                    <ComboBox
-                        Grid.Column="1"
-                        Header="Category"
-                        ItemsSource="{x:Bind ViewModel.Categories, Mode=OneWay}"
-                        SelectedItem="{x:Bind ViewModel.SelectedCategory, Mode=TwoWay}"
-                        HorizontalAlignment="Stretch"
-                        AutomationProperties.Name="Catalog Category Filter" />
-
-                    <TextBox
-                        Grid.Column="2"
-                        Header="Search"
-                        Text="{x:Bind ViewModel.SearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                        PlaceholderText="Filter products or publishers..."
-                        AutomationProperties.Name="Software Centre Search" />
-
-                    <Button
-                        Grid.Column="3"
-                        Content="Search"
-                        VerticalAlignment="Bottom"
-                        IsEnabled="{x:Bind ViewModel.IsNotBusy, Mode=OneWay}"
-                        Command="{x:Bind ViewModel.RefreshCommand}"
-                        AutomationProperties.Name="Apply Software Centre Filter" />
-                </Grid>
-            </Border>
-        </StackPanel>
-
-        <Grid Grid.Row="2" ColumnSpacing="16" RowSpacing="16" Padding="0,0,0,12">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="1.1*" />
-                <ColumnDefinition Width="1.6*" />
-            </Grid.ColumnDefinitions>
-
-            <Border Grid.Column="0" Style="{StaticResource HiveCardBorderStyle}">
-                <Grid RowSpacing="10">
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="*" />
-                    </Grid.RowDefinitions>
-                    <StackPanel Grid.Row="0" Spacing="8">
-                        <TextBlock Text="Approved Catalogue" Style="{StaticResource HiveSectionHeadingTextBlockStyle}" />
-                        <ui:EmptyStatePanel
-                            Glyph="&#xE7B8;"
-                            Title="No matching software"
-                            Description="No approved catalogue entries match the current filters."
-                            Visibility="{x:Bind ViewModel.EmptyCatalogVisibility, Mode=OneWay}" />
-                    </StackPanel>
-                    <GridView
-                        Grid.Row="1"
-                        ItemsSource="{x:Bind ViewModel.Products, Mode=OneWay}"
-                        SelectedItem="{x:Bind ViewModel.SelectedProduct, Mode=TwoWay}"
-                        AutomationProperties.Name="Software Centre Product List">
-                        <GridView.ItemsPanel>
-                            <ItemsPanelTemplate>
-                                <ItemsWrapGrid Orientation="Horizontal" MaximumRowsOrColumns="2" />
-                            </ItemsPanelTemplate>
-                        </GridView.ItemsPanel>
-                        <GridView.ItemTemplate>
-                            <DataTemplate x:DataType="vm:SoftwareCentreProductItemViewModel">
-                                <Border
-                                    Width="240"
-                                    Padding="10"
-                                    Margin="4"
-                                    Background="{ThemeResource HiveSurfaceSubtleBrush}"
-                                    BorderBrush="{ThemeResource HiveBorderBrush}"
-                                    BorderThickness="1"
-                                    CornerRadius="6">
-                                    <StackPanel Spacing="4">
-                                        <TextBlock Text="{x:Bind Name}" Style="{ThemeResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" />
-                                        <TextBlock Text="{x:Bind Subtitle}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" TextWrapping="Wrap" />
-                                        <TextBlock Text="{x:Bind Description}" Style="{ThemeResource CaptionTextBlockStyle}" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />
-                                        <StackPanel Orientation="Horizontal" Spacing="8">
-                                            <TextBlock Text="{x:Bind ComplianceStatusDisplay}" Style="{ThemeResource CaptionTextBlockStyle}" FontWeight="SemiBold" />
-                                            <TextBlock Text="{x:Bind LicenceSummary}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
-                                        </StackPanel>
-                                    </StackPanel>
-                                </Border>
-                            </DataTemplate>
-                        </GridView.ItemTemplate>
-                    </GridView>
-                </Grid>
-            </Border>
-
-            <ScrollViewer Grid.Column="1" Padding="0,0,8,0">
-                <StackPanel Spacing="16">
-                    <Border
-                        Background="{ThemeResource HiveSurfaceBrush}"
-                        BorderBrush="{ThemeResource HiveBorderBrush}"
-                        BorderThickness="1"
-                        CornerRadius="8"
-                        Padding="16">
-                        <StackPanel Spacing="10">
-                            <TextBlock Text="Versions &amp; Release Notes" Style="{ThemeResource SubtitleTextBlockStyle}" />
-                            <ListView
-                                ItemsSource="{x:Bind ViewModel.SelectedProductReleases, Mode=OneWay}"
-                                SelectedItem="{x:Bind ViewModel.SelectedRelease, Mode=TwoWay}"
-                                MaxHeight="220"
-                                AutomationProperties.Name="Software Centre Release List">
-                                <ListView.ItemTemplate>
-                                    <DataTemplate x:DataType="vm:SoftwareCentreReleaseItemViewModel">
-                                        <StackPanel Padding="4,6" Spacing="2">
-                                            <StackPanel Orientation="Horizontal" Spacing="8">
-                                                <TextBlock Text="{x:Bind VersionRaw}" Style="{ThemeResource BodyStrongTextBlockStyle}" />
-                                                <TextBlock Text="{x:Bind EligibilityHeadline}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
-                                            </StackPanel>
-                                            <TextBlock Text="{x:Bind DetailsLine}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" TextWrapping="Wrap" />
-                                            <TextBlock Text="{x:Bind ReleaseNotesPlain}" Style="{ThemeResource CaptionTextBlockStyle}" TextWrapping="Wrap" />
-                                        </StackPanel>
-                                    </DataTemplate>
-                                </ListView.ItemTemplate>
-                            </ListView>
-
-                            <ComboBox
-                                Header="Approved Maintenance Window (Optional)"
-                                ItemsSource="{x:Bind ViewModel.MaintenanceWindows, Mode=OneWay}"
-                                SelectedItem="{x:Bind ViewModel.SelectedMaintenanceWindow, Mode=TwoWay}"
-                                DisplayMemberPath="Name"
-                                HorizontalAlignment="Stretch"
-                                AutomationProperties.Name="Maintenance Window Selector" />
-
-                            <StackPanel Orientation="Horizontal" Spacing="8">
-                                <Button
-                                    Content="Install / Request"
-                                    Style="{ThemeResource AccentButtonStyle}"
-                                    IsEnabled="{x:Bind ViewModel.IsNotBusy, Mode=OneWay}"
-                                    Command="{x:Bind ViewModel.RequestOrInstallCommand}"
-                                    AutomationProperties.Name="Install or Request Release" />
-                                <Button
-                                    Content="Authorize Rollback"
-                                    Visibility="{x:Bind ViewModel.RollbackControlsVisibility, Mode=OneWay}"
-                                    IsEnabled="{x:Bind ViewModel.IsNotBusy, Mode=OneWay}"
-                                    Command="{x:Bind ViewModel.RollbackToSelectedReleaseCommand}"
-                                    AutomationProperties.Name="Authorize Rollback" />
-                            </StackPanel>
-
-                            <TextBox
-                                Header="Rollback Migration Notes"
-                                Visibility="{x:Bind ViewModel.RollbackControlsVisibility, Mode=OneWay}"
-                                Text="{x:Bind ViewModel.RollbackMigrationNotesText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                PlaceholderText="Document data/configuration migration limitations before rollback..."
-                                AutomationProperties.Name="Rollback Migration Notes" />
+                <ui:PageHeader
+                    Grid.Row="0"
+                    Title="Software Centre"
+                    Subtitle="{x:Bind ViewModel.Subtitle, Mode=OneWay}">
+                    <ui:PageHeader.ActionsContent>
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Button
+                                Content="Add Tool"
+                                Visibility="{x:Bind ViewModel.AdminVisibility, Mode=OneWay}"
+                                Click="AddToolButton_Click"
+                                AutomationProperties.Name="Add Tool" />
+                            <Button
+                                Content="Refresh"
+                                Style="{ThemeResource AccentButtonStyle}"
+                                IsEnabled="{x:Bind ViewModel.IsNotBusy, Mode=OneWay}"
+                                Command="{x:Bind ViewModel.RefreshCommand}"
+                                AutomationProperties.Name="Refresh Software Centre" />
                         </StackPanel>
-                    </Border>
+                    </ui:PageHeader.ActionsContent>
+                </ui:PageHeader>
 
-                    <Border
-                        Background="{ThemeResource HiveSurfaceBrush}"
-                        BorderBrush="{ThemeResource HiveBorderBrush}"
-                        BorderThickness="1"
-                        CornerRadius="8"
-                        Padding="16">
-                        <StackPanel Spacing="10">
-                            <TextBlock Text="Self-Service &amp; Approval Requests" Style="{ThemeResource SubtitleTextBlockStyle}" />
-                            <ListView
-                                ItemsSource="{x:Bind ViewModel.Requests, Mode=OneWay}"
-                                SelectedItem="{x:Bind ViewModel.SelectedRequest, Mode=TwoWay}"
-                                MaxHeight="200"
-                                AutomationProperties.Name="Software Centre Requests List">
-                                <ListView.ItemTemplate>
-                                    <DataTemplate x:DataType="vm:SoftwareCentreRequestItemViewModel">
-                                        <StackPanel Padding="4,6" Spacing="2">
-                                            <TextBlock Text="{x:Bind Summary}" Style="{ThemeResource BodyStrongTextBlockStyle}" />
-                                            <TextBlock Text="{x:Bind DetailLine}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" TextWrapping="Wrap" />
-                                        </StackPanel>
-                                    </DataTemplate>
-                                </ListView.ItemTemplate>
-                            </ListView>
-
-                            <Grid ColumnSpacing="8">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <TextBox
-                                    Grid.Column="0"
-                                    Header="Deferral Reason"
-                                    Text="{x:Bind ViewModel.DeferReasonText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                    PlaceholderText="Optional reason for deferring selected request"
-                                    AutomationProperties.Name="Deferral Reason" />
-                                <ComboBox
-                                    Grid.Column="1"
-                                    MinWidth="96"
-                                    Header="Duration"
-                                    ItemsSource="{x:Bind ViewModel.DeferDurationOptions}"
-                                    SelectedItem="{x:Bind ViewModel.SelectedDeferDuration, Mode=TwoWay}"
-                                    AutomationProperties.Name="Deferral Duration" />
-                            </Grid>
-
-                            <StackPanel Orientation="Horizontal" Spacing="8">
-                                <Button
-                                    Content="Defer Request"
-                                    IsEnabled="{x:Bind ViewModel.CanActOnSelectedRequest, Mode=OneWay}"
-                                    Command="{x:Bind ViewModel.DeferSelectedRequestCommand}"
-                                    AutomationProperties.Name="Defer Selected Request" />
-                                <Button
-                                    Content="Approve Selected"
-                                    Visibility="{x:Bind ViewModel.ApproverControlsVisibility, Mode=OneWay}"
-                                    IsEnabled="{x:Bind ViewModel.CanActOnSelectedRequest, Mode=OneWay}"
-                                    Click="ApproveRequestButton_Click"
-                                    AutomationProperties.Name="Approve Selected Request" />
-                                <Button
-                                    Content="Reject Selected"
-                                    Visibility="{x:Bind ViewModel.ApproverControlsVisibility, Mode=OneWay}"
-                                    IsEnabled="{x:Bind ViewModel.CanActOnSelectedRequest, Mode=OneWay}"
-                                    Click="RejectRequestButton_Click"
-                                    AutomationProperties.Name="Reject Selected Request" />
-                            </StackPanel>
-                        </StackPanel>
-                    </Border>
-
-                    <Border
-                        Background="{ThemeResource HiveSurfaceBrush}"
-                        BorderBrush="{ThemeResource HiveBorderBrush}"
-                        BorderThickness="1"
-                        CornerRadius="8"
-                        Padding="16">
-                        <StackPanel Spacing="8">
-                            <TextBlock Text="Recent Activity History" Style="{ThemeResource SubtitleTextBlockStyle}" />
-                            <ListView
-                                ItemsSource="{x:Bind ViewModel.History, Mode=OneWay}"
-                                SelectionMode="None"
-                                MaxHeight="220"
-                                AutomationProperties.Name="Software Centre History List">
-                                <ListView.ItemTemplate>
-                                    <DataTemplate x:DataType="vm:SoftwareCentreHistoryItemViewModel">
-                                        <StackPanel Padding="0,4" Spacing="1">
-                                            <TextBlock Text="{x:Bind Summary}" Style="{ThemeResource BodyStrongTextBlockStyle}" />
-                                            <TextBlock Text="{x:Bind TimestampAndActor}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
-                                        </StackPanel>
-                                    </DataTemplate>
-                                </ListView.ItemTemplate>
-                            </ListView>
-                        </StackPanel>
-                    </Border>
+                <StackPanel Grid.Row="1" Spacing="8">
+                    <InfoBar
+                        IsOpen="{x:Bind ViewModel.IsFeedbackOpen, Mode=TwoWay}"
+                        Severity="{x:Bind ViewModel.FeedbackSeverity, Mode=OneWay}"
+                        Title="{x:Bind ViewModel.FeedbackTitle, Mode=OneWay}"
+                        Message="{x:Bind ViewModel.FeedbackMessage, Mode=OneWay}"
+                        AutomationProperties.Name="Software Centre Feedback" />
+                    <InfoBar
+                        IsOpen="{x:Bind AdminViewModel.IsFeedbackOpen, Mode=TwoWay}"
+                        Severity="{x:Bind AdminViewModel.FeedbackSeverity, Mode=OneWay}"
+                        Title="{x:Bind AdminViewModel.FeedbackTitle, Mode=OneWay}"
+                        Message="{x:Bind AdminViewModel.FeedbackMessage, Mode=OneWay}"
+                        AutomationProperties.Name="Software Administration Feedback" />
+                    <ui:SkeletonPlaceholder
+                        Label="Loading approved tools..."
+                        Visibility="{x:Bind ViewModel.LoadingVisibility, Mode=OneWay}"
+                        ReduceMotion="{x:Bind ViewModel.ReduceMotion, Mode=OneWay}" />
                 </StackPanel>
-            </ScrollViewer>
-        </Grid>
-    </Grid>
+
+                <ui:FlowPanel Grid.Row="2" Margin="0,0,0,12" MinimumItemWidth="400" MaximumColumns="2" Spacing="12" FillHeight="True">
+
+                    <!-- The catalogue -->
+                    <Border Style="{StaticResource HiveCardBorderStyle}">
+                        <Grid RowSpacing="8">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                            </Grid.RowDefinitions>
+                            <StackPanel Spacing="8">
+                                <TextBlock Text="Approved Tools" Style="{StaticResource HiveSectionHeadingTextBlockStyle}" />
+                                <ui:EmptyStatePanel
+                                    Glyph="&#xE7B8;"
+                                    Title="No approved tools yet"
+                                    Description="Tools appear here once an administrator adds and approves them."
+                                    Visibility="{x:Bind ViewModel.EmptyVisibility, Mode=OneWay}" />
+                            </StackPanel>
+                            <ListView
+                                Grid.Row="1"
+                                ItemsSource="{x:Bind ViewModel.Items, Mode=OneWay}"
+                                SelectedItem="{x:Bind ViewModel.SelectedItem, Mode=TwoWay}"
+                                SelectionMode="Single"
+                                AutomationProperties.Name="Approved Tools">
+                                <ListView.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:SoftwareCatalogueItemViewModel">
+                                        <Grid Padding="4,10" ColumnSpacing="12">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Spacing="2" VerticalAlignment="Center">
+                                                <TextBlock Text="{x:Bind Name}" Style="{ThemeResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" TextTrimming="CharacterEllipsis">
+                                                    <Run Text="Installed:" />
+                                                    <Run Text="{x:Bind InstalledVersionText}" />
+                                                    <Run Text="  ·  Approved:" />
+                                                    <Run Text="{x:Bind ApprovedVersion}" />
+                                                </TextBlock>
+                                                <ProgressBar IsIndeterminate="True" Visibility="{x:Bind BusyVisibility}" Margin="0,4,0,0" />
+                                            </StackPanel>
+                                            <ui:StatusIndicator
+                                                Grid.Column="1"
+                                                Label="{x:Bind StatusText}"
+                                                Glyph="{x:Bind StatusGlyph}"
+                                                Tone="{x:Bind StatusTone}"
+                                                VerticalAlignment="Center" />
+                                            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                                <Button
+                                                    Content="Install"
+                                                    Style="{ThemeResource AccentButtonStyle}"
+                                                    Tag="{x:Bind}"
+                                                    Visibility="{x:Bind InstallVisibility}"
+                                                    Click="InstallButton_Click"
+                                                    AutomationProperties.Name="Install" />
+                                                <Button
+                                                    Content="Update"
+                                                    Style="{ThemeResource AccentButtonStyle}"
+                                                    Tag="{x:Bind}"
+                                                    Visibility="{x:Bind UpdateVisibility}"
+                                                    Click="UpdateButton_Click"
+                                                    AutomationProperties.Name="Update" />
+                                                <Button
+                                                    Content="&#xE712;"
+                                                    FontFamily="{ThemeResource SymbolThemeFontFamily}"
+                                                    Visibility="{x:Bind UninstallVisibility}"
+                                                    ToolTipService.ToolTip="More options"
+                                                    AutomationProperties.Name="More Options">
+                                                    <Button.Flyout>
+                                                        <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                                            <MenuFlyoutItem Text="Force Reinstall" Tag="{x:Bind}" Visibility="{x:Bind ReinstallVisibility}" Click="ReinstallButton_Click">
+                                                                <MenuFlyoutItem.Icon>
+                                                                    <FontIcon Glyph="&#xE72C;" />
+                                                                </MenuFlyoutItem.Icon>
+                                                            </MenuFlyoutItem>
+                                                            <MenuFlyoutItem Text="Uninstall" Tag="{x:Bind}" Click="UninstallButton_Click">
+                                                                <MenuFlyoutItem.Icon>
+                                                                    <FontIcon Glyph="&#xE74D;" />
+                                                                </MenuFlyoutItem.Icon>
+                                                            </MenuFlyoutItem>
+                                                        </MenuFlyout>
+                                                    </Button.Flyout>
+                                                </Button>
+                                            </StackPanel>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ListView.ItemTemplate>
+                            </ListView>
+                        </Grid>
+                    </Border>
+
+                    <!-- The selected tool -->
+                    <Border Style="{StaticResource HiveCardBorderStyle}">
+                        <Grid>
+                            <ui:EmptyStatePanel
+                                Glyph="&#xE946;"
+                                Title="Select a tool"
+                                Description="Choose a tool to see its versions and release notes."
+                                Visibility="{x:Bind ViewModel.NoSelectionVisibility, Mode=OneWay}" />
+
+                            <StackPanel Spacing="14" Visibility="{x:Bind ViewModel.DetailVisibility, Mode=OneWay}">
+                                <Grid ColumnSpacing="12">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="{x:Bind ViewModel.SelectedItem.Name, Mode=OneWay}" Style="{ThemeResource SubtitleTextBlockStyle}" TextWrapping="Wrap" AutomationProperties.HeadingLevel="Level2" />
+                                        <TextBlock Text="{x:Bind ViewModel.SelectedItem.Publisher, Mode=OneWay}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
+                                    </StackPanel>
+                                    <Button
+                                        Grid.Column="1"
+                                        Content="Put Forward an Update…"
+                                        VerticalAlignment="Top"
+                                        Click="SuggestUpdateButton_Click"
+                                        Visibility="{x:Bind ViewModel.SuggestVisibility, Mode=OneWay}"
+                                        ToolTipService.ToolTip="Upload a newer version of this tool. An administrator checks and approves it before it reaches any lab PC."
+                                        AutomationProperties.Name="Put Forward an Update" />
+                                    <DropDownButton
+                                        Grid.Column="1"
+                                        Content="Manage"
+                                        VerticalAlignment="Top"
+                                        Visibility="{x:Bind ViewModel.AdminVisibility, Mode=OneWay}"
+                                        AutomationProperties.Name="Manage Tool">
+                                        <DropDownButton.Flyout>
+                                            <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                                <MenuFlyoutItem Text="Publish Update…" Click="PublishUpdateMenu_Click" />
+                                                <MenuFlyoutItem Text="Approve Pending Version…" Click="ApproveMenu_Click" />
+                                                <MenuFlyoutItem Text="Update Policy…" Click="UpdatePolicyMenu_Click" />
+                                                <MenuFlyoutSeparator />
+                                                <MenuFlyoutItem Text="Roll Back…" Click="RollBackMenu_Click" />
+                                                <MenuFlyoutItem Text="Withdraw Current Version…" Click="WithdrawMenu_Click" />
+                                            </MenuFlyout>
+                                        </DropDownButton.Flyout>
+                                    </DropDownButton>
+                                </Grid>
+
+                                <TextBlock
+                                    Text="{x:Bind ViewModel.SelectedItem.Description, Mode=OneWay}"
+                                    Visibility="{x:Bind ViewModel.SelectedItem.DescriptionVisibility, Mode=OneWay}"
+                                    TextWrapping="Wrap" />
+
+                                <Grid ColumnSpacing="16" RowSpacing="8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                    </Grid.RowDefinitions>
+                                    <TextBlock Grid.Row="0" Text="Installed version" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
+                                    <TextBlock Grid.Row="0" Grid.Column="1" Text="{x:Bind ViewModel.SelectedItem.InstalledVersionText, Mode=OneWay}" Style="{ThemeResource BodyStrongTextBlockStyle}" />
+                                    <TextBlock Grid.Row="1" Text="Approved version" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
+                                    <TextBlock Grid.Row="1" Grid.Column="1" Text="{x:Bind ViewModel.SelectedItem.ApprovedVersion, Mode=OneWay}" Style="{ThemeResource BodyStrongTextBlockStyle}" />
+                                    <TextBlock Grid.Row="2" Text="Released in Hive" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
+                                    <TextBlock Grid.Row="2" Grid.Column="1" Text="{x:Bind ViewModel.SelectedItem.ReleasedText, Mode=OneWay}" />
+                                    <TextBlock Grid.Row="3" Text="Updates" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
+                                    <TextBlock Grid.Row="3" Grid.Column="1" Text="{x:Bind ViewModel.SelectedItem.PolicyText, Mode=OneWay}" TextWrapping="Wrap" />
+                                </Grid>
+
+                                <StackPanel Spacing="6">
+                                    <ui:StatusIndicator
+                                        Label="{x:Bind ViewModel.SelectedItem.StatusText, Mode=OneWay}"
+                                        Glyph="{x:Bind ViewModel.SelectedItem.StatusGlyph, Mode=OneWay}"
+                                        Tone="{x:Bind ViewModel.SelectedItem.StatusTone, Mode=OneWay}"
+                                        HorizontalAlignment="Left" />
+                                    <TextBlock Text="{x:Bind ViewModel.SelectedItem.DetailStatus, Mode=OneWay}" TextWrapping="Wrap" />
+                                    <ProgressBar IsIndeterminate="True" Visibility="{x:Bind ViewModel.SelectedItem.BusyVisibility, Mode=OneWay}" />
+                                    <TextBlock
+                                        Text="{x:Bind ViewModel.SelectedItem.LastResultText, Mode=OneWay}"
+                                        Visibility="{x:Bind ViewModel.SelectedItem.LastResultVisibility, Mode=OneWay}"
+                                        Style="{ThemeResource CaptionTextBlockStyle}"
+                                        Foreground="{ThemeResource HiveTextSecondaryBrush}"
+                                        TextWrapping="Wrap" />
+                                </StackPanel>
+
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <Button Content="Install" Style="{ThemeResource AccentButtonStyle}" Visibility="{x:Bind ViewModel.SelectedItem.InstallVisibility, Mode=OneWay}" Click="DetailInstall_Click" AutomationProperties.Name="Install Selected Tool" />
+                                    <Button Content="Update" Style="{ThemeResource AccentButtonStyle}" Visibility="{x:Bind ViewModel.SelectedItem.UpdateVisibility, Mode=OneWay}" Click="DetailUpdate_Click" AutomationProperties.Name="Update Selected Tool" />
+                                    <Button Content="Force Reinstall" Visibility="{x:Bind ViewModel.SelectedItem.ReinstallVisibility, Mode=OneWay}" Click="DetailReinstall_Click" AutomationProperties.Name="Force Reinstall Selected Tool" />
+                                    <Button Content="Uninstall" Visibility="{x:Bind ViewModel.SelectedItem.UninstallVisibility, Mode=OneWay}" Click="DetailUninstall_Click" AutomationProperties.Name="Uninstall Selected Tool" />
+                                </StackPanel>
+
+                                <StackPanel Spacing="6">
+                                    <TextBlock Text="Release Notes" Style="{StaticResource HiveSectionHeadingTextBlockStyle}" />
+                                    <TextBlock Text="{x:Bind ViewModel.SelectedItem.ReleaseNotes, Mode=OneWay}" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
+                                </StackPanel>
+
+                                <!-- Administrators: where the tool stands on every PC -->
+                                <StackPanel Spacing="6" Visibility="{x:Bind ViewModel.AdminVisibility, Mode=OneWay}">
+                                    <TextBlock Text="Lab PCs" Style="{StaticResource HiveSectionHeadingTextBlockStyle}" />
+                                    <TextBlock Text="{x:Bind ViewModel.MachinesStatus, Mode=OneWay}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
+                                    <Grid Padding="4,0" ColumnSpacing="12">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="2*" />
+                                            <ColumnDefinition Width="1.4*" />
+                                            <ColumnDefinition Width="2*" />
+                                            <ColumnDefinition Width="1.6*" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="PC" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
+                                        <TextBlock Grid.Column="1" Text="Version" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
+                                        <TextBlock Grid.Column="2" Text="Status" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
+                                        <TextBlock Grid.Column="3" Text="Installed by Hive" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
+                                    </Grid>
+                                    <ItemsRepeater ItemsSource="{x:Bind ViewModel.Machines, Mode=OneWay}">
+                                        <ItemsRepeater.Layout>
+                                            <StackLayout Spacing="2" />
+                                        </ItemsRepeater.Layout>
+                                        <ItemsRepeater.ItemTemplate>
+                                            <DataTemplate x:DataType="vm:SoftwareMachineItemViewModel">
+                                                <Grid Padding="4,6" ColumnSpacing="12" CornerRadius="4" Background="{ThemeResource HiveSurfaceSubtleBrush}">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="2*" />
+                                                        <ColumnDefinition Width="1.4*" />
+                                                        <ColumnDefinition Width="2*" />
+                                                        <ColumnDefinition Width="1.6*" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Text="{x:Bind Hostname}" Style="{ThemeResource BodyStrongTextBlockStyle}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                                    <TextBlock Grid.Column="1" Text="{x:Bind VersionText}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                                    <ui:StatusIndicator Grid.Column="2" Label="{x:Bind StatusText}" Glyph="{x:Bind StatusGlyph}" Tone="{x:Bind StatusTone}" HorizontalAlignment="Left" />
+                                                    <TextBlock Grid.Column="3" Text="{x:Bind InstalledAtText}" VerticalAlignment="Center" Style="{ThemeResource CaptionTextBlockStyle}" />
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ItemsRepeater.ItemTemplate>
+                                    </ItemsRepeater>
+                                </StackPanel>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+                </ui:FlowPanel>
+            </Grid>
+        </ui:WorkspaceViewport>
+    </ScrollViewer>
 </Page>

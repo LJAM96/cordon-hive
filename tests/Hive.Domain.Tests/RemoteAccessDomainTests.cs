@@ -416,7 +416,10 @@ public sealed class RemoteAccessDomainTests
         Assert.True(vouched.IsAssignee(userId.ToString("D")));
         Assert.False(vouched.IsAssignee("S-1-5-21-9-9-9-2000"));
         Assert.False(vouched.IsAssignee(null));
-        Assert.Equal(2, vouched.AssigneeKeys().Count);
+        // Assignments may name the user by subject id, bare id (as the admin picker records it) or Windows SID.
+        Assert.Equal(
+            [$"hive-user:{userId:D}", userId.ToString("D"), "S-1-5-21-9-9-9-1347"],
+            vouched.AssigneeKeys());
 
         Assert.True(ScopeAuthorizationService.CanEscrowWorkstationCredential(vouched, "site-a", "S-1-5-21-9-9-9-1347"));
         Assert.True(ScopeAuthorizationService.CanViewWorkstation(vouched, "site-a", "S-1-5-21-9-9-9-1347"));

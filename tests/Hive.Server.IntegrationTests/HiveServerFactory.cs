@@ -44,6 +44,11 @@ public sealed class HiveServerFactory : WebApplicationFactory<Program>
 
     public bool EnableBenchmarks { get; init; }
 
+    public string? UpdateFeedDirectory { get; init; }
+
+    /// <summary>This server's package store (a fresh temporary folder).</summary>
+    public string PackageStorageRoot { get; } = Path.Combine(Path.GetTempPath(), "hive-it-packages", Guid.NewGuid().ToString("N"));
+
     public string[]? BenchmarkAllowlistedScratchRoots { get; init; }
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
@@ -52,9 +57,16 @@ public sealed class HiveServerFactory : WebApplicationFactory<Program>
         builder.UseSetting("Storage:Provider", "InMemory");
         builder.UseSetting("Authentication:EnableTestingHeaderAuth", "true");
         builder.UseSetting("EscrowVault:MasterKey", "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=");
+        // Each test server has its own package store, so tests running side by side never move each other's files.
+        builder.UseSetting("PackageStorage:RootPath", PackageStorageRoot);
         if (RequireEnrollmentProofOfPossession)
         {
             builder.UseSetting("Enrollment:RequireProofOfPossession", "true");
+        }
+
+        if (UpdateFeedDirectory is not null)
+        {
+            builder.UseSetting("Updates:FeedDirectory", UpdateFeedDirectory);
         }
 
         if (AutoApproveWakeCapabilities)

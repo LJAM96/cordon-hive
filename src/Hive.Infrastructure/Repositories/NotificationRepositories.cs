@@ -58,6 +58,17 @@ public interface INotificationRepository
         Guid notificationId,
         DateTimeOffset cancelledAtUtc,
         CancellationToken ct = default);
+
+    /// <summary>
+    /// Withdraws, for one recipient only, every still-open notification from the given sources (e.g. an "update
+    /// available" notice once that PC is updating). Other recipients of the same notification keep it.
+    /// Returns the ids of the notifications that changed.
+    /// </summary>
+    Task<IReadOnlyList<Guid>> SupersedeForRecipientAsync(
+        IReadOnlyCollection<string> sourceIds,
+        string recipientKey,
+        DateTimeOffset atUtc,
+        CancellationToken ct = default);
 }
 
 internal static class NotificationRepositoryHelpers
@@ -197,6 +208,36 @@ public sealed class InMemoryNotificationRepository : INotificationRepository
         }
 
         return Task.CompletedTask;
+    }
+
+    public Task<IReadOnlyList<Guid>> SupersedeForRecipientAsync(
+        IReadOnlyCollection<string> sourceIds,
+        string recipientKey,
+        DateTimeOffset atUtc,
+        CancellationToken ct = default)
+    {
+        var sources = sourceIds.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var changed = new List<Guid>();
+        lock (_syncRoot)
+        {
+            foreach (var (id, notification) in _notifications)
+            {
+                if (!sources.Contains(notification.SourceId) ||
+                    !_recipientsByNotification.TryGetValue(id, out var recipients) ||
+                    !recipients.TryGetValue(recipientKey.Trim(), out var entry) ||
+                    entry.State.CancelledAtUtc is not null)
+                {
+                    continue;
+                }
+
+                recipients[recipientKey.Trim()] = new RecipientEntry(
+                    entry.State with { CancelledAtUtc = atUtc, Version = entry.State.Version + 1 },
+                    ++_changeSeq);
+                changed.Add(id);
+            }
+        }
+
+        return Task.FromResult<IReadOnlyList<Guid>>(changed);
     }
 
     public Task<NotificationSyncResult> SyncForRecipientKeysAsync(
@@ -532,6 +573,39 @@ public sealed class PostgresNotificationRepository : INotificationRepository
         }
 
         await tx.CommitAsync(ct);
+    }
+
+    public async Task<IReadOnlyList<Guid>> SupersedeForRecipientAsync(
+        IReadOnlyCollection<string> sourceIds,
+        string recipientKey,
+        DateTimeOffset atUtc,
+        CancellationToken ct = default)
+    {
+        await using var conn = await _dataSource.OpenConnectionAsync(ct);
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            UPDATE notification_recipients nr
+            SET cancelled_at_utc = @at_utc,
+                change_seq = nextval('notification_change_seq'),
+                row_version = nr.row_version + 1
+            FROM notifications n
+            WHERE n.notification_id = nr.notification_id
+              AND n.source_id = ANY(@source_ids)
+              AND nr.recipient_key = @recipient_key
+              AND nr.cancelled_at_utc IS NULL
+            RETURNING nr.notification_id;
+            """;
+        cmd.Parameters.AddWithValue("source_ids", sourceIds.ToArray());
+        cmd.Parameters.AddWithValue("recipient_key", recipientKey.Trim());
+        cmd.Parameters.AddWithValue("at_utc", atUtc);
+        var changed = new List<Guid>();
+        await using var reader = await cmd.ExecuteReaderAsync(ct);
+        while (await reader.ReadAsync(ct))
+        {
+            changed.Add(reader.GetGuid(0));
+        }
+
+        return changed;
     }
 
     public async Task<NotificationSyncResult> SyncForRecipientKeysAsync(

@@ -108,6 +108,69 @@ public sealed class AgentVouchedSignInIntegrationTests
     }
 
     [Fact]
+    public async Task AccessChosenOnTheUsersPage_WinsOverAdGroups_AtEverySignIn()
+    {
+        await using var factory = CreateFactory(enabled: true);
+        using var device = await EnrollDeviceClientAsync(factory, "THUMB-VOUCH-ACCESS");
+        using var admin = CreateAdminClient(factory);
+
+        async Task<LoginResponse> SignInAsync(params string[] groups)
+        {
+            var resp = await device.PostAsJsonAsync(SessionsRoute, new AgentUserSessionRequest(OrdinaryUserSid, "CCU\\45228", groups));
+            Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
+            return (await resp.Content.ReadFromJsonAsync<LoginResponse>())!;
+        }
+
+        // The page knows which AD groups give which access.
+        var overview = (await admin.GetFromJsonAsync<UserAccessOverviewDto>("/api/v1/users/access"))!;
+        Assert.Contains(AdminGroupSid, overview.AdministratorSourceSids);
+        Assert.Contains(ExaminerGroupSid, overview.UserSourceSids);
+        Assert.Empty(overview.Overrides);
+
+        // An examiner (Lima Users) made an administrator: applies to their account at once, and at every sign-in.
+        var examinerSession = await SignInAsync(ExaminerGroupSid);
+        Assert.Equal(["Examiner"], examinerSession.User.Roles);
+        (await admin.PutAsJsonAsync(
+            $"/api/v1/users/access/{OrdinaryUserSid}",
+            new SetUserAccessRequest("Administrator", "CCU\\45228", "Sam Green"))).EnsureSuccessStatusCode();
+        using var anon = factory.CreateClient();
+        var refreshed = (await (await anon.PostAsJsonAsync("/api/v1/auth/refresh", new RefreshTokenRequest(examinerSession.RefreshToken)))
+            .Content.ReadFromJsonAsync<LoginResponse>())!;
+        Assert.Contains("Administrator", refreshed.User.Roles);
+        Assert.Contains("Administrator", (await SignInAsync(ExaminerGroupSid)).User.Roles);
+
+        // Made a normal user again, even though they are in the AD admin group: their admin sessions end.
+        (await admin.PutAsJsonAsync(
+            $"/api/v1/users/access/{OrdinaryUserSid}", new SetUserAccessRequest("User", null, null))).EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.Unauthorized,
+            (await anon.PostAsJsonAsync("/api/v1/auth/refresh", new RefreshTokenRequest(refreshed.RefreshToken))).StatusCode);
+        var demoted = await SignInAsync(AdminGroupSid);
+        Assert.Equal(["Examiner"], demoted.User.Roles);
+        Assert.True(demoted.User.AllSitesAccess);
+
+        var saved = Assert.Single((await admin.GetFromJsonAsync<UserAccessOverviewDto>("/api/v1/users/access"))!.Overrides);
+        Assert.Equal("User", saved.Level);
+        Assert.Equal("Sam Green", saved.DisplayName);
+
+        // Back to AD groups.
+        (await admin.PutAsJsonAsync(
+            $"/api/v1/users/access/{OrdinaryUserSid}", new SetUserAccessRequest("Default", null, null))).EnsureSuccessStatusCode();
+        Assert.Equal(["Administrator"], (await SignInAsync(AdminGroupSid)).User.Roles);
+
+        // Normal users can't change access, and nonsense is refused.
+        using var examiner = factory.CreateClient();
+        examiner.DefaultRequestHeaders.Add(Hive.Server.Authentication.TestingHeaderAuthenticationHandler.UserSidHeader, "S-1-5-21-examiner");
+        examiner.DefaultRequestHeaders.Add(Hive.Server.Authentication.TestingHeaderAuthenticationHandler.UserNameHeader, "examiner");
+        examiner.DefaultRequestHeaders.Add(Hive.Server.Authentication.TestingHeaderAuthenticationHandler.RolesHeader, "Examiner");
+        examiner.DefaultRequestHeaders.Add(Hive.Server.Authentication.TestingHeaderAuthenticationHandler.SitesHeader, "*");
+        Assert.Equal(HttpStatusCode.Forbidden, (await examiner.GetAsync("/api/v1/users/access")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await examiner.PutAsJsonAsync(
+            $"/api/v1/users/access/{OrdinaryUserSid}", new SetUserAccessRequest("Administrator", null, null))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.PutAsJsonAsync(
+            $"/api/v1/users/access/{OrdinaryUserSid}", new SetUserAccessRequest("Owner", null, null))).StatusCode);
+    }
+
+    [Fact]
     public async Task DeveloperUserSidOverride_GrantsAdministrator_WithoutAnyGroups()
     {
         await using var factory = CreateFactory(enabled: true);

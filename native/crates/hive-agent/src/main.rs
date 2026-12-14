@@ -3,6 +3,7 @@ mod enroll;
 mod health;
 mod installs;
 mod ipc_server;
+mod portable;
 mod runtime_state;
 mod scheduler;
 mod service;

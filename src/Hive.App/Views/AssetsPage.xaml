@@ -5,7 +5,9 @@
     xmlns:ui="using:Cordon.UI.Controls"
     xmlns:vm="using:Hive.App.ViewModels">
 
-    <Grid Padding="0,0,12,0" RowSpacing="12">
+    <ScrollViewer HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled">
+        <ui:WorkspaceViewport CompactBodyHeight="1100" CompactWidth="860">
+    <Grid Padding="0,0,0,0" RowSpacing="12">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
@@ -17,7 +19,7 @@
             Title="Laboratory Assets"
             Subtitle="{x:Bind ViewModel.RoleScopeSummaryText, Mode=OneWay}">
             <ui:PageHeader.ActionsContent>
-                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                <ui:FlowPanel Spacing="8" VerticalAlignment="Center">
                     <TextBlock
                         Text="{x:Bind ViewModel.LastRefreshedLocalText, Mode=OneWay}"
                         Foreground="{ThemeResource HiveTextSecondaryBrush}"
@@ -36,7 +38,7 @@
                         IsEnabled="{x:Bind ViewModel.IsNotBusy, Mode=OneWay}"
                         Command="{x:Bind ViewModel.RefreshCommand}"
                         AutomationProperties.Name="Refresh Laboratory Assets" />
-                </StackPanel>
+                </ui:FlowPanel>
             </ui:PageHeader.ActionsContent>
         </ui:PageHeader>
 
@@ -62,14 +64,10 @@
                 ReduceMotion="{x:Bind ViewModel.ReduceMotion, Mode=OneWay}" />
         </StackPanel>
 
-        <Grid Grid.Row="2" ColumnSpacing="16" RowSpacing="16">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="1.45*" />
-                <ColumnDefinition Width="1.05*" />
-            </Grid.ColumnDefinitions>
+        <ui:FlowPanel Grid.Row="2" MinimumItemWidth="400" MaximumColumns="2" Spacing="10" FillHeight="True">
 
             <!-- Scoped Asset List (fills viewport height; virtualized ListView) -->
-            <Border Grid.Column="0" Style="{StaticResource HiveCardBorderStyle}">
+            <Border Style="{StaticResource HiveCardBorderStyle}">
                 <Grid RowSpacing="10">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
@@ -85,34 +83,26 @@
                             Text="{x:Bind ViewModel.SearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                             AutomationProperties.Name="Search Laboratory Assets" />
 
-                        <Grid ColumnSpacing="8" RowSpacing="6">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
+                        <ui:FlowPanel MinimumItemWidth="140" MaximumColumns="3" Spacing="10">
                             <ComboBox
-                                Grid.Column="0"
                                 Header="Category"
                                 HorizontalAlignment="Stretch"
                                 ItemsSource="{x:Bind ViewModel.CategoryFilterOptions}"
                                 SelectedItem="{x:Bind ViewModel.SelectedCategoryFilter, Mode=TwoWay}"
                                 AutomationProperties.Name="Filter Assets by Category" />
                             <ComboBox
-                                Grid.Column="1"
                                 Header="Status"
                                 HorizontalAlignment="Stretch"
                                 ItemsSource="{x:Bind ViewModel.StatusFilterOptions}"
                                 SelectedItem="{x:Bind ViewModel.SelectedStatusFilter, Mode=TwoWay}"
                                 AutomationProperties.Name="Filter Assets by Status" />
                             <ComboBox
-                                Grid.Column="2"
                                 Header="Condition"
                                 HorizontalAlignment="Stretch"
                                 ItemsSource="{x:Bind ViewModel.ConditionFilterOptions}"
                                 SelectedItem="{x:Bind ViewModel.SelectedConditionFilter, Mode=TwoWay}"
                                 AutomationProperties.Name="Filter Assets by Condition" />
-                        </Grid>
+                        </ui:FlowPanel>
 
                         <ui:EmptyStatePanel
                             Glyph="&#xE8F1;"
@@ -195,7 +185,7 @@
             </Border>
 
             <!-- Right Column: Independently scrollable detail & registration cards -->
-            <ScrollViewer Grid.Column="1" Padding="0,0,8,0">
+            <ScrollViewer Padding="0,0,8,0">
                 <StackPanel Spacing="16" Padding="0,0,0,12">
                     <!-- Selected Asset Lifecycle & QR Inspection -->
                     <Border Style="{StaticResource HiveCardBorderStyle}">
@@ -213,7 +203,7 @@
                                 Foreground="{ThemeResource HiveTextSecondaryBrush}"
                                 TextWrapping="Wrap" />
 
-                            <StackPanel Orientation="Horizontal" Spacing="8">
+                            <ui:FlowPanel Spacing="8">
                                 <Button
                                     Content="Inspect QR URI"
                                     Command="{x:Bind ViewModel.InspectQrUriCommand}"
@@ -236,7 +226,7 @@
                                     IsEnabled="{x:Bind ViewModel.CanRevokeQrSelectedAsset, Mode=OneWay}"
                                     Click="RevokeQrButton_Click"
                                     AutomationProperties.Name="Revoke Asset QR Code" />
-                            </StackPanel>
+                            </ui:FlowPanel>
 
                             <Grid
                                 Visibility="{x:Bind ViewModel.HasSelectedAssetVisibility, Mode=OneWay}"
@@ -390,26 +380,20 @@
                                 SelectedItem="{x:Bind ViewModel.SelectedCategory, Mode=TwoWay}"
                                 AutomationProperties.Name="New Asset Category" />
 
-                            <Grid ColumnSpacing="10">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="*" />
-                                </Grid.ColumnDefinitions>
+                            <ui:FlowPanel MinimumItemWidth="160" MaximumColumns="2" Spacing="10">
 
                                 <TextBox
-                                    Grid.Column="0"
                                     Header="Manufacturer"
                                     PlaceholderText="e.g. Tableau"
                                     Text="{x:Bind ViewModel.NewManufacturer, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                     AutomationProperties.Name="New Asset Manufacturer" />
 
                                 <TextBox
-                                    Grid.Column="1"
                                     Header="Model"
                                     PlaceholderText="e.g. T35u"
                                     Text="{x:Bind ViewModel.NewModel, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                     AutomationProperties.Name="New Asset Model" />
-                            </Grid>
+                            </ui:FlowPanel>
 
                             <TextBox
                                 Header="Serial Number"
@@ -433,6 +417,9 @@
                     </Border>
                 </StackPanel>
             </ScrollViewer>
-        </Grid>
+        </ui:FlowPanel>
     </Grid>
+        </ui:WorkspaceViewport>
+    </ScrollViewer>
+
 </Page>

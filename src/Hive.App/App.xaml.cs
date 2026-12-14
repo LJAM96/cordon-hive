@@ -108,6 +108,7 @@ public partial class App : Application
             ToastNotifier.Initialize();
             ToastNotifier.NotificationActivated += ToastNotifier_NotificationActivated;
             ToastNotifier.SoftwareCentreRequested += ToastNotifier_SoftwareCentreRequested;
+            AppUpdateCoordinator.Start(LocalAgentIpcClient, ToastNotifier);
 
             var mainWindow = new MainWindow(MainViewModel);
             _mainWindow = mainWindow;
@@ -276,6 +277,9 @@ public partial class App : Application
     private static void SyncWidgetWithViewModel()
     {
         MainViewModel.UnresolvedNotificationCount = NotificationsViewModel.UnresolvedCount;
+        MainViewModel.HasNotificationUpdateInProgress = NotificationsViewModel.HasUpdateInProgress;
+        MainViewModel.HasNotificationAttention = NotificationsViewModel.HasAttention;
+        MainViewModel.HasNotificationUpdateCompleted = NotificationsViewModel.HasUnreadUpdateCompleted;
 
         if (_widgetWindow is null)
         {

@@ -476,6 +476,9 @@ pub struct IpcAgentStatusResponse {
     pub policy_revision: i64,
     pub protected_mode_active: bool,
     pub pending_queue_count: i32,
+    /// A downloaded Hive update waiting for the app to close (the app restarts itself when it's not busy).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pending_app_update_version: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -650,6 +653,33 @@ pub struct SignedReleaseManifest {
     #[serde(with = "dotnet_utc")]
     pub expires_utc: DateTime<Utc>,
     pub key_id: String,
+    /// The installer's original file name (some installers look for side files named after themselves).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub package_file_name: Option<String>,
+    /// Side files the installer needs in its own folder, e.g. split `.7z`/`.bin` payloads.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub additional_files: Option<Vec<SignedManifestFile>>,
+    /// For installer type `ZIP`: a portable tool folder copied to the PC with a shortcut (no installer).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub portable: Option<SignedPortableInstall>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SignedPortableInstall {
+    pub install_dir: String,
+    pub launch_exe: String,
+    pub shortcut_name: String,
+}
+
+/// A side file listed in a signed release manifest.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SignedManifestFile {
+    pub file_name: String,
+    pub package_sha256: String,
+    pub package_size_bytes: i64,
+    pub download_relative_url: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -670,6 +700,19 @@ pub struct AgentSyncResponse {
     pub server_utc: DateTime<Utc>,
     #[serde(default)]
     pub pending_deployments: Vec<AgentPendingDeploymentDto>,
+    /// Portable tools (no uninstall entry) the agent should look for and report in inventory.
+    #[serde(default)]
+    pub portable_detections: Option<Vec<PortableDetectionRuleDto>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PortableDetectionRuleDto {
+    pub display_name: String,
+    #[serde(default)]
+    pub exe_names: Vec<String>,
+    #[serde(default)]
+    pub managed_path: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

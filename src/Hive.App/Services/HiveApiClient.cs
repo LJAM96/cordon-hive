@@ -48,6 +48,8 @@ public sealed class HiveApiClient : IDisposable
     private readonly AppSettings _settings;
     private readonly DpapiTokenStore _tokenStore;
     private readonly HttpClient _httpClient;
+    // Installer uploads run for many minutes, so they use a client without the normal request timeout.
+    private readonly HttpClient _uploadClient;
     private readonly object _tokenLock = new();
     private readonly SemaphoreSlim _refreshLock = new(1, 1);
 
@@ -80,6 +82,12 @@ public sealed class HiveApiClient : IDisposable
         _httpClient = new HttpClient(handler)
         {
             Timeout = TimeSpan.FromSeconds(Math.Clamp(_settings.RequestTimeoutSeconds, 3, 120))
+        };
+        _uploadClient = new HttpClient(
+            new HttpClientHandler { UseDefaultCredentials = true, PreAuthenticate = true },
+            disposeHandler: true)
+        {
+            Timeout = Timeout.InfiniteTimeSpan
         };
 
         RestoreSessionFromStore();
@@ -288,6 +296,157 @@ public sealed class HiveApiClient : IDisposable
         SendJsonAsync<CreateSoftwareProductRequest, SoftwareProductDto>(
             HttpMethod.Post,
             $"{ProtocolConstants.ApiPrefix}/software/products",
+            request,
+            attachBearerToken: true,
+            allowRefreshRetry: true,
+            includeIdempotencyHeader: true,
+            cancellationToken);
+
+    /// <summary>
+    /// Streams an installer file (which can be several GB, e.g. from a network share) to the server, reporting
+    /// bytes sent. The server hashes it and reuses an identical copy it already holds.
+    /// </summary>
+    public Task<ApiResult<HiveUpdateFeedDto>> GetHiveUpdateFeedAsync(CancellationToken cancellationToken = default) =>
+        GetJsonAsync<HiveUpdateFeedDto>($"{ProtocolConstants.ApiPrefix}/updates/feed", cancellationToken);
+
+    /// <summary>Uploads one Hive release file (package first, releases.win.json last) to the server's update feed.</summary>
+    public async Task<ApiResult<HiveUpdateFeedDto>> PutHiveUpdateFileAsync(
+        string filePath,
+        IProgress<long>? progress,
+        CancellationToken cancellationToken = default)
+    {
+        var fileName = Path.GetFileName(filePath);
+        try
+        {
+            using var response = await SendWithAuthRetryAsync(
+                () =>
+                {
+                    var message = new HttpRequestMessage(
+                        HttpMethod.Put,
+                        BuildEndpointUri($"{ProtocolConstants.ApiPrefix}/updates/feed/{Uri.EscapeDataString(fileName)}"));
+                    message.Headers.Add(ProtocolConstants.CorrelationIdHeader, Guid.NewGuid().ToString("N"));
+                    message.Content = new FileUploadContent(filePath, progress);
+                    return message;
+                },
+                attachBearerToken: true,
+                allowRefreshRetry: true,
+                cancellationToken,
+                _uploadClient).ConfigureAwait(false);
+
+            if (!response.IsSuccessStatusCode)
+            {
+                return MapHttpError<HiveUpdateFeedDto>(
+                    response.StatusCode,
+                    await SafeReadErrorAsync(response, cancellationToken).ConfigureAwait(false));
+            }
+
+            var value = await response.Content.ReadFromJsonAsync<HiveUpdateFeedDto>(JsonOptions, cancellationToken).ConfigureAwait(false);
+            return value is null
+                ? ApiResult<HiveUpdateFeedDto>.Failure(ApiErrorKind.InvalidResponse, "Empty response from Hive server.")
+                : ApiResult<HiveUpdateFeedDto>.Success(value, response.StatusCode);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or HttpRequestException)
+        {
+            return ApiResult<HiveUpdateFeedDto>.Failure(ApiErrorKind.Offline, $"Could not read or send '{fileName}' ({ex.Message}).");
+        }
+        catch (JsonException)
+        {
+            return ApiResult<HiveUpdateFeedDto>.Failure(ApiErrorKind.InvalidResponse, "Received invalid JSON response from Hive server.");
+        }
+    }
+
+    public async Task<ApiResult<StreamedPackageResponse>> StreamPackageFileAsync(
+        string filePath,
+        IProgress<long>? progress,
+        CancellationToken cancellationToken = default)
+    {
+        var fileName = Path.GetFileName(filePath);
+        try
+        {
+            using var response = await SendWithAuthRetryAsync(
+                () =>
+                {
+                    var message = new HttpRequestMessage(
+                        HttpMethod.Put,
+                        BuildEndpointUri($"{ProtocolConstants.ApiPrefix}/packages/stream?fileName={Uri.EscapeDataString(fileName)}"));
+                    message.Headers.Add(ProtocolConstants.CorrelationIdHeader, Guid.NewGuid().ToString("N"));
+                    message.Content = new FileUploadContent(filePath, progress);
+                    return message;
+                },
+                attachBearerToken: true,
+                allowRefreshRetry: true,
+                cancellationToken,
+                _uploadClient).ConfigureAwait(false);
+
+            if (!response.IsSuccessStatusCode)
+            {
+                return MapHttpError<StreamedPackageResponse>(
+                    response.StatusCode,
+                    await SafeReadErrorAsync(response, cancellationToken).ConfigureAwait(false));
+            }
+
+            var value = await response.Content.ReadFromJsonAsync<StreamedPackageResponse>(JsonOptions, cancellationToken).ConfigureAwait(false);
+            return value is null
+                ? ApiResult<StreamedPackageResponse>.Failure(ApiErrorKind.InvalidResponse, "Empty upload response from Hive server.")
+                : ApiResult<StreamedPackageResponse>.Success(value, response.StatusCode);
+        }
+        catch (IOException ex)
+        {
+            return ApiResult<StreamedPackageResponse>.Failure(ApiErrorKind.Offline, $"Could not read or send '{fileName}' ({ex.Message}).");
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            return ApiResult<StreamedPackageResponse>.Failure(ApiErrorKind.Forbidden, $"Could not read '{fileName}' ({ex.Message}).");
+        }
+        catch (HttpRequestException ex)
+        {
+            return ApiResult<StreamedPackageResponse>.Failure(ApiErrorKind.Offline, $"Upload of '{fileName}' failed ({ex.Message}).");
+        }
+        catch (JsonException)
+        {
+            return ApiResult<StreamedPackageResponse>.Failure(ApiErrorKind.InvalidResponse, "Received invalid JSON response from Hive server.");
+        }
+    }
+
+    public Task<ApiResult<PublishSoftwareUpdateResponse>> PublishSoftwareUpdateAsync(
+        Guid productId,
+        PublishSoftwareUpdateRequest request,
+        CancellationToken cancellationToken = default) =>
+        SendJsonAsync<PublishSoftwareUpdateRequest, PublishSoftwareUpdateResponse>(
+            HttpMethod.Post,
+            $"{ProtocolConstants.ApiPrefix}/software/products/{productId:D}/publish",
+            request,
+            attachBearerToken: true,
+            allowRefreshRetry: true,
+            includeIdempotencyHeader: true,
+            cancellationToken);
+
+    public Task<ApiResult<PublishSoftwareUpdateResponse>> ReleaseSoftwareUpdateAsync(
+        Guid releaseId,
+        CancellationToken cancellationToken = default) =>
+        SendJsonAsync<object, PublishSoftwareUpdateResponse>(
+            HttpMethod.Post,
+            $"{ProtocolConstants.ApiPrefix}/software/releases/{releaseId:D}/release",
+            new { },
+            attachBearerToken: true,
+            allowRefreshRetry: true,
+            includeIdempotencyHeader: true,
+            cancellationToken);
+
+    public Task<ApiResult<IReadOnlyList<AvailableSoftwareUpdateDto>>> GetAvailableSoftwareUpdatesAsync(
+        Guid deviceId,
+        CancellationToken cancellationToken = default) =>
+        GetListAsync<AvailableSoftwareUpdateDto>(
+            $"{ProtocolConstants.ApiPrefix}/software/updates?deviceId={deviceId:D}",
+            "software updates",
+            cancellationToken);
+
+    public Task<ApiResult<AvailableSoftwareUpdateDto>> StartSoftwareUpdateAsync(
+        StartSoftwareUpdateRequest request,
+        CancellationToken cancellationToken = default) =>
+        SendJsonAsync<StartSoftwareUpdateRequest, AvailableSoftwareUpdateDto>(
+            HttpMethod.Post,
+            $"{ProtocolConstants.ApiPrefix}/software/updates/start",
             request,
             attachBearerToken: true,
             allowRefreshRetry: true,
@@ -1766,8 +1925,10 @@ private async Task<ApiResult<string>> GetTextAsync(string relativePath, Cancella
         Func<HttpRequestMessage> requestFactory,
         bool attachBearerToken,
         bool allowRefreshRetry,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        HttpClient? client = null)
     {
+        client ??= _httpClient;
         var (tokenUsed, refreshToken) = GetTokensSnapshot();
         using var initialMessage = requestFactory();
         if (attachBearerToken && !string.IsNullOrWhiteSpace(tokenUsed))
@@ -1775,7 +1936,7 @@ private async Task<ApiResult<string>> GetTextAsync(string relativePath, Cancella
             initialMessage.Headers.Authorization = new AuthenticationHeaderValue("Bearer", tokenUsed);
         }
 
-        var response = await _httpClient.SendAsync(initialMessage, cancellationToken).ConfigureAwait(false);
+        var response = await client.SendAsync(initialMessage, cancellationToken).ConfigureAwait(false);
         if (response.StatusCode != HttpStatusCode.Unauthorized ||
             !allowRefreshRetry ||
             string.IsNullOrWhiteSpace(refreshToken))
@@ -1798,7 +1959,7 @@ private async Task<ApiResult<string>> GetTextAsync(string relativePath, Cancella
             retryMessage.Headers.Authorization = new AuthenticationHeaderValue("Bearer", newAccessToken);
         }
 
-        return await _httpClient.SendAsync(retryMessage, cancellationToken).ConfigureAwait(false);
+        return await client.SendAsync(retryMessage, cancellationToken).ConfigureAwait(false);
     }
 
     private async Task<ApiResult<LoginResponse>> RefreshCoreAsync(
@@ -1980,6 +2141,40 @@ private async Task<ApiResult<string>> GetTextAsync(string relativePath, Cancella
     public Task<ApiResult<IReadOnlyList<UserAccountDto>>> GetUsersAsync(CancellationToken ct = default) =>
         GetListAsync<UserAccountDto>($"{ProtocolConstants.ApiPrefix}/users", "users", ct);
 
+    public Task<ApiResult<SoftwareCatalogueDto>> GetSoftwareCatalogueAsync(Guid? deviceId, CancellationToken ct = default) =>
+        GetJsonAsync<SoftwareCatalogueDto>(
+            deviceId is Guid id
+                ? $"{ProtocolConstants.ApiPrefix}/software/catalogue?deviceId={id:D}"
+                : $"{ProtocolConstants.ApiPrefix}/software/catalogue",
+            ct);
+
+    public Task<ApiResult<SoftwareCatalogueActionResponse>> StartSoftwareCatalogueActionAsync(
+        SoftwareCatalogueActionRequest request,
+        CancellationToken ct = default) =>
+        SendJsonAsync<SoftwareCatalogueActionRequest, SoftwareCatalogueActionResponse>(
+            HttpMethod.Post,
+            $"{ProtocolConstants.ApiPrefix}/software/catalogue/actions",
+            request,
+            attachBearerToken: true,
+            allowRefreshRetry: true,
+            includeIdempotencyHeader: true,
+            ct);
+
+    public Task<ApiResult<IReadOnlyList<SoftwareProductMachineDto>>> GetSoftwareProductMachinesAsync(
+        Guid productId,
+        CancellationToken ct = default) =>
+        GetListAsync<SoftwareProductMachineDto>(
+            $"{ProtocolConstants.ApiPrefix}/software/products/{productId:D}/machines",
+            "machines",
+            ct);
+
+    public Task<ApiResult<UserAccessOverviewDto>> GetUserAccessAsync(CancellationToken ct = default) =>
+        GetJsonAsync<UserAccessOverviewDto>($"{ProtocolConstants.ApiPrefix}/users/access", ct);
+
+    public Task<ApiResult<UserAccessOverrideDto>> SetUserAccessAsync(string userSid, SetUserAccessRequest request, CancellationToken ct = default) =>
+        SendJsonAsync<SetUserAccessRequest, UserAccessOverrideDto>(
+            HttpMethod.Put, $"{ProtocolConstants.ApiPrefix}/users/access/{Uri.EscapeDataString(userSid)}", request, ct);
+
     public Task<ApiResult<UserAccountDto>> CreateUserAsync(CreateUserRequest request, CancellationToken ct = default) =>
         SendJsonAsync<CreateUserRequest, UserAccountDto>(HttpMethod.Post, $"{ProtocolConstants.ApiPrefix}/users", request, ct);
 
@@ -2022,6 +2217,13 @@ private async Task<ApiResult<string>> GetTextAsync(string relativePath, Cancella
             HttpMethod.Post,
             $"{ProtocolConstants.ApiPrefix}/software/releases/{releaseId:D}/withdraw",
             new WithdrawSoftwareReleaseRequest(reason),
+            ct);
+
+    public Task<ApiResult<RollbackSoftwareResponse>> RollBackSoftwareAsync(Guid productId, Guid releaseId, string reason, CancellationToken ct = default) =>
+        SendJsonAsync<RollbackSoftwareRequest, RollbackSoftwareResponse>(
+            HttpMethod.Post,
+            $"{ProtocolConstants.ApiPrefix}/software/products/{productId:D}/rollback",
+            new RollbackSoftwareRequest(releaseId, reason),
             ct);
 
     public Task<ApiResult<SoftwareCentreRequestDto>> RejectSoftwareCentreRequestAsync(Guid requestId, string reason, CancellationToken ct = default) =>

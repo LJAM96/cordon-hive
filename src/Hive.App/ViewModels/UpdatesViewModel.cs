@@ -287,6 +287,40 @@ public sealed partial class UpdatesViewModel : ObservableObject, IAuthStateReset
 
         CanManageComponentLifecycle = roles.Any(r =>
             r is HiveRole.Administrator or HiveRole.SoftwareAdmin or HiveRole.SoftwareApprover);
+        CanPublishHiveUpdate = roles.Contains(HiveRole.Administrator);
+    }
+
+    /// <summary>Administrators publish new Hive versions (app + agent) to every enrolled PC.</summary>
+    [ObservableProperty]
+    public partial bool CanPublishHiveUpdate { get; set; }
+
+    public Microsoft.UI.Xaml.Visibility PublishHiveUpdateVisibility =>
+        CanPublishHiveUpdate ? Microsoft.UI.Xaml.Visibility.Visible : Microsoft.UI.Xaml.Visibility.Collapsed;
+
+    partial void OnCanPublishHiveUpdateChanged(bool value) => OnPropertyChanged(nameof(PublishHiveUpdateVisibility));
+
+    public Task<ApiResult<HiveUpdateFeedDto>> GetHiveUpdateFeedAsync() => _apiClient.GetHiveUpdateFeedAsync();
+
+    /// <summary>
+    /// Publishes a Velopack release folder (from scripts/package-installer.ps1): the full package, then the feed that
+    /// points at it. PCs pick it up on their next update check and install it when Hive is quiet.
+    /// </summary>
+    public async Task<string?> PublishHiveUpdateAsync(string packagePath, string feedPath, IProgress<(string Step, double Fraction)> progress, CancellationToken ct)
+    {
+        using var busy = AppActivity.Busy();
+        var total = Math.Max(1, new FileInfo(packagePath).Length);
+        var packageResult = await _apiClient.PutHiveUpdateFileAsync(
+            packagePath,
+            new Progress<long>(sent => progress.Report(($"Uploading {Path.GetFileName(packagePath)}", sent / (double)total))),
+            ct);
+        if (!packageResult.IsSuccess)
+        {
+            return packageResult.ErrorMessage ?? "The package upload failed.";
+        }
+
+        progress.Report(("Publishing the release", 1));
+        var feedResult = await _apiClient.PutHiveUpdateFileAsync(feedPath, null, ct);
+        return feedResult.IsSuccess ? null : feedResult.ErrorMessage ?? "Publishing the release failed.";
     }
 
     private Task ResetNonAdminLifecycleAsync()

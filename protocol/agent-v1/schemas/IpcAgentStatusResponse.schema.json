@@ -40,6 +40,13 @@
         "integer"
       ],
       "pattern": "^-?(?:0|[1-9]\\d*)$"
+    },
+    "pendingAppUpdateVersion": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "default": null
     }
   },
   "required": [

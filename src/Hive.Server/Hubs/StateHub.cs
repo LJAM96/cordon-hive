@@ -1,3 +1,4 @@
+using Hive.Domain.Identity;
 using Hive.Server.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.SignalR;
@@ -22,11 +23,14 @@ public sealed class StateHub : Hub
                 await Groups.AddToGroupAsync(Context.ConnectionId, $"user:{actor.UserSid}");
             }
 
-            if (actor.AllSitesAccess)
+            // Site-wide events name every PC at the site, so only people who may see all PCs receive them;
+            // everyone else gets just the events addressed to them.
+            var seesAllPcs = ScopeAuthorizationService.CanViewAllWorkstations(actor);
+            if (seesAllPcs && actor.AllSitesAccess)
             {
                 await Groups.AddToGroupAsync(Context.ConnectionId, "site:*");
             }
-            else
+            else if (seesAllPcs)
             {
                 foreach (var siteId in actor.AllowedSiteIds)
                 {

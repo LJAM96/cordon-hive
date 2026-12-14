@@ -98,6 +98,31 @@ public static class AdRoleMapper
         var allSites = options.AllSitesGroups.Any(identities.Contains);
         return new AdRoleMappingResult(roles, sites, allSites);
     }
+
+    /// <summary>
+    /// Applies the access an administrator chose on the Users page over the AD mapping: an Administrator gets the
+    /// Administrator role; a (normal) User loses it and is an Examiner. Either way they can use the lab.
+    /// </summary>
+    public static AdRoleMappingResult ApplyOverride(AdRoleMappingResult mapped, Hive.Infrastructure.Repositories.UserAccessLevel? level)
+    {
+        if (level is not { } chosen)
+        {
+            return mapped;
+        }
+
+        var roles = new HashSet<HiveRole>(mapped.Roles);
+        if (chosen == Hive.Infrastructure.Repositories.UserAccessLevel.Administrator)
+        {
+            roles.Add(HiveRole.Administrator);
+        }
+        else
+        {
+            roles.Remove(HiveRole.Administrator);
+            roles.Add(HiveRole.Examiner);
+        }
+
+        return new AdRoleMappingResult(roles, mapped.SiteIds, AllSitesAccess: true);
+    }
 }
 
 /// <summary>

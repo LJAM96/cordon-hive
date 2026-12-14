@@ -184,6 +184,81 @@ pub struct VerifiedReleaseManifest {
     pub manifest: SignedReleaseManifest,
     /// The package to download, taken from the signed download URL.
     pub package_id: Uuid,
+    /// Every file to stage: the main installer first, then its side files, each with its signed size and hash.
+    pub files: Vec<VerifiedPackageFile>,
+}
+
+/// A file the agent downloads and checks before installing.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct VerifiedPackageFile {
+    pub package_id: Uuid,
+    /// A plain file name (no folders); `None` for a main installer signed without its original name.
+    pub file_name: Option<String>,
+    pub sha256: String,
+    pub size_bytes: u64,
+}
+
+/// True for a plain Windows file name: no folders, reserved characters, `..`, or trailing dots/spaces.
+pub fn is_plain_file_name(name: &str) -> bool {
+    let stem = name
+        .split('.')
+        .next()
+        .unwrap_or_default()
+        .trim_end()
+        .to_ascii_uppercase();
+    let reserved = matches!(
+        stem.as_str(),
+        "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$"
+    ) || ["COM", "LPT"].iter().any(|prefix| {
+        stem.strip_prefix(prefix).is_some_and(|suffix| {
+            matches!(
+                suffix,
+                "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "¹" | "²" | "³"
+            )
+        })
+    });
+    !name.is_empty()
+        && !reserved
+        && name.len() <= 200
+        && name != "."
+        && name != ".."
+        && !name.ends_with(['.', ' '])
+        && !name.starts_with(' ')
+        && !name.chars().any(|c| {
+            c.is_control() || matches!(c, '\\' | '/' | ':' | '*' | '?' | '"' | '<' | '>' | '|')
+        })
+}
+
+/// Folders a portable tool may be installed under (matches the server's `PortableInstallSpec`).
+const PORTABLE_ROOTS: [&str; 5] = [
+    r"C:\Program Files\",
+    r"C:\Program Files (x86)\",
+    r"C:\Tools\",
+    r"C:\Forensic Tools\",
+    r"C:\ProgramData\",
+];
+
+/// A portable install folder: a sub-folder of an allowed root, with plain folder names (no `..`, no reserved names).
+pub fn is_allowed_portable_dir(dir: &str) -> bool {
+    let lower = dir.to_ascii_lowercase();
+    let Some(rest) = PORTABLE_ROOTS
+        .iter()
+        .find(|root| lower.starts_with(&root.to_ascii_lowercase()))
+        .map(|root| &dir[root.len()..])
+    else {
+        return false;
+    };
+    dir.len() <= 200
+        && !rest.is_empty()
+        && !rest.ends_with('\\')
+        && rest.split('\\').all(is_plain_file_name)
+}
+
+fn is_real_package(sha256: &str, size: i64) -> bool {
+    sha256.len() == 64
+        && sha256.bytes().all(|b| b.is_ascii_hexdigit())
+        && !sha256.bytes().all(|b| b == b'0')
+        && size > 0
 }
 
 /// Verifies a signed release manifest the same way the server's `ReleaseManifestCrypto.Verify` does, and then
@@ -226,23 +301,72 @@ pub fn verify_release_manifest(
     if manifest.expires_utc <= utc_now {
         return Err("manifest_expired");
     }
-    if manifest.package_sha256.len() != 64
-        || !manifest
-            .package_sha256
-            .bytes()
-            .all(|b| b.is_ascii_hexdigit())
-        || manifest.package_sha256.bytes().all(|b| b == b'0')
-        || manifest.package_size_bytes <= 0
-    {
+    if !is_real_package(&manifest.package_sha256, manifest.package_size_bytes) {
         return Err("manifest_package_missing");
     }
     let package_id = parse_package_content_url(&manifest.download_relative_url)
         .filter(|id| !id.is_nil())
         .ok_or("manifest_package_url_invalid")?;
 
+    let main_name = match manifest.package_file_name.as_deref() {
+        Some(name) => {
+            if !is_plain_file_name(name) {
+                return Err("manifest_file_name_invalid");
+            }
+            Some(name.to_string())
+        }
+        _ => None,
+    };
+    let mut files = vec![VerifiedPackageFile {
+        package_id,
+        file_name: main_name.clone(),
+        sha256: manifest.package_sha256.to_ascii_lowercase(),
+        size_bytes: manifest.package_size_bytes as u64,
+    }];
+    let mut names: Vec<String> = main_name.iter().map(|n| n.to_lowercase()).collect();
+    for side in manifest.additional_files.iter().flatten() {
+        let name = side.file_name.as_str();
+        if !is_plain_file_name(name) || names.contains(&name.to_lowercase()) {
+            return Err("manifest_file_name_invalid");
+        }
+        if !is_real_package(&side.package_sha256, side.package_size_bytes) {
+            return Err("manifest_package_missing");
+        }
+        let side_id = parse_package_content_url(&side.download_relative_url)
+            .filter(|id| !id.is_nil())
+            .ok_or("manifest_package_url_invalid")?;
+        names.push(name.to_lowercase());
+        files.push(VerifiedPackageFile {
+            package_id: side_id,
+            file_name: Some(name.to_string()),
+            sha256: side.package_sha256.to_ascii_lowercase(),
+            size_bytes: side.package_size_bytes as u64,
+        });
+    }
+    let is_zip = manifest.installer_type.trim().eq_ignore_ascii_case("ZIP");
+    match (&manifest.portable, is_zip) {
+        (Some(portable), true) => {
+            if !is_allowed_portable_dir(&portable.install_dir)
+                || !is_plain_file_name(&portable.launch_exe)
+                || !portable.launch_exe.to_ascii_lowercase().ends_with(".exe")
+                || !is_plain_file_name(&portable.shortcut_name)
+                || files.len() > 1
+            {
+                return Err("manifest_portable_invalid");
+            }
+        }
+        (None, false) => {}
+        _ => return Err("manifest_portable_invalid"),
+    }
+    if files.len() > 1 && main_name.is_none() {
+        // Side files only make sense next to an installer with a known name.
+        return Err("manifest_file_name_invalid");
+    }
+
     Ok(VerifiedReleaseManifest {
         manifest,
         package_id,
+        files,
     })
 }
 

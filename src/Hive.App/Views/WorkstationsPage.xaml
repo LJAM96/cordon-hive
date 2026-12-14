@@ -5,6 +5,8 @@
     xmlns:ui="using:Cordon.UI.Controls"
     xmlns:vm="using:Hive.App.ViewModels">
 
+    <ScrollViewer HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled">
+        <ui:WorkspaceViewport CompactBodyHeight="320" CompactWidth="860">
     <Grid RowSpacing="10">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
@@ -17,16 +19,9 @@
         </Grid.RowDefinitions>
 
         <!-- Header -->
-        <Grid Grid.Row="0" ColumnSpacing="8">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
+        <ui:FlowPanel Grid.Row="0" MinimumItemWidth="0" MaximumColumns="5" Spacing="10">
 
-            <StackPanel Grid.Column="0" Spacing="2">
+            <StackPanel Spacing="2">
                 <TextBlock
                     Text="Workstations"
                     Style="{StaticResource HivePageTitleTextBlockStyle}"
@@ -38,7 +33,6 @@
             </StackPanel>
 
             <Button
-                Grid.Column="1"
                 Content="{x:Bind ViewModel.BulkWakeButtonText, Mode=OneWay}"
                 IsEnabled="{x:Bind ViewModel.CanBulkWake, Mode=OneWay}"
                 Click="BulkWakeButton_Click"
@@ -47,7 +41,6 @@
                 AutomationProperties.Name="Bulk Wake Selected Workstations" />
 
             <DropDownButton
-                Grid.Column="2"
                 Content="Columns"
                 VerticalAlignment="Center"
                 AutomationProperties.Name="Choose Visible Columns">
@@ -66,53 +59,36 @@
             </DropDownButton>
 
             <ToggleButton
-                Grid.Column="3"
                 Content="Compact rows"
                 IsChecked="{x:Bind ViewModel.IsCompactDensity, Mode=TwoWay}"
                 VerticalAlignment="Center"
                 AutomationProperties.Name="Compact Workstation Table Rows" />
 
             <Button
-                Grid.Column="4"
                 Content="Refresh"
                 Command="{x:Bind ViewModel.LoadCommand}"
                 VerticalAlignment="Center"
                 AutomationProperties.Name="Refresh Workstations List" />
-        </Grid>
+        </ui:FlowPanel>
 
         <!-- Authoritative Fleet KPI Cards -->
-        <Grid Grid.Row="1" ColumnSpacing="10">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="*" />
-            </Grid.ColumnDefinitions>
+        <ui:FlowPanel Grid.Row="1" MinimumItemWidth="115" MaximumColumns="4" Spacing="10">
 
-            <ui:MetricCard Grid.Column="0" Label="Enrolled" Value="{x:Bind ViewModel.TotalCountText, Mode=OneWay}" Tone="Accent" />
-            <ui:MetricCard Grid.Column="1" Label="Online" Value="{x:Bind ViewModel.OnlineCountText, Mode=OneWay}" Tone="Healthy" />
-            <ui:MetricCard Grid.Column="2" Label="Stale" Value="{x:Bind ViewModel.StaleCountText, Mode=OneWay}" Tone="Warning" />
-            <ui:MetricCard Grid.Column="3" Label="Offline" Value="{x:Bind ViewModel.OfflineCountText, Mode=OneWay}" Tone="Critical" />
-        </Grid>
+            <ui:MetricCard Label="Enrolled" Value="{x:Bind ViewModel.TotalCountText, Mode=OneWay}" Tone="Accent" />
+            <ui:MetricCard Label="Online" Value="{x:Bind ViewModel.OnlineCountText, Mode=OneWay}" Tone="Healthy" />
+            <ui:MetricCard Label="Stale" Value="{x:Bind ViewModel.StaleCountText, Mode=OneWay}" Tone="Warning" />
+            <ui:MetricCard Label="Offline" Value="{x:Bind ViewModel.OfflineCountText, Mode=OneWay}" Tone="Critical" />
+        </ui:FlowPanel>
 
         <!-- Search & Filters Toolbar -->
-        <Grid Grid.Row="2" ColumnSpacing="8">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
+        <ui:FlowPanel Grid.Row="2" MinimumItemWidth="175" MaximumColumns="3" Spacing="10">
 
             <TextBox
-                Grid.Column="0"
                 PlaceholderText="Search asset number, name, or assigned user..."
                 Text="{x:Bind ViewModel.SearchQuery, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                 AutomationProperties.Name="Search Workstations" />
 
             <ComboBox
-                Grid.Column="2"
                 MinWidth="135"
                 SelectedIndex="{x:Bind ViewModel.SelectedStatusFilterIndex, Mode=TwoWay}"
                 AutomationProperties.Name="Filter by Connectivity">
@@ -123,13 +99,12 @@
             </ComboBox>
 
             <Button
-                Grid.Column="4"
                 Content="{x:Bind ViewModel.LastSeenHeaderText, Mode=OneWay}"
                 Click="SortHeader_Click"
                 Tag="LastSeen"
                 ToolTipService.ToolTip="Sort fleet by last heartbeat timestamp"
                 AutomationProperties.Name="Sort by Last Seen" />
-        </Grid>
+        </ui:FlowPanel>
 
         <!-- Cached Offline / Feedback Banners -->
         <StackPanel Grid.Row="3" Spacing="6">
@@ -170,8 +145,9 @@
                     Visibility="{x:Bind ViewModel.EmptyVisibility, Mode=OneWay}"
                     VerticalAlignment="Center" />
 
-                <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
-                    <Grid MinWidth="920">
+                <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled"
+                              SizeChanged="FleetViewport_SizeChanged">
+                    <Grid x:Name="FleetLayout" MinWidth="920">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="*" />
@@ -179,6 +155,7 @@
 
                         <!-- Column Headers -->
                         <Grid
+                            x:Name="FleetTableHeader"
                             Grid.Row="0"
                             Padding="8,6"
                             ColumnSpacing="10"
@@ -250,6 +227,27 @@
                             <TextBlock Grid.Column="9" Text="Remote access" VerticalAlignment="Center" Padding="6,4" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
                         </Grid>
 
+                        <DropDownButton x:Name="FleetCompactSort" Grid.Row="0" Content="Sort"
+                                        Margin="8,4" Visibility="Collapsed"
+                                        AutomationProperties.Name="Sort workstations">
+                            <DropDownButton.Flyout>
+                                <MenuFlyout>
+                                    <MenuFlyoutItem Text="Workstation" Tag="Workstation" Click="SortHeader_Click" />
+                                    <MenuFlyoutItem Text="Status" Tag="Status" Click="SortHeader_Click" />
+                                    <MenuFlyoutItem Text="Assigned user" Tag="AssignedUser" Click="SortHeader_Click"
+                                                    Visibility="{x:Bind ViewModel.AssignedUserColumnVisibility, Mode=OneWay}" />
+                                    <MenuFlyoutItem Text="CPU" Tag="Cpu" Click="SortHeader_Click"
+                                                    Visibility="{x:Bind ViewModel.CpuColumnVisibility, Mode=OneWay}" />
+                                    <MenuFlyoutItem Text="RAM" Tag="Ram" Click="SortHeader_Click"
+                                                    Visibility="{x:Bind ViewModel.RamColumnVisibility, Mode=OneWay}" />
+                                    <MenuFlyoutItem Text="GPU" Tag="Gpu" Click="SortHeader_Click"
+                                                    Visibility="{x:Bind ViewModel.GpuColumnVisibility, Mode=OneWay}" />
+                                    <MenuFlyoutItem Text="Storage" Tag="Storage" Click="SortHeader_Click"
+                                                    Visibility="{x:Bind ViewModel.StorageColumnVisibility, Mode=OneWay}" />
+                                </MenuFlyout>
+                            </DropDownButton.Flyout>
+                        </DropDownButton>
+
                         <ListView
                             x:Name="WorkstationsListView"
                             Grid.Row="1"
@@ -258,6 +256,107 @@
                             DoubleTapped="WorkstationsListView_DoubleTapped"
                             KeyDown="WorkstationsListView_KeyDown"
                             AutomationProperties.Name="Workstations Fleet Table">
+                            <ListView.Resources>
+                                <DataTemplate x:Key="CompactFleetRow" x:DataType="vm:WorkstationItemViewModel">
+                                    <Grid Padding="8,8,8,10" RowSpacing="8" ColumnSpacing="8"
+                                          BorderBrush="{ThemeResource HiveBorderBrush}" BorderThickness="0,0,0,1">
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
+                                        </Grid.RowDefinitions>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <CheckBox Grid.Column="0" MinWidth="24" Padding="0"
+                                                  IsChecked="{x:Bind IsSelectedForBulk, Mode=TwoWay}"
+                                                  AutomationProperties.Name="Select for Bulk Action" />
+                                        <Button Grid.Column="1" HorizontalAlignment="Stretch"
+                                                HorizontalContentAlignment="Left" Padding="4"
+                                                Background="Transparent" BorderThickness="0"
+                                                Click="OpenWorkstationDetailButton_Click"
+                                                ToolTipService.ToolTip="{x:Bind PrimaryIdentityText}"
+                                                AutomationProperties.Name="{x:Bind PrimaryIdentityText}">
+                                            <StackPanel Spacing="2">
+                                                <TextBlock Text="{x:Bind PrimaryIdentityText}"
+                                                           Style="{ThemeResource BodyStrongTextBlockStyle}"
+                                                           TextWrapping="Wrap" />
+                                                <TextBlock Text="{x:Bind SecondaryIdentityText}"
+                                                           Style="{ThemeResource CaptionTextBlockStyle}"
+                                                           Foreground="{ThemeResource HiveTextSecondaryBrush}"
+                                                           TextWrapping="Wrap" />
+                                                <TextBlock Text="{x:Bind EnrollmentState}"
+                                                           Style="{ThemeResource CaptionTextBlockStyle}"
+                                                           Visibility="{x:Bind EnrollmentBadgeVisibility}" />
+                                                <TextBlock Text="{x:Bind AssignedUserDisplay}"
+                                                           Style="{ThemeResource CaptionTextBlockStyle}"
+                                                           Foreground="{ThemeResource HiveTextSecondaryBrush}"
+                                                           Visibility="{x:Bind AssignedUserVisibility}"
+                                                           TextWrapping="Wrap" />
+                                            </StackPanel>
+                                        </Button>
+                                        <Button Grid.Column="2" Padding="8" VerticalAlignment="Center"
+                                                Click="RemoteActionButton_Click"
+                                                IsEnabled="{x:Bind IsRemoteActionEnabled}"
+                                                AutomationProperties.Name="{x:Bind RemoteActionAccessibilityName}"
+                                                ToolTipService.ToolTip="{x:Bind RemoteActionTooltip}">
+                                            <StackPanel Spacing="2" HorizontalAlignment="Center">
+                                                <FontIcon Glyph="{x:Bind RemoteActionGlyph}" FontSize="14" />
+                                                <TextBlock Text="{x:Bind RemoteActionLabel}"
+                                                           Style="{ThemeResource CaptionTextBlockStyle}" />
+                                            </StackPanel>
+                                        </Button>
+                                        <StackPanel Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Spacing="5">
+                                            <StackPanel Orientation="Horizontal" Spacing="6"
+                                                        AutomationProperties.Name="{x:Bind ConnectivityAccessibilityName}"
+                                                        ToolTipService.ToolTip="{x:Bind ConnectivityTooltip}">
+                                                <FontIcon Glyph="{x:Bind ConnectivityGlyph}" FontSize="12" />
+                                                <TextBlock Text="{x:Bind ConnectivityText}"
+                                                           Style="{ThemeResource BodyStrongTextBlockStyle}" />
+                                            </StackPanel>
+                                            <TextBlock Text="{x:Bind LastSeenRelativeText}"
+                                                       Style="{ThemeResource CaptionTextBlockStyle}"
+                                                       Foreground="{ThemeResource HiveTextSecondaryBrush}"
+                                                       TextWrapping="Wrap" />
+                                            <Grid ColumnSpacing="10" RowSpacing="3">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+                                                <Grid.RowDefinitions>
+                                                    <RowDefinition Height="Auto" />
+                                                    <RowDefinition Height="Auto" />
+                                                </Grid.RowDefinitions>
+                                                <TextBlock Grid.Column="0" TextWrapping="Wrap"
+                                                           Visibility="{x:Bind CpuVisibility}"
+                                                           ToolTipService.ToolTip="{x:Bind CpuTooltip}"
+                                                           AutomationProperties.Name="{x:Bind CpuAccessibilityName}">
+                                                    <Run Text="CPU " /><Run Text="{x:Bind CpuDisplayText}" />
+                                                </TextBlock>
+                                                <TextBlock Grid.Column="1" TextWrapping="Wrap"
+                                                           Visibility="{x:Bind RamVisibility}"
+                                                           ToolTipService.ToolTip="{x:Bind RamTooltip}"
+                                                           AutomationProperties.Name="{x:Bind RamAccessibilityName}">
+                                                    <Run Text="RAM " /><Run Text="{x:Bind RamDisplayText}" />
+                                                </TextBlock>
+                                                <TextBlock Grid.Row="1" Grid.Column="0" TextWrapping="Wrap"
+                                                           Visibility="{x:Bind GpuVisibility}"
+                                                           ToolTipService.ToolTip="{x:Bind GpuTooltip}"
+                                                           AutomationProperties.Name="{x:Bind GpuAccessibilityName}">
+                                                    <Run Text="GPU " /><Run Text="{x:Bind GpuDisplayText}" />
+                                                </TextBlock>
+                                                <TextBlock Grid.Row="1" Grid.Column="1" TextWrapping="Wrap"
+                                                           Visibility="{x:Bind StorageVisibility}"
+                                                           ToolTipService.ToolTip="{x:Bind StorageTooltip}"
+                                                           AutomationProperties.Name="{x:Bind StorageAccessibilityName}">
+                                                    <Run Text="Storage " /><Run Text="{x:Bind StorageDisplayText}" />
+                                                </TextBlock>
+                                            </Grid>
+                                        </StackPanel>
+                                    </Grid>
+                                </DataTemplate>
+                            </ListView.Resources>
                             <!-- No add/remove animations: lists are reconciled on background refreshes. -->
                             <ListView.ItemContainerTransitions>
                                 <TransitionCollection />
@@ -422,4 +521,6 @@
                 Foreground="{ThemeResource HiveTextSecondaryBrush}" />
         </Grid>
     </Grid>
+        </ui:WorkspaceViewport>
+    </ScrollViewer>
 </Page>

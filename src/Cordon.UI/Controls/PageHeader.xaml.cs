@@ -47,6 +47,17 @@ public sealed partial class PageHeader : UserControl
         }
     }
 
+    private void Header_SizeChanged(object sender, SizeChangedEventArgs args)
+    {
+        var stacked = args.NewSize.Width < 840;
+        Grid.SetColumnSpan(Heading, stacked ? 2 : 1);
+        Grid.SetRow(ActionsPresenter, stacked ? 1 : 0);
+        Grid.SetColumn(ActionsPresenter, stacked ? 0 : 1);
+        Grid.SetColumnSpan(ActionsPresenter, stacked ? 2 : 1);
+        ActionsPresenter.Margin = new Thickness(0, stacked && ActionsContent != null ? 8 : 0, 0, 0);
+        ActionsPresenter.HorizontalAlignment = HorizontalAlignment.Left;
+    }
+
     private void UpdateVisuals()
     {
         var hasSub = !string.IsNullOrWhiteSpace(Subtitle);

@@ -563,6 +563,7 @@ impl AgentTransport for FakeTransport {
         Ok(inner.deployment_sync.clone().unwrap_or(AgentSyncResponse {
             server_utc: Utc::now(),
             pending_deployments: Vec::new(),
+            portable_detections: None,
         }))
     }
 

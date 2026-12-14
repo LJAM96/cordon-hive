@@ -94,6 +94,18 @@ public sealed class NotificationItemViewModel
         Priority = dto.Priority;
         RecipientVersion = dto.RecipientVersion;
         IsCancelled = dto.CancelledAtUtc is not null;
+        UpdateStatus = SoftwareUpdateNotificationSource.TryParse(dto.SourceId, out _, out var updateStatus)
+            ? updateStatus
+            : null;
+        // A tool-update notice withdrawn because a newer status replaced it (or the tool was updated) is not shown.
+        IsSuperseded = IsCancelled && UpdateStatus is not null;
+        UpdateAvailableVisibility = Show(SoftwareUpdateNotificationStatus.Available);
+        UpdateInProgressVisibility = Show(SoftwareUpdateNotificationStatus.InProgress);
+        IsUpdateInProgress = UpdateStatus == SoftwareUpdateNotificationStatus.InProgress && !IsCancelled;
+        UpdateCompletedVisibility = Show(SoftwareUpdateNotificationStatus.Completed);
+        UpdateRestartVisibility = Show(SoftwareUpdateNotificationStatus.RestartRequired);
+        UpdateFailedVisibility = Show(SoftwareUpdateNotificationStatus.Failed);
+        UpdateStatusVisibility = UpdateStatus is null ? Visibility.Collapsed : Visibility.Visible;
 
         TypeLabel = NotificationPresentation.GetTypeLabel(dto.Type);
         TypeGlyph = NotificationPresentation.GetTypeGlyph(dto.Type);
@@ -141,15 +153,38 @@ public sealed class NotificationItemViewModel
 
         StatusBadgeText = IsCancelled
             ? "Cancelled"
-            : IsUnresolved ? "Action Required" : "Resolved";
+            : UpdateStatus switch
+            {
+                SoftwareUpdateNotificationStatus.Available => "Update Available",
+                SoftwareUpdateNotificationStatus.InProgress => "In Progress",
+                SoftwareUpdateNotificationStatus.Completed => "Updated",
+                SoftwareUpdateNotificationStatus.RestartRequired => "Restart Needed",
+                SoftwareUpdateNotificationStatus.Failed => "Didn't Complete",
+                _ => IsUnresolved ? "Action Required" : "Resolved"
+            };
 
         CanMarkRead = !IsCancelled && dto.ReadAtUtc is null && !hasPendingRead;
-        CanAcknowledge = !IsCancelled && dto.AcknowledgedAtUtc is null && !hasPendingAck;
 
-        var isSoftwareUpdate = string.Equals(dto.Type, nameof(NotificationType.SoftwareUpdate), StringComparison.OrdinalIgnoreCase);
-        var rolePermitsComplete = !isSoftwareUpdate || canCompleteSoftwareUpdates;
-        CompleteVisibility = rolePermitsComplete ? Visibility.Visible : Visibility.Collapsed;
-        CanComplete = rolePermitsComplete && !IsCancelled && dto.CompletedAtUtc is null && !hasPendingComplete;
+        // Each type offers only the buttons it needs:
+        //   tool update available (not forced) -> Update; forced update in progress -> nothing;
+        //   tool installed / needs restart / didn't complete -> Acknowledge;
+        //   Informational, Announcement, Maintenance -> Acknowledge; Required Action -> Complete;
+        //   Critical Condition -> Acknowledge and Complete.
+        Enum.TryParse<NotificationType>(dto.Type, ignoreCase: true, out var type);
+        var (offersAck, offersComplete) = type switch
+        {
+            NotificationType.SoftwareUpdate => (UpdateStatus is not (SoftwareUpdateNotificationStatus.Available or SoftwareUpdateNotificationStatus.InProgress), false),
+            NotificationType.RequiredAction => (false, true),
+            NotificationType.CriticalCondition => (true, true),
+            _ => (true, false)
+        };
+        CanUpdate = !IsCancelled && UpdateStatus == SoftwareUpdateNotificationStatus.Available &&
+                    SoftwareUpdateNotificationSource.TryParse(dto.SourceId, out _, out _);
+        CanAcknowledge = offersAck && !IsCancelled && dto.AcknowledgedAtUtc is null && !hasPendingAck;
+        CanComplete = offersComplete && !IsCancelled && dto.CompletedAtUtc is null && !hasPendingComplete;
+        UpdateButtonVisibility = CanUpdate ? Visibility.Visible : Visibility.Collapsed;
+        AcknowledgeVisibility = CanAcknowledge ? Visibility.Visible : Visibility.Collapsed;
+        CompleteVisibility = CanComplete ? Visibility.Visible : Visibility.Collapsed;
 
         AccessibilityName = $"{PriorityLabel} {TypeLabel}: {Title}. {StatusBadgeText}. {LifecycleSummaryText}";
     }
@@ -181,8 +216,23 @@ public sealed class NotificationItemViewModel
     public bool CanMarkRead { get; }
     public bool CanAcknowledge { get; }
     public bool CanComplete { get; }
+    public bool CanUpdate { get; }
     public Visibility CompleteVisibility { get; }
+    public Visibility AcknowledgeVisibility { get; }
+    public Visibility UpdateButtonVisibility { get; }
     public string AccessibilityName { get; }
+    public SoftwareUpdateNotificationStatus? UpdateStatus { get; }
+    public bool IsSuperseded { get; }
+    public bool IsUpdateInProgress { get; }
+    public Visibility UpdateStatusVisibility { get; }
+    public Visibility UpdateAvailableVisibility { get; }
+    public Visibility UpdateInProgressVisibility { get; }
+    public Visibility UpdateCompletedVisibility { get; }
+    public Visibility UpdateRestartVisibility { get; }
+    public Visibility UpdateFailedVisibility { get; }
+
+    private Visibility Show(SoftwareUpdateNotificationStatus status) =>
+        UpdateStatus == status && !IsCancelled ? Visibility.Visible : Visibility.Collapsed;
 
     private static bool MatchesKind(PendingNotificationAction action, NotificationActionKind kind) =>
         string.Equals(action.ActionKind, kind.ToString(), StringComparison.OrdinalIgnoreCase);
@@ -250,7 +300,8 @@ public sealed partial class NotificationsViewModel : ObservableObject, IAuthStat
     {
         "All",
         "Action Required",
-        "Unread"
+        "Unread",
+        "Done"
     };
 
     [ObservableProperty]
@@ -267,6 +318,15 @@ public sealed partial class NotificationsViewModel : ObservableObject, IAuthStat
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(BadgeText))]
     public partial int UnresolvedCount { get; set; }
+
+    [ObservableProperty]
+    public partial bool HasUpdateInProgress { get; set; }
+
+    [ObservableProperty]
+    public partial bool HasAttention { get; set; }
+
+    [ObservableProperty]
+    public partial bool HasUnreadUpdateCompleted { get; set; }
 
     [ObservableProperty]
     public partial bool IsStaleOrOffline { get; set; }
@@ -428,6 +488,7 @@ public sealed partial class NotificationsViewModel : ObservableObject, IAuthStat
             ProjectStoreToUi(mergedStore, actor);
 
             await DeliverNewArrivalsAsync(sync.Items, previousById);
+            RemoveWithdrawnToasts(sync.Items, mergedStore);
 
             if (CanPublishNotifications)
             {
@@ -468,6 +529,22 @@ public sealed partial class NotificationsViewModel : ObservableObject, IAuthStat
 
     public Task CompleteAsync(NotificationItemViewModel item) =>
         ExecuteItemActionAsync(item, NotificationActionKind.Complete);
+
+    /// <summary>"Update" on a tool-update notice: starts the update on this PC, as Software Centre's Update does.</summary>
+    public async Task UpdateToolAsync(NotificationItemViewModel item)
+    {
+        if (!SoftwareUpdateNotificationSource.TryParse(item.Dto.SourceId, out var productId, out _))
+        {
+            return;
+        }
+
+        var (ok, message) = await App.SoftwareCentreViewModel.UpdateOnThisPcAsync(productId);
+        SetFeedback(ok ? InfoBarSeverity.Success : InfoBarSeverity.Error, ok ? "Update Started" : "Update Didn't Start", message);
+        if (ok)
+        {
+            await LoadAsync();
+        }
+    }
 
     public async Task<string?> PublishNotificationAsync(
         string title,
@@ -728,6 +805,26 @@ public sealed partial class NotificationsViewModel : ObservableObject, IAuthStat
             _ => Task.FromResult(ApiResult<UserNotificationDto?>.Failure(ApiErrorKind.BadRequest, "Unsupported action kind."))
         };
 
+    /// <summary>
+    /// Clears toasts for notifications that were withdrawn (e.g. "update available" once the tool was updated). A tool
+    /// update's toast slot is left alone while the tool still has a current notification, which has replaced it.
+    /// </summary>
+    private void RemoveWithdrawnToasts(IReadOnlyList<UserNotificationDto> incoming, CachedNotificationStore store)
+    {
+        var liveTags = (store.Items ?? [])
+            .Where(i => i.CancelledAtUtc is null)
+            .Select(AppToastNotifier.ToastTag)
+            .ToHashSet(StringComparer.Ordinal);
+        foreach (var tag in incoming
+                     .Where(i => i.CancelledAtUtc is not null)
+                     .Select(AppToastNotifier.ToastTag)
+                     .Distinct(StringComparer.Ordinal)
+                     .Where(tag => !liveTags.Contains(tag)))
+        {
+            _toastNotifier.TryRemove(tag);
+        }
+    }
+
     private async Task DeliverNewArrivalsAsync(
         IReadOnlyList<UserNotificationDto> incomingItems,
         IReadOnlyDictionary<Guid, UserNotificationDto> previousById)
@@ -855,6 +952,16 @@ public sealed partial class NotificationsViewModel : ObservableObject, IAuthStat
 
         ApplyInboxFilters();
         UnresolvedCount = _cache.ComputeUnresolvedCount(store);
+
+        // Header indicators: spinner while a tool is updating (or waiting to), red alert for anything that needs
+        // the user (an update to install, or unread news), green tick for an unread "updated" notice.
+        var open = _allNotificationItems.Where(n => !n.IsCancelled).ToList();
+        HasUpdateInProgress = open.Any(n => n.UpdateStatus == SoftwareUpdateNotificationStatus.InProgress);
+        HasAttention = open.Any(n =>
+            n.UpdateStatus is SoftwareUpdateNotificationStatus.Available or SoftwareUpdateNotificationStatus.Failed ||
+            (n.UpdateStatus is null && (n.IsUnread || n.IsUnresolved)));
+        HasUnreadUpdateCompleted = !HasAttention && open.Any(n =>
+            n.IsUnread && n.UpdateStatus is SoftwareUpdateNotificationStatus.Completed or SoftwareUpdateNotificationStatus.RestartRequired);
         LastSyncedLocalText = store.LastSyncedAtUtc is { } synced
             ? $"Synced {synced.ToLocalTime():g}"
             : "Not yet synced";
@@ -868,6 +975,18 @@ public sealed partial class NotificationsViewModel : ObservableObject, IAuthStat
         var visible = new List<NotificationItemViewModel>(_allNotificationItems.Count);
         foreach (var item in _allNotificationItems)
         {
+            if (item.IsSuperseded)
+            {
+                continue;
+            }
+
+            // Finished notifications (acknowledged/completed as their type asks) are hidden, except under "Done".
+            var showDone = string.Equals(filter, "Done", StringComparison.OrdinalIgnoreCase);
+            if (showDone == item.IsUnresolved)
+            {
+                continue;
+            }
+
             if (string.Equals(filter, "Action Required", StringComparison.OrdinalIgnoreCase) && !item.IsUnresolved)
             {
                 continue;

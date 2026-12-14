@@ -61,6 +61,57 @@ public sealed class AppToastNotifier
         }
     }
 
+    /// <summary>
+    /// The Windows toast slot for a notification. A tool update uses one slot per tool, so each new status
+    /// (waiting, updating, ready) replaces the previous toast in the notification centre instead of piling up.
+    /// </summary>
+    public static string ToastTag(UserNotificationDto notification) =>
+        SoftwareUpdateNotificationSource.TryParse(notification.SourceId, out var productId, out _)
+            ? $"sw-{productId:N}"
+            : notification.NotificationId.ToString("N");
+
+    /// <summary>Takes a toast out of the Windows notification centre (it no longer applies).</summary>
+    public void TryRemove(string tag)
+    {
+        Initialize();
+        if (!_isAvailable)
+        {
+            return;
+        }
+
+        try
+        {
+            _ = AppNotificationManager.Default.RemoveByTagAndGroupAsync(tag, NotificationGroup);
+        }
+        catch
+        {
+            // Best effort.
+        }
+    }
+
+    /// <summary>A plain local toast (no server notification behind it).</summary>
+    public void TryShowLocal(string tag, string title, string body)
+    {
+        if (!_isAvailable)
+        {
+            return;
+        }
+
+        try
+        {
+            AppNotificationManager.Default.Show(new AppNotificationBuilder()
+                .AddText(title)
+                .AddText(body)
+                .SetTag(tag)
+                .SetGroup(NotificationGroup)
+                .BuildNotification());
+        }
+        catch
+        {
+            // Toasts are best effort.
+        }
+    }
+
     public bool TryShowNotification(UserNotificationDto notification)
     {
         ArgumentNullException.ThrowIfNull(notification);
@@ -86,12 +137,19 @@ public sealed class AppToastNotifier
             var builder = new AppNotificationBuilder()
                 .AddText(SanitizeText(notification.Title, "Cordon Hive Notification"))
                 .AddText(SanitizeText(notification.SafeSummary, "Open Cordon Hive for details."))
-                .SetTag(notification.NotificationId.ToString("N"))
+                .SetTag(ToastTag(notification))
                 .SetGroup(NotificationGroup)
                 .AddArgument("notificationId", notification.NotificationId.ToString("D"));
-            if (string.Equals(notification.SourceId, SoftwareCentreSourceId, StringComparison.OrdinalIgnoreCase))
+            var updateAvailable =
+                string.Equals(notification.SourceId, SoftwareCentreSourceId, StringComparison.OrdinalIgnoreCase) ||
+                (SoftwareUpdateNotificationSource.TryParse(notification.SourceId, out _, out var updateStatus) &&
+                 updateStatus == SoftwareUpdateNotificationStatus.Available);
+            if (updateAvailable)
             {
                 builder.AddArgument("open", SoftwareCentreSourceId);
+                builder.AddButton(new AppNotificationButton("View update")
+                    .AddArgument("notificationId", notification.NotificationId.ToString("D"))
+                    .AddArgument("open", SoftwareCentreSourceId));
             }
 
             var appNotification = builder.BuildNotification();

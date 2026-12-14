@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace Hive.Domain.Deployments;
 
@@ -9,7 +10,16 @@ public enum DeploymentPolicy
     Mandatory,
     Optional,
     NotifyOnly,
-    RingPilot
+    RingPilot,
+
+    /// <summary>Put an older version back: the agent removes the newer one, then installs this release.</summary>
+    Rollback,
+
+    /// <summary>Clean reinstall chosen from Software Centre: the agent removes the installed copy, then installs this release.</summary>
+    Reinstall,
+
+    /// <summary>Remove the tool: the agent uninstalls it (nothing is downloaded) and confirms it is gone.</summary>
+    Uninstall
 }
 
 public sealed record PackageArtifact(
@@ -39,7 +49,21 @@ public sealed record SignedReleaseManifest(
     string InstallProfile,
     DateTimeOffset IssuedUtc,
     DateTimeOffset ExpiresUtc,
-    string KeyId);
+    string KeyId,
+    // Optional, and omitted from the canonical JSON when absent so manifests signed before they existed still verify.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? PackageFileName = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<SignedManifestFile>? AdditionalFiles = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] SignedPortableInstall? Portable = null);
+
+/// <summary>For installer type ZIP: where the folder goes, which program the shortcut starts, the shortcut name.</summary>
+public sealed record SignedPortableInstall(string InstallDir, string LaunchExe, string ShortcutName);
+
+/// <summary>A side file the installer needs in its own folder (e.g. a split <c>.7z</c>/<c>.bin</c> payload).</summary>
+public sealed record SignedManifestFile(
+    string FileName,
+    string PackageSha256,
+    long PackageSizeBytes,
+    string DownloadRelativeUrl);
 
 public sealed record SignedManifestEnvelope(
     SignedReleaseManifest Manifest,

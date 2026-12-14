@@ -11,6 +11,7 @@
 
     <!-- Persistence -->
     <PackageVersion Include="Microsoft.Data.Sqlite" Version="10.0.15" />
+    <PackageVersion Include="System.DirectoryServices" Version="10.0.15" />
     <PackageVersion Include="Npgsql" Version="10.0.3" />
 
     <!-- Hosting & ASP.NET Core / SignalR -->

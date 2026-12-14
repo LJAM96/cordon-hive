@@ -230,6 +230,24 @@
         "numericValue": 3,
         "serializedJsonToken": "3",
         "dtoStringRepresentation": "RingPilot"
+      },
+      {
+        "memberName": "Rollback",
+        "numericValue": 4,
+        "serializedJsonToken": "4",
+        "dtoStringRepresentation": "Rollback"
+      },
+      {
+        "memberName": "Reinstall",
+        "numericValue": 5,
+        "serializedJsonToken": "5",
+        "dtoStringRepresentation": "Reinstall"
+      },
+      {
+        "memberName": "Uninstall",
+        "numericValue": 6,
+        "serializedJsonToken": "6",
+        "dtoStringRepresentation": "Uninstall"
       }
     ]
   },

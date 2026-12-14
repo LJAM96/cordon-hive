@@ -46,6 +46,9 @@ fn manifest(key_id: &str) -> SignedReleaseManifest {
         issued_utc: issued,
         expires_utc: issued + TimeDelta::days(30),
         key_id: key_id.into(),
+        package_file_name: None,
+        additional_files: None,
+        portable: None,
     }
 }
 
@@ -172,4 +175,102 @@ fn parses_dotnet_manifest_json() {
     let parsed: SignedReleaseManifest = serde_json::from_str(json).expect("parse");
     assert_eq!(parsed.installer_type, "MSI");
     assert_eq!(parsed.package_size_bytes, 10);
+}
+
+#[test]
+fn side_files_need_plain_unique_names_and_a_named_installer() {
+    use hive_protocol::dto::SignedManifestFile;
+    let key = signing_key(5);
+    let key_id = compute_key_id(&public_pem(&key));
+    let side = |name: &str| SignedManifestFile {
+        file_name: name.into(),
+        package_sha256: "cd".repeat(32),
+        package_size_bytes: 99,
+        download_relative_url: format!("/api/v1/packages/{}/content", Uuid::new_v4()),
+    };
+    let with = |main: Option<&str>, sides: Vec<SignedManifestFile>| {
+        let mut m = manifest(&key_id);
+        m.package_file_name = main.map(Into::into);
+        m.additional_files = Some(sides);
+        verify_release_manifest(&sign(&key, &m), None, now())
+    };
+
+    let ok = with(
+        Some("UFED Setup.exe"),
+        vec![side("UFED Setup-1.bin"), side("UFED Setup-2.bin")],
+    )
+    .unwrap();
+    assert_eq!(ok.files.len(), 3);
+    assert_eq!(ok.files[0].file_name.as_deref(), Some("UFED Setup.exe"));
+    assert_eq!(ok.files[2].size_bytes, 99);
+
+    for bad in [
+        r"..\evil.dll",
+        "sub/x.bin",
+        "C:x.bin",
+        "UFED SETUP.EXE",
+        "trailing.",
+        "",
+    ] {
+        assert_eq!(
+            with(Some("UFED Setup.exe"), vec![side(bad)]).unwrap_err(),
+            "manifest_file_name_invalid",
+            "{bad:?}"
+        );
+    }
+    assert_eq!(
+        with(None, vec![side("a.bin")]).unwrap_err(),
+        "manifest_file_name_invalid"
+    );
+    assert_eq!(
+        with(Some(r"..\setup.exe"), vec![]).unwrap_err(),
+        "manifest_file_name_invalid"
+    );
+}
+
+#[test]
+fn portable_tools_must_go_into_an_allowed_folder_with_a_plain_program_name() {
+    use hive_protocol::dto::SignedPortableInstall;
+    let key = signing_key(6);
+    let key_id = compute_key_id(&public_pem(&key));
+    let with = |kind: &str, portable: Option<(&str, &str, &str)>| {
+        let mut m = manifest(&key_id);
+        m.installer_type = kind.into();
+        m.portable = portable.map(|(dir, exe, name)| SignedPortableInstall {
+            install_dir: dir.into(),
+            launch_exe: exe.into(),
+            shortcut_name: name.into(),
+        });
+        verify_release_manifest(&sign(&key, &m), None, now())
+    };
+    let good = (
+        r"C:\Program Files\X-Ways Forensics",
+        "xwb64.exe",
+        "X-Ways Forensics",
+    );
+    assert!(with("ZIP", Some(good)).is_ok());
+    assert!(with("zip", Some((r"C:\Tools\XW\21.3", "xwb.exe", "XW"))).is_ok());
+
+    for bad in [
+        (r"C:\Windows\System32", "xwb64.exe", "X"),
+        (r"C:\Program Files\", "xwb64.exe", "X"),
+        (r"C:\Program Files\..\Windows", "xwb64.exe", "X"),
+        (r"D:\Tools\XW", "xwb64.exe", "X"),
+        (r"C:\Program Files\XW\", "xwb64.exe", "X"),
+        (r"C:\Program Files\XW", r"..\cmd.exe", "X"),
+        (r"C:\Program Files\XW", "xwb64.bat", "X"),
+        (r"C:\Program Files\XW", "xwb64.exe", r"..\Startup\X"),
+    ] {
+        assert_eq!(
+            with("ZIP", Some(bad)).unwrap_err(),
+            "manifest_portable_invalid",
+            "{bad:?}"
+        );
+    }
+    // ZIP needs the portable details, and only ZIP may carry them.
+    assert_eq!(with("ZIP", None).unwrap_err(), "manifest_portable_invalid");
+    assert_eq!(
+        with("MSI", Some(good)).unwrap_err(),
+        "manifest_portable_invalid"
+    );
 }

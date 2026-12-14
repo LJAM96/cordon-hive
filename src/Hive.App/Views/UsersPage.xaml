@@ -6,12 +6,12 @@
     xmlns:vm="using:Hive.App.ViewModels">
 
     <ScrollViewer>
-        <StackPanel Spacing="14" Padding="0,0,12,24">
+        <StackPanel Spacing="14" Padding="0,0,0,24">
             <ui:PageHeader
                 Title="Users &amp; Identities"
                 Subtitle="Authorized local Hive identities, role scopes, and workstation assignments">
                 <ui:PageHeader.ActionsContent>
-                    <StackPanel Orientation="Horizontal" Spacing="8">
+                    <ui:FlowPanel Spacing="8">
                         <Button
                             Content="New User"
                             Click="CreateUserButton_Click"
@@ -26,25 +26,122 @@
                             Content="Refresh"
                             Command="{x:Bind ViewModel.LoadCommand}"
                             AutomationProperties.Name="Refresh Users" />
-                    </StackPanel>
+                    </ui:FlowPanel>
                 </ui:PageHeader.ActionsContent>
             </ui:PageHeader>
 
-            <Grid ColumnSpacing="10">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
+            <!-- Administrators only: everyone in the CCU domain, and who is a Hive administrator or normal user. -->
+            <Border Style="{StaticResource HiveCardBorderStyle}" Visibility="{x:Bind ViewModel.ManageUsersVisibility, Mode=OneWay}">
+                <StackPanel Spacing="10">
+                    <StackPanel Spacing="2">
+                        <TextBlock Text="CCU Domain Access" Style="{ThemeResource SubtitleTextBlockStyle}" />
+                        <TextBlock
+                            Text="Everyone in the CCU domain. Access comes from AD groups unless you set it here; your choice applies at their next sign-in (and straight away if they're already using Hive)."
+                            Style="{ThemeResource CaptionTextBlockStyle}"
+                            Foreground="{ThemeResource HiveTextSecondaryBrush}"
+                            TextWrapping="Wrap" />
+                    </StackPanel>
+
+                    <ui:FlowPanel MinimumItemWidth="175" MaximumColumns="4" Spacing="8">
+                        <TextBox
+                            Text="{x:Bind ViewModel.DirectorySearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                            PlaceholderText="Search by name or collar number"
+                            AutomationProperties.Name="Search CCU Domain Accounts" />
+                        <ComboBox
+                            ItemsSource="{x:Bind vm:UsersViewModel.DirectoryFilters}"
+                            SelectedIndex="{x:Bind ViewModel.DirectoryFilterIndex, Mode=TwoWay}"
+                            HorizontalAlignment="Stretch"
+                            AutomationProperties.Name="Filter CCU Domain Accounts by Access" />
+                        <Button
+                            Content="Reload Directory"
+                            Click="ReloadDirectoryButton_Click"
+                            IsEnabled="{x:Bind ViewModel.IsDirectoryIdle, Mode=OneWay}"
+                            AutomationProperties.Name="Reload CCU Directory" />
+                        <ProgressRing
+                            IsActive="{x:Bind ViewModel.IsDirectoryBusy, Mode=OneWay}"
+                            Width="20" Height="20"
+                            HorizontalAlignment="Left" />
+                    </ui:FlowPanel>
+
+                    <ui:FlowPanel MinimumItemWidth="175" MaximumColumns="4" Spacing="8">
+                        <Button
+                            Content="Make Administrator"
+                            Style="{ThemeResource AccentButtonStyle}"
+                            IsEnabled="{x:Bind ViewModel.CanMakeAdministrator, Mode=OneWay}"
+                            Click="MakeAdministratorButton_Click"
+                            AutomationProperties.Name="Make Selected Account a Hive Administrator" />
+                        <Button
+                            Content="Make Normal User"
+                            IsEnabled="{x:Bind ViewModel.CanMakeUser, Mode=OneWay}"
+                            Click="MakeUserButton_Click"
+                            AutomationProperties.Name="Make Selected Account a Normal Hive User" />
+                        <Button
+                            Content="Use AD Groups"
+                            IsEnabled="{x:Bind ViewModel.CanUseAdGroups, Mode=OneWay}"
+                            Click="UseAdGroupsButton_Click"
+                            ToolTipService.ToolTip="Forget the choice made here; their AD groups decide again"
+                            AutomationProperties.Name="Return Selected Account to AD Group Access" />
+                        <TextBlock
+                            Text="{x:Bind ViewModel.DirectoryStatus, Mode=OneWay}"
+                            Style="{ThemeResource CaptionTextBlockStyle}"
+                            Foreground="{ThemeResource HiveTextSecondaryBrush}"
+                            TextWrapping="Wrap"
+                            VerticalAlignment="Center" />
+                    </ui:FlowPanel>
+
+                    <InfoBar x:Name="DirectoryError" IsOpen="False" Severity="Error" IsClosable="True" />
+
+                    <TextBlock
+                        Text="Nobody matches."
+                        Visibility="{x:Bind ViewModel.DirectoryEmptyVisibility, Mode=OneWay}"
+                        Foreground="{ThemeResource HiveTextSecondaryBrush}" />
+
+                    <ListView
+                        ItemsSource="{x:Bind ViewModel.DirectoryAccounts, Mode=OneWay}"
+                        SelectedItem="{x:Bind ViewModel.SelectedDirectoryAccount, Mode=TwoWay}"
+                        SelectionMode="Single"
+                        MaxHeight="420"
+                        AutomationProperties.Name="CCU Domain Accounts">
+                        <ListView.ItemTemplate>
+                            <DataTemplate x:DataType="vm:DirectoryAccessItemViewModel">
+                                <Grid Padding="4,8" ColumnSpacing="12">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="{x:Bind DisplayName}" Style="{ThemeResource BodyStrongTextBlockStyle}" />
+                                        <TextBlock
+                                            Text="{x:Bind Detail}"
+                                            Style="{ThemeResource CaptionTextBlockStyle}"
+                                            Foreground="{ThemeResource HiveTextSecondaryBrush}"
+                                            TextTrimming="CharacterEllipsis" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Spacing="2" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                        <ui:StatusIndicator Label="{x:Bind Level}" Glyph="{x:Bind LevelGlyph}" Tone="{x:Bind LevelTone}" HorizontalAlignment="Right" />
+                                        <TextBlock
+                                            Text="{x:Bind SourceText}"
+                                            Style="{ThemeResource CaptionTextBlockStyle}"
+                                            Foreground="{ThemeResource HiveTextSecondaryBrush}"
+                                            HorizontalAlignment="Right" />
+                                    </StackPanel>
+                                </Grid>
+                            </DataTemplate>
+                        </ListView.ItemTemplate>
+                    </ListView>
+                </StackPanel>
+            </Border>
+
+            <TextBlock Text="Hive Accounts" Style="{ThemeResource SubtitleTextBlockStyle}" />
+
+            <ui:FlowPanel MinimumItemWidth="175" MaximumColumns="3" Spacing="10">
 
                 <TextBox
-                    Grid.Column="0"
                     Text="{x:Bind ViewModel.SearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                     PlaceholderText="Search by name, username, role, or assigned workstation"
                     AutomationProperties.Name="Search Users" />
 
                 <ToggleSwitch
-                    Grid.Column="1"
                     Header=""
                     OnContent="Show raw SIDs"
                     OffContent="Hide raw SIDs"
@@ -54,12 +151,11 @@
                     AutomationProperties.Name="Toggle Raw User Identifiers" />
 
                 <TextBlock
-                    Grid.Column="2"
                     Text="{x:Bind ViewModel.StatusMessage, Mode=OneWay}"
                     Style="{ThemeResource CaptionTextBlockStyle}"
                     Foreground="{ThemeResource HiveTextSecondaryBrush}"
                     VerticalAlignment="Center" />
-            </Grid>
+            </ui:FlowPanel>
 
             <ui:SkeletonPlaceholder
                 Label="Loading authorized identities..."
@@ -80,14 +176,9 @@
                 <ListView.ItemTemplate>
                     <DataTemplate x:DataType="vm:UserListItemViewModel">
                         <Border Style="{StaticResource HiveCardBorderStyle}" Margin="0,4" Padding="14,10">
-                            <Grid ColumnSpacing="12">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="1.2*" />
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
+                            <ui:FlowPanel MinimumItemWidth="170" MaximumColumns="3" Spacing="10">
 
-                                <StackPanel Grid.Column="0" Spacing="3">
+                                <StackPanel Spacing="3">
                                     <StackPanel Orientation="Horizontal" Spacing="8">
                                         <TextBlock Text="{x:Bind DisplayName}" Style="{ThemeResource BodyStrongTextBlockStyle}" />
                                         <TextBlock Text="{x:Bind Username}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" VerticalAlignment="Center" />
@@ -96,18 +187,17 @@
                                     <TextBlock Text="{x:Bind IdentifierSummary}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
                                 </StackPanel>
 
-                                <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
+                                <StackPanel Spacing="3" VerticalAlignment="Center">
                                     <TextBlock Text="{x:Bind AssignedWorkstationsSummary}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" TextTrimming="CharacterEllipsis" />
                                     <TextBlock Text="{x:Bind ActiveSessionsSummary}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" TextTrimming="CharacterEllipsis" />
                                 </StackPanel>
 
                                 <ui:StatusIndicator
-                                    Grid.Column="2"
                                     Label="{x:Bind StatusLabel}"
                                     Glyph="&#xE77B;"
                                     Tone="{x:Bind StatusTone}"
                                     VerticalAlignment="Center" />
-                            </Grid>
+                            </ui:FlowPanel>
                         </Border>
                     </DataTemplate>
                 </ListView.ItemTemplate>

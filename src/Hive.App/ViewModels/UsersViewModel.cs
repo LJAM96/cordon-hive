@@ -121,6 +121,7 @@ public sealed partial class UsersViewModel : ObservableObject, IAuthStateResetta
     {
         _allUsers = [];
         _allDevices = [];
+        ClearDirectory();
         FilteredUsers.Clear();
         SelectedUser = null;
         CanManageUsers = false;

@@ -23,7 +23,75 @@ public sealed partial class UsersPage : Page
         if (App.MainViewModel.IsSignedIn)
         {
             await ViewModel.LoadCommand.ExecuteAsync(null);
+            await ViewModel.LoadDirectoryAsync();
         }
+    }
+
+    private async void ReloadDirectoryButton_Click(object sender, RoutedEventArgs e) =>
+        await ViewModel.LoadDirectoryAsync();
+
+    private async void MakeAdministratorButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (ViewModel.SelectedDirectoryAccount is not { } account)
+        {
+            return;
+        }
+
+        if (await ConfirmAsync(
+                $"Make {account.DisplayName} an administrator?",
+                "Administrators can manage every lab PC, release software updates, and change who has access, including this page.",
+                "Make Administrator"))
+        {
+            await ApplyAccessAsync("Administrator");
+        }
+    }
+
+    private async void MakeUserButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (ViewModel.SelectedDirectoryAccount is not { } account)
+        {
+            return;
+        }
+
+        var body = account.Level == DirectoryAccessItemViewModel.Administrator
+            ? $"{account.DisplayName} loses administrator access straight away, even if they're in an AD admin group."
+            : $"{account.DisplayName} can sign in to Hive as a normal user, even if they're not in an AD group that gives access.";
+        if (await ConfirmAsync($"Make {account.DisplayName} a normal user?", body, "Make Normal User"))
+        {
+            await ApplyAccessAsync("User");
+        }
+    }
+
+    private async void UseAdGroupsButton_Click(object sender, RoutedEventArgs e) =>
+        await ApplyAccessAsync("Default");
+
+    private async Task ApplyAccessAsync(string level)
+    {
+        DirectoryError.IsOpen = false;
+        if (await ViewModel.SetSelectedAccessAsync(level) is { } error)
+        {
+            DirectoryError.Message = error;
+            DirectoryError.IsOpen = true;
+        }
+    }
+
+    private async Task<bool> ConfirmAsync(string title, string body, string primary)
+    {
+        if (XamlRoot is null)
+        {
+            return false;
+        }
+
+        var dialog = new ContentDialog
+        {
+            Title = title,
+            Content = new TextBlock { Text = body, TextWrapping = TextWrapping.Wrap },
+            PrimaryButtonText = primary,
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Close,
+            XamlRoot = XamlRoot
+        };
+        return await dialog.ShowAsync() == ContentDialogResult.Primary;
     }
 
     private async void CreateUserButton_Click(object sender, RoutedEventArgs e)

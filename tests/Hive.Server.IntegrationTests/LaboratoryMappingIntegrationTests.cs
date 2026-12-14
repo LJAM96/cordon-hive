@@ -82,13 +82,16 @@ public sealed class LaboratoryMappingIntegrationTests
             new CreateLocationRequest("site-a", "Floor", bldgLoc.LocationId, "Duplicate Floor", "flr-2"));
         Assert.Equal(HttpStatusCode.Conflict, dupResp.StatusCode);
 
-        // Examiner cannot create locations -> 403, but can list -> 200
+        // Examiner can neither create nor list locations: the map is for administrators only
         var examinerCreateResp = await examiner.PostAsJsonAsync(
             "/api/v1/laboratory/locations",
             new CreateLocationRequest("site-a", "Zone", roomLoc.LocationId, "Blocked Zone", "ZN-BLK"));
         Assert.Equal(HttpStatusCode.Forbidden, examinerCreateResp.StatusCode);
 
-        var listResp = await examiner.GetFromJsonAsync<LocationDto[]>("/api/v1/laboratory/locations?siteId=site-a");
+        var examinerList = await examiner.GetAsync("/api/v1/laboratory/locations?siteId=site-a");
+        Assert.Equal(HttpStatusCode.Forbidden, examinerList.StatusCode);
+
+        var listResp = await admin.GetFromJsonAsync<LocationDto[]>("/api/v1/laboratory/locations?siteId=site-a");
         Assert.NotNull(listResp);
         Assert.Equal(5, listResp.Length);
     }
@@ -130,8 +133,13 @@ public sealed class LaboratoryMappingIntegrationTests
         Assert.Equal(1600, updatedSummary.BackgroundWidthPx);
         Assert.Equal(1000, updatedSummary.BackgroundHeightPx);
 
-        // Authorized retrieval by Examiner in same site -> 200 with no-store & nosniff
-        var getBgResp = await examinerA.GetAsync($"/api/v1/laboratory/floorplans/{floorPlan.FloorPlanId:D}/background");
+        // Examiners can't see the map at all
+        var examinerBg = await examinerA.GetAsync($"/api/v1/laboratory/floorplans/{floorPlan.FloorPlanId:D}/background");
+        Assert.Equal(HttpStatusCode.Forbidden, examinerBg.StatusCode);
+
+        // Authorized retrieval by a supervisor in the same site -> 200 with no-store & nosniff
+        using var supervisorA = factory.CreateUserClient("S-1-5-21-sup-a", "Supervisor", "site-a");
+        var getBgResp = await supervisorA.GetAsync($"/api/v1/laboratory/floorplans/{floorPlan.FloorPlanId:D}/background");
         Assert.Equal(HttpStatusCode.OK, getBgResp.StatusCode);
         Assert.Equal("image/png", getBgResp.Content.Headers.ContentType?.MediaType);
         Assert.True(getBgResp.Headers.CacheControl?.NoStore);
@@ -192,10 +200,9 @@ public sealed class LaboratoryMappingIntegrationTests
         Assert.Empty(initialDetail.Placements);
         Assert.Equal(2, initialDetail.UnplacedAssets.Count);
 
-        // Examiner view redacts serial numbers on UnplacedAssets
-        var examinerDetail = await examiner.GetFromJsonAsync<FloorPlanDetailDto>($"/api/v1/laboratory/floorplans/{plan1.FloorPlanId:D}");
-        Assert.NotNull(examinerDetail);
-        Assert.All(examinerDetail.UnplacedAssets, a => Assert.Equal("[REDACTED]", a.SerialNumber));
+        // Examiners can't open the map: it shows every PC
+        var examinerDetail = await examiner.GetAsync($"/api/v1/laboratory/floorplans/{plan1.FloorPlanId:D}");
+        Assert.Equal(HttpStatusCode.Forbidden, examinerDetail.StatusCode);
 
         // Save layout on plan1 placing asset1 (primary)
         var save1Resp = await admin.PutAsJsonAsync(

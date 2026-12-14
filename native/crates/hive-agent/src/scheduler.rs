@@ -32,6 +32,9 @@ use crate::ipc_server::{
 };
 use crate::runtime_state::AgentRuntimeState;
 
+/// Asks the inventory task to collect and upload now (e.g. right after an install changed what's installed).
+static INVENTORY_NOW: tokio::sync::Notify = tokio::sync::Notify::const_new();
+
 pub const TELEMETRY_BATCH_ITEM_TYPE: &str = "telemetry_batch";
 pub const SOFTWARE_INVENTORY_ITEM_TYPE: &str = "software_inventory";
 pub const OS_OBSERVATION_ITEM_TYPE: &str = "os_observation";
@@ -552,6 +555,11 @@ async fn run_agent_runtime_internal<S, T>(
             loop {
                 tokio::select! {
                     _ = cancel.cancelled() => break,
+                    // A finished install re-reports straight away, so the new version shows without waiting.
+                    _ = INVENTORY_NOW.notified() => {
+                        ticker.reset_immediately();
+                        continue;
+                    }
                     _ = ticker.tick() => {
                         let Ok(_permit) = permits.try_acquire() else {
                             health.throttled_ticks.fetch_add(1, Ordering::Relaxed);
@@ -561,12 +569,15 @@ async fn run_agent_runtime_internal<S, T>(
                         let tr = Arc::clone(&transport);
                         let hl = Arc::clone(&health);
                         let rev = seq.fetch_add(1, Ordering::Relaxed) + 1;
-                        let opts = SoftwareInventoryOptions {
-                            include_current_user_registry: inv_opts.include_current_user_registry,
-                            portable_apps: inv_opts.portable_apps.clone(),
-                        };
+                        let include_user = inv_opts.include_current_user_registry;
+                        let configured = inv_opts.portable_apps.clone();
                         let url = api_base_url.clone();
                         let step = tokio::task::spawn_blocking(move || {
+                            // Portable tools the server asked about (e.g. X-Ways) are looked for on each pass.
+                            let opts = SoftwareInventoryOptions {
+                                include_current_user_registry: include_user,
+                                portable_apps: crate::portable::inventory_rules(&configured),
+                            };
                             let snapshot = WindowsSoftwareInventoryCollector::new().collect(rev, &opts);
                             run_inventory_cycle(&*st, &*tr, &hl, &url, &snapshot)
                         })
@@ -715,8 +726,8 @@ async fn run_agent_runtime_internal<S, T>(
                 {
                     Ok(Ok(crate::updater::UpdateOutcome::Staged(v))) => {
                         tracing::info!(version = %v, "app update staged; applying once Hive is closed");
-                        // Retry soon so it applies shortly after the last user logs off.
-                        delay = Duration::from_secs(5 * 60).min(interval);
+                        // Retry soon: the app restarts itself to let the update apply.
+                        delay = Duration::from_secs(2 * 60).min(interval);
                     }
                     Ok(Ok(crate::updater::UpdateOutcome::Applying(v))) => {
                         tracing::info!(version = %v, "applying app update");
@@ -724,6 +735,9 @@ async fn run_agent_runtime_internal<S, T>(
                     Ok(Ok(_)) => {}
                     Ok(Err(e)) => tracing::warn!(error = %e, "app update check failed"),
                     Err(e) => tracing::warn!(error = %e, "app update task panicked"),
+                }
+                if crate::updater::relaunch_pending() {
+                    delay = delay.min(Duration::from_secs(60));
                 }
             }
         })
@@ -771,8 +785,26 @@ async fn run_agent_runtime_internal<S, T>(
                 .await;
                 match result {
                     Ok(Ok(outcomes)) => {
+                        let mut changed = false;
+                        if outcomes
+                            .iter()
+                            .any(|(_, o)| matches!(o, crate::installs::TargetOutcome::Deferred(_)))
+                        {
+                            // Re-check a held install as soon as its wait is over, not on the next regular poll.
+                            delay = crate::installs::BUSY_RETRY
+                                .to_std()
+                                .map_or(interval, |d| d + Duration::from_secs(5));
+                        }
                         for (target_id, outcome) in outcomes {
+                            changed |= matches!(
+                                outcome,
+                                crate::installs::TargetOutcome::Verified
+                                    | crate::installs::TargetOutcome::PendingReboot
+                            );
                             tracing::info!(%target_id, ?outcome, "software install step");
+                        }
+                        if changed {
+                            INVENTORY_NOW.notify_one();
                         }
                     }
                     Ok(Err(e)) => tracing::warn!(error = %e, "software install sync failed"),
@@ -1211,6 +1243,7 @@ fn apply_workstation_setup(cfg: &AgentConfig) {
     if cfg.configure_remote_desktop {
         match apply_remote_desktop(
             &cfg.remote_desktop_user_sids,
+            &cfg.remote_desktop_revoke_sids,
             &cfg.remote_desktop_allowed_addresses,
         ) {
             Ok(result) => tracing::info!(%result, "remote desktop configuration applied"),

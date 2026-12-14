@@ -6,7 +6,7 @@
     Title="Cordon Hive">
 
     <Window.SystemBackdrop>
-        <MicaBackdrop />
+        <MicaBackdrop Kind="BaseAlt" />
     </Window.SystemBackdrop>
 
     <Grid x:Name="RootShellGrid" Background="Transparent">
@@ -18,18 +18,23 @@
         </Grid.KeyboardAccelerators>
 
         <Grid.RowDefinitions>
-            <RowDefinition Height="52" />
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
         <Grid
             x:Name="AppTitleBar"
+            MinHeight="48"
             Grid.Row="0"
             Padding="16,0,0,0"
             ColumnSpacing="10"
             VerticalAlignment="Stretch"
             BorderBrush="{ThemeResource HiveBorderBrush}"
             BorderThickness="0,0,0,1">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="48" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
@@ -43,6 +48,7 @@
             <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
                 <FontIcon Glyph="&#xE7F4;" FontSize="16" Foreground="{ThemeResource HiveAccentBrush}" />
                 <TextBlock
+                    x:Name="ProductName"
                     Text="Cordon Hive"
                     Style="{ThemeResource BodyStrongTextBlockStyle}"
                     VerticalAlignment="Center" />
@@ -57,7 +63,7 @@
             <AutoSuggestBox
                 x:Name="GlobalSearchBox"
                 Grid.Column="2"
-                MinWidth="160"
+                MinWidth="0"
                 MaxWidth="360"
                 HorizontalAlignment="Stretch"
                 PlaceholderText="Search workstations, users, or pages (Ctrl+K)"
@@ -69,6 +75,7 @@
                 AutomationProperties.Name="Global Scoped Search" />
 
             <ui:StatusIndicator
+                x:Name="ConnectionPill"
                 Grid.Column="3"
                 VerticalAlignment="Center"
                 Label="{x:Bind ViewModel.ConnectionPillLabel, Mode=OneWay}"
@@ -84,17 +91,47 @@
                 ToolTipService.ToolTip="Open Notifications Centre"
                 AutomationProperties.Name="Notifications Centre">
                 <StackPanel Orientation="Horizontal" Spacing="6">
-                    <FontIcon Glyph="&#xEA8F;" FontSize="14" />
-                    <TextBlock Text="{x:Bind ViewModel.UnresolvedNotificationCount, Mode=OneWay}" Style="{ThemeResource CaptionTextBlockStyle}" FontWeight="SemiBold" />
+                    <Grid>
+                        <FontIcon Glyph="&#xEA8F;" FontSize="14" />
+                        <!-- Red dot: something needs you (an update to install, unread news). -->
+                        <Ellipse
+                            Width="8"
+                            Height="8"
+                            Margin="0,-3,-4,0"
+                            HorizontalAlignment="Right"
+                            VerticalAlignment="Top"
+                            Fill="{ThemeResource SystemFillColorCriticalBrush}"
+                            Visibility="{x:Bind ViewModel.NotificationAlertVisibility, Mode=OneWay}"
+                            AutomationProperties.Name="New notifications" />
+                    </Grid>
+                    <TextBlock Text="{x:Bind ViewModel.UnresolvedNotificationCount, Mode=OneWay}" Style="{ThemeResource CaptionTextBlockStyle}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    <ProgressRing
+                        Width="14"
+                        Height="14"
+                        IsActive="{x:Bind ViewModel.HasNotificationUpdateInProgress, Mode=OneWay}"
+                        Visibility="{x:Bind ViewModel.NotificationProgressVisibility, Mode=OneWay}"
+                        ToolTipService.ToolTip="A tool is updating"
+                        AutomationProperties.Name="A tool is updating" />
+                    <FontIcon
+                        Glyph="&#xEC61;"
+                        FontSize="14"
+                        Foreground="{ThemeResource SystemFillColorSuccessBrush}"
+                        Visibility="{x:Bind ViewModel.NotificationDoneVisibility, Mode=OneWay}"
+                        ToolTipService.ToolTip="An update has finished"
+                        AutomationProperties.Name="An update has finished" />
                 </StackPanel>
             </Button>
 
             <DropDownButton
                 x:Name="AccountMenuButton"
                 Grid.Column="5"
-                Content="{x:Bind ViewModel.AccountDisplayName, Mode=OneWay}"
+                MaxWidth="160"
+                ToolTipService.ToolTip="{x:Bind ViewModel.AccountDisplayName, Mode=OneWay}"
                 VerticalAlignment="Center"
                 AutomationProperties.Name="Account Menu">
+                <DropDownButton.Content>
+                    <TextBlock Text="{x:Bind ViewModel.AccountDisplayName, Mode=OneWay}" TextTrimming="CharacterEllipsis" />
+                </DropDownButton.Content>
                 <DropDownButton.Flyout>
                     <MenuFlyout>
                         <MenuFlyoutItem Text="{x:Bind ViewModel.SignedInUserSummary, Mode=OneWay}" IsEnabled="False" />

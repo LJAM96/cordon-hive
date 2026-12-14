@@ -18,7 +18,7 @@ use std::time::{Duration, Instant};
 
 use chrono::{DateTime, TimeDelta, Utc};
 use hive_protocol::dto::{
-    AgentPendingDeploymentDto, DeploymentEventRequest, SignedReleaseManifest,
+    AgentPendingDeploymentDto, DeploymentEventRequest, SignedPortableInstall, SignedReleaseManifest,
 };
 use hive_protocol::signing::{VerifiedReleaseManifest, verify_release_manifest};
 use hive_transport::{AgentTransport, TransportError};
@@ -27,11 +27,14 @@ use uuid::Uuid;
 
 /// The server needs at least this much free space, or three times the package size, before downloading.
 const MIN_FREE_BYTES: u64 = 2 * 1024 * 1024 * 1024;
-/// How long to wait before retrying when the PC is busy (a protected tool is open) or the lease is refused.
-const BUSY_RETRY: TimeDelta = TimeDelta::minutes(15);
+/// How long to wait before re-checking when the PC is busy (a protected tool is open) or the lease is refused.
+pub const BUSY_RETRY: TimeDelta = TimeDelta::minutes(6);
 const NO_SPACE_RETRY: TimeDelta = TimeDelta::hours(1);
-/// Installers that run longer than this are stopped and reported as failed.
-pub const INSTALLER_TIMEOUT: Duration = Duration::from_secs(2 * 60 * 60);
+/// Installers that run longer than this are treated as stuck (e.g. waiting on a hidden prompt), stopped, and reported
+/// as failed. Large forensic suites take 10-20 minutes; this leaves headroom without leaving a hung PC for hours.
+pub const INSTALLER_TIMEOUT: Duration = Duration::from_secs(45 * 60);
+/// How long a finished uninstaller's entry may linger before the removal is reported as failed.
+const UNINSTALL_SETTLE: Duration = Duration::from_secs(10 * 60);
 
 const MSI_SUCCESS: i32 = 0;
 const MSI_SUCCESS_REBOOT_INITIATED: i32 = 1641;
@@ -52,6 +55,7 @@ pub struct InstallSettings {
 pub struct InstallerCommand {
     pub program: PathBuf,
     pub args: Vec<String>,
+    pub working_dir: Option<PathBuf>,
 }
 
 /// The machine-facing side of installs, separated so the pipeline can be tested without installing anything.
@@ -63,6 +67,43 @@ pub trait InstallHost: Send + Sync {
     fn run_installer(&self, command: &InstallerCommand) -> Result<i32, String>;
     /// Versions of installed programs whose name contains `match_pattern` (case-insensitive).
     fn installed_versions(&self, match_pattern: &str) -> Vec<String>;
+    /// Unpacks a portable tool's verified archive into its folder and creates its shortcuts.
+    fn install_portable(&self, archive: &Path, spec: &SignedPortableInstall) -> Result<(), String>;
+    /// File version of a program (for portable tools, which have no uninstall entry).
+    fn file_version(&self, path: &Path) -> Option<String>;
+    /// Silently removes the installed copies of a tool (before rolling back to an older version) and returns the
+    /// names removed. Fails if a copy has no silent uninstall or is still there afterwards.
+    fn remove_installed(
+        &self,
+        match_pattern: &str,
+        product_name: &str,
+    ) -> Result<Vec<String>, String>;
+    /// Takes a portable tool off the PC: its shortcuts go, and its folder is set aside (renamed, never deleted, since
+    /// it may hold cases or settings) so the tool is no longer detected.
+    fn remove_portable(&self, spec: &SignedPortableInstall) -> Result<(), String>;
+}
+
+/// True while a tool's installer (or a portable unpack) is running. Hive's own self-update waits for it: applying
+/// restarts this agent, which would orphan the installer and then mis-verify the half-finished install.
+static INSTALL_ACTIVE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub fn install_active() -> bool {
+    INSTALL_ACTIVE.load(std::sync::atomic::Ordering::SeqCst)
+}
+
+struct InstallActiveGuard;
+
+impl InstallActiveGuard {
+    fn new() -> Self {
+        INSTALL_ACTIVE.store(true, std::sync::atomic::Ordering::SeqCst);
+        Self
+    }
+}
+
+impl Drop for InstallActiveGuard {
+    fn drop(&mut self) {
+        INSTALL_ACTIVE.store(false, std::sync::atomic::Ordering::SeqCst);
+    }
 }
 
 /// What the agent remembers between cycles (lost on restart, which is fine: the server holds the state).
@@ -92,6 +133,9 @@ pub fn run_install_cycle<T: AgentTransport + ?Sized, H: InstallHost + ?Sized>(
 ) -> Result<Vec<(Uuid, TargetOutcome)>, TransportError> {
     let sync =
         transport.sync_deployments(&settings.api_base_url, settings.cert_thumbprint.as_deref())?;
+    if let Some(rules) = &sync.portable_detections {
+        crate::portable::set_detections(rules.clone());
+    }
     let live: HashSet<Uuid> = sync
         .pending_deployments
         .iter()
@@ -129,6 +173,17 @@ struct TargetRunner<'a, T: ?Sized, H: ?Sized> {
 }
 
 impl<T: AgentTransport + ?Sized, H: InstallHost + ?Sized> TargetRunner<'_, T, H> {
+    /// Software Centre "Uninstall": nothing is downloaded; the tool is removed and confirmed gone.
+    fn is_uninstall(&self) -> bool {
+        self.item.policy.eq_ignore_ascii_case("Uninstall")
+    }
+
+    /// Rollbacks and Software Centre "Reinstall" remove the installed copy before running the installer.
+    fn removes_first(&self) -> bool {
+        self.item.policy.eq_ignore_ascii_case("Rollback")
+            || self.item.policy.eq_ignore_ascii_case("Reinstall")
+    }
+
     fn run(
         &self,
         memory: &mut InstallMemory,
@@ -168,10 +223,39 @@ impl<T: AgentTransport + ?Sized, H: InstallHost + ?Sized> TargetRunner<'_, T, H>
                 );
             }
         };
+        let stage_dir = verified.files[0].file_name.as_ref().map(|_| {
+            let digest = hex::encode(Sha256::digest(&self.item.envelope.manifest_canonical_json));
+            self.settings.package_dir.join(format!("{target}-{digest}"))
+        });
+        if let Some(name) = &verified.files[0].file_name
+            && !Path::new(name)
+                .extension()
+                .is_some_and(|ext| ext.eq_ignore_ascii_case(kind.extension()))
+        {
+            return self.fail(
+                "manifest_file_name_invalid",
+                "The installer filename does not match its type.",
+                None,
+                None,
+            );
+        }
+        let file_paths = verified
+            .files
+            .iter()
+            .map(|file| match (&stage_dir, &file.file_name) {
+                (Some(dir), Some(name)) => dir.join(name),
+                _ => {
+                    self.settings
+                        .package_dir
+                        .join(format!("{}.{}", file.sha256, kind.extension()))
+                }
+            })
+            .collect();
         let job = Job {
             verified: &verified,
             kind,
-            package_path: self.package_path(&verified.manifest, kind),
+            stage_dir,
+            file_paths,
         };
 
         match self.item.state.as_str() {
@@ -232,7 +316,12 @@ impl<T: AgentTransport + ?Sized, H: InstallHost + ?Sized> TargetRunner<'_, T, H>
             return Ok(outcome);
         }
         if state == "Downloading" {
-            self.report("Staged", "package_verified", None, None, None, None)?;
+            let reason = if self.is_uninstall() {
+                "nothing_to_download"
+            } else {
+                "package_verified"
+            };
+            self.report("Staged", reason, None, None, None, None)?;
         }
         self.install(job, memory, now)
     }
@@ -245,19 +334,31 @@ impl<T: AgentTransport + ?Sized, H: InstallHost + ?Sized> TargetRunner<'_, T, H>
         now: DateTime<Utc>,
         state: &str,
     ) -> Result<Option<TargetOutcome>, TransportError> {
+        if self.is_uninstall() {
+            return Ok(None);
+        }
         let manifest = &job.verified.manifest;
-        let expected_size = manifest.package_size_bytes as u64;
-        if package_matches(&job.package_path, expected_size, &manifest.package_sha256) {
+        let missing: Vec<_> = job
+            .files()
+            .enumerate()
+            .filter(|(_, (path, file))| !package_matches(path, file.size_bytes, &file.sha256))
+            .collect();
+        if missing.is_empty() {
             return Ok(None);
         }
 
-        std::fs::create_dir_all(&self.settings.package_dir).map_err(|e| {
-            TransportError::Transient(format!(
-                "create {}: {e}",
-                self.settings.package_dir.display()
-            ))
-        })?;
-        let needed = MIN_FREE_BYTES.max(expected_size.saturating_mul(3));
+        let dir = job
+            .stage_dir
+            .as_deref()
+            .unwrap_or(&self.settings.package_dir);
+        std::fs::create_dir_all(dir)
+            .map_err(|e| TransportError::Transient(format!("create {}: {e}", dir.display())))?;
+        let size = job
+            .verified
+            .files
+            .iter()
+            .fold(0u64, |total, file| total.saturating_add(file.size_bytes));
+        let needed = MIN_FREE_BYTES.max(size.saturating_mul(3));
         if self
             .host
             .free_bytes(&self.settings.package_dir)
@@ -287,33 +388,35 @@ impl<T: AgentTransport + ?Sized, H: InstallHost + ?Sized> TargetRunner<'_, T, H>
             )));
         }
 
-        let partial = job.package_path.with_extension("partial");
-        let _ = std::fs::remove_file(&partial);
-        let download = self.transport.download_package(
-            &self.settings.api_base_url,
-            self.settings.cert_thumbprint.as_deref(),
-            job.verified.package_id,
-            &partial,
-            expected_size,
-        );
-        if let Err(error) = download {
+        for (index, (path, file)) in missing {
+            let partial = self
+                .settings
+                .package_dir
+                .join(format!("{}-{index}.partial", self.item.target_id));
             let _ = std::fs::remove_file(&partial);
-            return Err(error);
-        }
-        if !package_matches(&partial, expected_size, &manifest.package_sha256) {
-            let _ = std::fs::remove_file(&partial);
-            return self
-                .fail(
+            if let Err(error) = self.transport.download_package(
+                &self.settings.api_base_url,
+                self.settings.cert_thumbprint.as_deref(),
+                file.package_id,
+                &partial,
+                file.size_bytes,
+            ) {
+                let _ = std::fs::remove_file(&partial);
+                return Err(error);
+            }
+            if !package_matches(&partial, file.size_bytes, &file.sha256) {
+                let _ = std::fs::remove_file(&partial);
+                return self.fail(
                     "package_hash_mismatch",
-                    "The downloaded package does not match the size and SHA-256 in the signed manifest.",
+                    "A downloaded file does not match the size and SHA-256 in the signed manifest.",
                     None,
                     None,
-                )
-                .map(Some);
+                ).map(Some);
+            }
+            let _ = std::fs::remove_file(path);
+            std::fs::rename(&partial, path)
+                .map_err(|e| TransportError::Transient(format!("stage package: {e}")))?;
         }
-        let _ = std::fs::remove_file(&job.package_path);
-        std::fs::rename(&partial, &job.package_path)
-            .map_err(|e| TransportError::Transient(format!("stage package: {e}")))?;
         Ok(None)
     }
 
@@ -329,8 +432,13 @@ impl<T: AgentTransport + ?Sized, H: InstallHost + ?Sized> TargetRunner<'_, T, H>
         if !running.is_empty() {
             let until = now + BUSY_RETRY;
             memory.not_before.insert(self.item.target_id, until);
+            let verb = if self.is_uninstall() {
+                "removing"
+            } else {
+                "updating"
+            };
             let message = format!(
-                "Waiting for {} to close before updating {}.",
+                "Waiting for {} to close before {verb} {}.",
                 running.join(", "),
                 manifest.product_name
             );
@@ -368,11 +476,11 @@ impl<T: AgentTransport + ?Sized, H: InstallHost + ?Sized> TargetRunner<'_, T, H>
         };
 
         // Re-check the file right before running it.
-        if !package_matches(
-            &job.package_path,
-            manifest.package_size_bytes as u64,
-            &manifest.package_sha256,
-        ) {
+        if !self.is_uninstall()
+            && job
+                .files()
+                .any(|(path, file)| !package_matches(path, file.size_bytes, &file.sha256))
+        {
             return self.fail(
                 "package_hash_mismatch",
                 "The staged package changed on disk.",
@@ -389,23 +497,98 @@ impl<T: AgentTransport + ?Sized, H: InstallHost + ?Sized> TargetRunner<'_, T, H>
             None,
             None,
         )?;
-        let command = build_installer_command(
-            job.kind,
-            &job.package_path,
-            &manifest.silent_args,
-            &self.settings.package_dir,
-        );
-        let exit_code = match self.host.run_installer(&command) {
-            Ok(code) => code,
-            Err(error) => {
-                let reason = if error.contains("timed out") {
-                    "installer_timeout"
-                } else {
-                    "installer_start_failed"
-                };
-                return self.fail(reason, &error, Some(lease_id), None);
+        let active = InstallActiveGuard::new();
+
+        if self.is_uninstall() {
+            let result = match (job.kind, &manifest.portable) {
+                (InstallerKind::Zip, Some(portable)) => self.host.remove_portable(portable),
+                _ => self
+                    .host
+                    .remove_installed(&manifest.verification_target, &manifest.product_name)
+                    .map(|removed| {
+                        tracing::info!(target_id = %self.item.target_id, ?removed, "uninstalled");
+                    }),
+            };
+            drop(active);
+            let lease_id = self.renew_lease_if_expired(lease_id, lease.lease_expires_utc)?;
+            if let Err(error) = result {
+                return self.fail(
+                    "uninstall_failed",
+                    &format!("Couldn't uninstall {}: {error}", manifest.product_name),
+                    Some(lease_id),
+                    None,
+                );
+            }
+            self.report(
+                "Verifying",
+                "uninstall_succeeded",
+                None,
+                Some(lease_id),
+                None,
+                None,
+            )?;
+            return self.finish_verification(job, lease_id);
+        }
+
+        // Rolling back or reinstalling: the installed version is removed first, because most installers refuse to
+        // downgrade (or skip when the same version is there). Portable tools are simply overlaid with the files.
+        if self.removes_first() && job.kind != InstallerKind::Zip {
+            match self
+                .host
+                .remove_installed(&manifest.verification_target, &manifest.product_name)
+            {
+                Ok(removed) => {
+                    tracing::info!(target_id = %self.item.target_id, ?removed, policy = %self.item.policy, "removed installed version first");
+                }
+                Err(error) => {
+                    let (reason, doing) = if self.item.policy.eq_ignore_ascii_case("Rollback") {
+                        ("rollback_uninstall_failed", "rolling back")
+                    } else {
+                        ("reinstall_uninstall_failed", "reinstalling")
+                    };
+                    return self.fail(
+                        reason,
+                        &format!(
+                            "Couldn't remove the installed {} before {doing}: {error}",
+                            manifest.product_name
+                        ),
+                        Some(lease_id),
+                        None,
+                    );
+                }
+            }
+        }
+
+        let exit_code = if let (InstallerKind::Zip, Some(portable)) = (job.kind, &manifest.portable)
+        {
+            match self.host.install_portable(&job.file_paths[0], portable) {
+                Ok(()) => MSI_SUCCESS,
+                Err(error) => {
+                    return self.fail("portable_install_failed", &error, Some(lease_id), None);
+                }
+            }
+        } else {
+            let mut command = build_installer_command(
+                job.kind,
+                &job.file_paths[0],
+                &manifest.silent_args,
+                &self.settings.package_dir,
+            );
+            command.working_dir.clone_from(&job.stage_dir);
+            match self.host.run_installer(&command) {
+                Ok(code) => code,
+                Err(error) => {
+                    let reason = if error.contains("timed out") {
+                        "installer_timeout"
+                    } else {
+                        "installer_start_failed"
+                    };
+                    return self.fail(reason, &error, Some(lease_id), None);
+                }
             }
         };
+
+        drop(active);
 
         // A long install can outlast the lease: take a fresh one for the remaining reports if needed.
         let lease_id = self.renew_lease_if_expired(lease_id, lease.lease_expires_utc)?;
@@ -510,7 +693,33 @@ impl<T: AgentTransport + ?Sized, H: InstallHost + ?Sized> TargetRunner<'_, T, H>
         lease_id: Uuid,
     ) -> Result<TargetOutcome, TransportError> {
         let manifest = &job.verified.manifest;
+        if self.is_uninstall() {
+            return self.finish_uninstall_verification(job, lease_id);
+        }
         if manifest
+            .verification_type
+            .eq_ignore_ascii_case("FileVersion")
+        {
+            let path = Path::new(&manifest.verification_target);
+            let found = self.host.file_version(path);
+            if !found
+                .as_deref()
+                .is_some_and(|v| versions_equal(v, &manifest.expected_version))
+            {
+                return self.fail(
+                    "verification_failed",
+                    &format!(
+                        "Expected {} {} in {}, but found {}.",
+                        manifest.product_name,
+                        manifest.expected_version,
+                        path.display(),
+                        found.as_deref().unwrap_or("no version")
+                    ),
+                    Some(lease_id),
+                    None,
+                );
+            }
+        } else if manifest
             .verification_type
             .eq_ignore_ascii_case("SoftwareInventory")
         {
@@ -546,7 +755,53 @@ impl<T: AgentTransport + ?Sized, H: InstallHost + ?Sized> TargetRunner<'_, T, H>
             None,
             None,
         )?;
-        let _ = std::fs::remove_file(&job.package_path);
+        for path in &job.file_paths {
+            let _ = std::fs::remove_file(path);
+        }
+        if let Some(dir) = &job.stage_dir {
+            let _ = std::fs::remove_dir(dir);
+        }
+        Ok(TargetOutcome::Verified)
+    }
+
+    /// Confirms an uninstalled tool is gone before reporting Verified.
+    fn finish_uninstall_verification(
+        &self,
+        job: &Job<'_>,
+        lease_id: Uuid,
+    ) -> Result<TargetOutcome, TransportError> {
+        let manifest = &job.verified.manifest;
+        let left = if manifest
+            .verification_type
+            .eq_ignore_ascii_case("FileVersion")
+        {
+            let path = Path::new(&manifest.verification_target);
+            self.host
+                .file_version(path)
+                .map(|v| format!("{} {v}", path.display()))
+        } else {
+            let found = self.host.installed_versions(&manifest.verification_target);
+            (!found.is_empty()).then(|| found.join(", "))
+        };
+        if let Some(left) = left {
+            return self.fail(
+                "uninstall_verification_failed",
+                &format!(
+                    "{} is still installed after uninstalling ({left}).",
+                    manifest.product_name
+                ),
+                Some(lease_id),
+                None,
+            );
+        }
+        self.report(
+            "Verified",
+            "uninstall_verified",
+            Some(&format!("{} was uninstalled.", manifest.product_name)),
+            Some(lease_id),
+            None,
+            None,
+        )?;
         Ok(TargetOutcome::Verified)
     }
 
@@ -585,26 +840,29 @@ impl<T: AgentTransport + ?Sized, H: InstallHost + ?Sized> TargetRunner<'_, T, H>
             },
         )
     }
-
-    fn package_path(&self, manifest: &SignedReleaseManifest, kind: InstallerKind) -> PathBuf {
-        self.settings.package_dir.join(format!(
-            "{}.{}",
-            manifest.package_sha256.to_ascii_lowercase(),
-            kind.extension()
-        ))
-    }
 }
 
 struct Job<'a> {
     verified: &'a VerifiedReleaseManifest,
     kind: InstallerKind,
-    package_path: PathBuf,
+    stage_dir: Option<PathBuf>,
+    file_paths: Vec<PathBuf>,
+}
+
+impl Job<'_> {
+    fn files(
+        &self,
+    ) -> impl Iterator<Item = (&PathBuf, &hive_protocol::signing::VerifiedPackageFile)> {
+        self.file_paths.iter().zip(&self.verified.files)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum InstallerKind {
     Msi,
     Exe,
+    /// A portable tool's folder, unpacked rather than run.
+    Zip,
 }
 
 impl InstallerKind {
@@ -612,6 +870,7 @@ impl InstallerKind {
         match manifest.installer_type.trim().to_ascii_uppercase().as_str() {
             "MSI" => Some(Self::Msi),
             "EXE" => Some(Self::Exe),
+            "ZIP" if manifest.portable.is_some() => Some(Self::Zip),
             _ => None,
         }
     }
@@ -620,6 +879,7 @@ impl InstallerKind {
         match self {
             Self::Msi => "msi",
             Self::Exe => "exe",
+            Self::Zip => "zip",
         }
     }
 }
@@ -677,11 +937,13 @@ pub fn build_installer_command(
                     .join("System32")
                     .join("msiexec.exe"),
                 args,
+                working_dir: None,
             }
         }
-        InstallerKind::Exe => InstallerCommand {
+        InstallerKind::Exe | InstallerKind::Zip => InstallerCommand {
             program: package.to_path_buf(),
             args: extra,
+            working_dir: None,
         },
     }
 }
@@ -756,6 +1018,9 @@ impl InstallHost for WindowsInstallHost {
     fn run_installer(&self, command: &InstallerCommand) -> Result<i32, String> {
         let mut process = std::process::Command::new(&command.program);
         process.args(&command.args);
+        if let Some(dir) = &command.working_dir {
+            process.current_dir(dir);
+        }
         #[cfg(windows)]
         {
             use std::os::windows::process::CommandExt;
@@ -779,6 +1044,81 @@ impl InstallHost for WindowsInstallHost {
                 }
                 Ok(None) => std::thread::sleep(Duration::from_secs(1)),
                 Err(e) => return Err(format!("waiting for installer: {e}")),
+            }
+        }
+    }
+
+    fn install_portable(&self, archive: &Path, spec: &SignedPortableInstall) -> Result<(), String> {
+        crate::portable::install(archive, spec)
+    }
+
+    fn remove_portable(&self, spec: &SignedPortableInstall) -> Result<(), String> {
+        crate::portable::remove(spec)
+    }
+
+    fn file_version(&self, path: &Path) -> Option<String> {
+        hive_windows::portable::file_version(path)
+    }
+
+    fn remove_installed(
+        &self,
+        match_pattern: &str,
+        product_name: &str,
+    ) -> Result<Vec<String>, String> {
+        use hive_windows::uninstall;
+        if match_pattern.trim().is_empty() {
+            return Err("the release has no program name to look for".into());
+        }
+        let entries = uninstall::installed_entries();
+        let targets: Vec<uninstall::UninstallEntry> =
+            uninstall::entries_to_remove(&entries, match_pattern, product_name)
+                .into_iter()
+                .cloned()
+                .collect();
+        let mut removed = Vec::new();
+        for entry in targets {
+            // Removing a bundle may already have removed this one.
+            let still_there = uninstall::installed_entries().iter().any(|e| {
+                e.display_name == entry.display_name && e.display_version == entry.display_version
+            });
+            if !still_there {
+                continue;
+            }
+            let command = uninstall::silent_uninstall_command(&entry).ok_or_else(|| {
+                format!(
+                    "{} has no silent uninstall; remove it by hand, then retry",
+                    entry.display_name
+                )
+            })?;
+            let code = self.run_installer(&InstallerCommand {
+                program: command.program,
+                args: command.args,
+                working_dir: None,
+            })?;
+            if !uninstall::uninstall_succeeded(code) {
+                return Err(format!(
+                    "uninstalling {} failed with exit code {code}",
+                    entry.display_name
+                ));
+            }
+            removed.push(entry.display_name);
+        }
+        // Some uninstallers (NSIS) copy themselves to a temp folder and return at once: give them time to finish.
+        let pattern = match_pattern.trim().to_lowercase();
+        let deadline = Instant::now() + UNINSTALL_SETTLE;
+        loop {
+            let left = uninstall::installed_entries()
+                .into_iter()
+                .find(|e| e.display_name.to_lowercase().contains(&pattern));
+            match left {
+                None => return Ok(removed),
+                Some(left) if Instant::now() >= deadline => {
+                    return Err(format!(
+                        "{} is still installed after uninstalling",
+                        left.display_name
+                    ));
+                }
+                Some(_) => std::thread::sleep(Duration::from_secs(5)),
             }
         }
     }
@@ -808,7 +1148,7 @@ mod tests {
     use base64::Engine;
     use base64::engine::general_purpose::STANDARD as BASE64;
     use hive_protocol::dto::{
-        AgentSyncResponse, DeploymentLeaseResponse, SignedManifestEnvelopeDto,
+        AgentSyncResponse, DeploymentLeaseResponse, SignedManifestEnvelopeDto, SignedManifestFile,
     };
     use hive_protocol::signing::{RELEASE_MANIFEST_ALGORITHM, compute_key_id};
     use hive_transport::FakeTransport;
@@ -826,6 +1166,12 @@ mod tests {
         versions_after_install: Vec<String>,
         installed: Mutex<bool>,
         commands: Mutex<Vec<InstallerCommand>>,
+        portable_installs: Mutex<Vec<(PathBuf, SignedPortableInstall)>>,
+        /// (match pattern, product name) of each "remove installed" call.
+        removed: Mutex<Vec<(String, String)>>,
+        remove_error: Option<String>,
+        /// Set once "remove installed" succeeds: nothing is reported as installed afterwards (until reinstalled).
+        gone: Mutex<bool>,
     }
 
     impl FakeHost {
@@ -840,6 +1186,10 @@ mod tests {
                     .collect(),
                 installed: Mutex::new(false),
                 commands: Mutex::new(Vec::new()),
+                portable_installs: Mutex::new(Vec::new()),
+                removed: Mutex::new(Vec::new()),
+                remove_error: None,
+                gone: Mutex::new(false),
             }
         }
     }
@@ -861,9 +1211,51 @@ mod tests {
             *self.installed.lock().unwrap() = true;
             Ok(self.exit_code)
         }
+        fn install_portable(
+            &self,
+            archive: &Path,
+            spec: &SignedPortableInstall,
+        ) -> Result<(), String> {
+            self.portable_installs
+                .lock()
+                .unwrap()
+                .push((archive.to_path_buf(), spec.clone()));
+            *self.installed.lock().unwrap() = true;
+            Ok(())
+        }
+        fn file_version(&self, _path: &Path) -> Option<String> {
+            self.installed_versions("").into_iter().next()
+        }
+        fn remove_installed(
+            &self,
+            match_pattern: &str,
+            product_name: &str,
+        ) -> Result<Vec<String>, String> {
+            self.removed
+                .lock()
+                .unwrap()
+                .push((match_pattern.to_string(), product_name.to_string()));
+            match &self.remove_error {
+                Some(error) => Err(error.clone()),
+                None => {
+                    *self.gone.lock().unwrap() = true;
+                    Ok(vec![product_name.to_string()])
+                }
+            }
+        }
+        fn remove_portable(&self, spec: &SignedPortableInstall) -> Result<(), String> {
+            self.removed
+                .lock()
+                .unwrap()
+                .push((spec.install_dir.clone(), spec.shortcut_name.clone()));
+            *self.gone.lock().unwrap() = true;
+            Ok(())
+        }
         fn installed_versions(&self, _match_pattern: &str) -> Vec<String> {
             if *self.installed.lock().unwrap() {
                 self.versions_after_install.clone()
+            } else if *self.gone.lock().unwrap() {
+                Vec::new()
             } else {
                 vec!["4.7.1".into()]
             }
@@ -875,6 +1267,18 @@ mod tests {
         package_id: Uuid,
         sha_hex: &str,
         size: i64,
+        side_file: Option<SignedManifestFile>,
+    ) -> AgentPendingDeploymentDto {
+        signed_item_with(state, package_id, sha_hex, size, side_file, |_| {})
+    }
+
+    fn signed_item_with(
+        state: &str,
+        package_id: Uuid,
+        sha_hex: &str,
+        size: i64,
+        side_file: Option<SignedManifestFile>,
+        edit: impl FnOnce(&mut SignedReleaseManifest),
     ) -> AgentPendingDeploymentDto {
         let mut seed = [0u8; 32];
         seed[0] = 0x21;
@@ -885,7 +1289,7 @@ mod tests {
             .to_public_key_pem(LineEnding::LF)
             .unwrap();
         let now = Utc::now();
-        let manifest = SignedReleaseManifest {
+        let mut manifest = SignedReleaseManifest {
             release_id: Uuid::new_v4(),
             product_id: Uuid::new_v4(),
             product_name: "FTK Imager".into(),
@@ -904,7 +1308,11 @@ mod tests {
             issued_utc: now - TimeDelta::minutes(5),
             expires_utc: now + TimeDelta::days(30),
             key_id: compute_key_id(&pem),
+            package_file_name: side_file.as_ref().map(|_| "Tool Setup.msi".into()),
+            additional_files: side_file.map(|file| vec![file]),
+            portable: None,
         };
+        edit(&mut manifest);
         let canonical = serde_json::to_string(&manifest).unwrap();
         let signature: Signature = key.sign(canonical.as_bytes());
         AgentPendingDeploymentDto {
@@ -940,12 +1348,13 @@ mod tests {
         };
         let package_id = Uuid::new_v4();
         let sha = hex::encode(Sha256::digest(PACKAGE_BYTES));
-        let item = signed_item(state, package_id, &sha, PACKAGE_BYTES.len() as i64);
+        let item = signed_item(state, package_id, &sha, PACKAGE_BYTES.len() as i64, None);
         let transport = FakeTransport::new();
         transport.set_package(package_id, PACKAGE_BYTES.to_vec());
         transport.set_deployment_sync(AgentSyncResponse {
             server_utc: Utc::now(),
             pending_deployments: vec![item.clone()],
+            portable_detections: None,
         });
         (dir, settings, transport, item)
     }
@@ -956,6 +1365,208 @@ mod tests {
             .into_iter()
             .map(|(_, e)| e.state)
             .collect()
+    }
+
+    #[test]
+    fn portable_tool_is_unpacked_into_its_folder_and_verified_by_file_version() {
+        let dir = tempfile::tempdir().unwrap();
+        let settings = InstallSettings {
+            api_base_url: "https://hive.test".into(),
+            cert_thumbprint: None,
+            package_dir: dir.path().join("packages"),
+            pinned_key_id: None,
+        };
+        let package_id = Uuid::new_v4();
+        let sha = hex::encode(Sha256::digest(PACKAGE_BYTES));
+        let item = signed_item_with(
+            "Pending",
+            package_id,
+            &sha,
+            PACKAGE_BYTES.len() as i64,
+            None,
+            |m| {
+                m.product_name = "X-Ways Forensics".into();
+                m.installer_type = "ZIP".into();
+                m.silent_args = String::new();
+                m.verification_type = "FileVersion".into();
+                m.verification_target = r"C:\Program Files\X-Ways Forensics\xwb64.exe".into();
+                m.expected_version = "21.3".into();
+                m.protected_processes = vec!["xwb64.exe".into(), "xwb.exe".into()];
+                m.package_file_name = Some("X-Ways Forensics 21.3.zip".into());
+                m.portable = Some(SignedPortableInstall {
+                    install_dir: r"C:\Program Files\X-Ways Forensics".into(),
+                    launch_exe: "xwb64.exe".into(),
+                    shortcut_name: "X-Ways Forensics".into(),
+                });
+            },
+        );
+        let transport = FakeTransport::new();
+        transport.set_package(package_id, PACKAGE_BYTES.to_vec());
+        let rules = vec![hive_protocol::dto::PortableDetectionRuleDto {
+            display_name: "X-Ways Forensics".into(),
+            exe_names: vec!["xwb64.exe".into()],
+            managed_path: None,
+        }];
+        transport.set_deployment_sync(AgentSyncResponse {
+            server_utc: Utc::now(),
+            pending_deployments: vec![item.clone()],
+            portable_detections: Some(rules),
+        });
+
+        // While X-Ways is open nothing is touched.
+        let host = FakeHost::new(0, &["21.3.0.0"]);
+        host.running.lock().unwrap().push("xwb.exe".into());
+        let mut memory = InstallMemory::default();
+        let outcomes =
+            run_install_cycle(&settings, &transport, &host, &mut memory, Utc::now()).unwrap();
+        assert!(matches!(outcomes[0].1, TargetOutcome::Deferred(_)));
+        assert!(host.portable_installs.lock().unwrap().is_empty());
+
+        host.running.lock().unwrap().clear();
+        let outcomes = run_install_cycle(
+            &settings,
+            &transport,
+            &host,
+            &mut memory,
+            Utc::now() + TimeDelta::hours(1),
+        )
+        .unwrap();
+        assert_eq!(outcomes, vec![(item.target_id, TargetOutcome::Verified)]);
+        let installs = host.portable_installs.lock().unwrap();
+        assert_eq!(installs.len(), 1);
+        assert!(
+            installs[0]
+                .0
+                .to_string_lossy()
+                .ends_with("X-Ways Forensics 21.3.zip")
+        );
+        assert_eq!(installs[0].1.launch_exe, "xwb64.exe");
+        assert!(
+            host.commands.lock().unwrap().is_empty(),
+            "no installer is run"
+        );
+    }
+
+    fn as_rollback(transport: &FakeTransport, item: &mut AgentPendingDeploymentDto) {
+        as_policy(transport, item, "Rollback");
+    }
+
+    fn as_policy(transport: &FakeTransport, item: &mut AgentPendingDeploymentDto, policy: &str) {
+        item.policy = policy.into();
+        transport.set_deployment_sync(AgentSyncResponse {
+            server_utc: Utc::now(),
+            pending_deployments: vec![item.clone()],
+            portable_detections: None,
+        });
+    }
+
+    #[test]
+    fn uninstall_downloads_nothing_removes_the_tool_and_confirms_it_is_gone() {
+        let (_dir, settings, transport, mut item) = setup("Pending");
+        as_policy(&transport, &mut item, "Uninstall");
+        let host = FakeHost::new(0, &["4.7.3.0"]);
+        let mut memory = InstallMemory::default();
+
+        let outcomes =
+            run_install_cycle(&settings, &transport, &host, &mut memory, Utc::now()).unwrap();
+
+        assert_eq!(outcomes, vec![(item.target_id, TargetOutcome::Verified)]);
+        assert_eq!(host.removed.lock().unwrap().len(), 1);
+        assert!(
+            host.commands.lock().unwrap().is_empty(),
+            "no installer is run"
+        );
+        assert_eq!(
+            transport.recorded_package_downloads(),
+            0,
+            "nothing is downloaded for an uninstall"
+        );
+    }
+
+    #[test]
+    fn uninstall_fails_when_the_tool_cannot_be_removed() {
+        let (_dir, settings, transport, mut item) = setup("Pending");
+        as_policy(&transport, &mut item, "Uninstall");
+        let mut host = FakeHost::new(0, &["4.7.3.0"]);
+        host.remove_error = Some("Some Tool has no silent uninstall".into());
+        let mut memory = InstallMemory::default();
+
+        let outcomes =
+            run_install_cycle(&settings, &transport, &host, &mut memory, Utc::now()).unwrap();
+
+        assert!(
+            matches!(&outcomes[0].1, TargetOutcome::Failed(reason) if reason == "uninstall_failed")
+        );
+    }
+
+    #[test]
+    fn reinstall_removes_the_installed_copy_then_installs_and_verifies() {
+        let (_dir, settings, transport, mut item) = setup("Pending");
+        as_policy(&transport, &mut item, "Reinstall");
+        let host = FakeHost::new(0, &["4.7.3.0"]);
+        let mut memory = InstallMemory::default();
+
+        let outcomes =
+            run_install_cycle(&settings, &transport, &host, &mut memory, Utc::now()).unwrap();
+
+        assert_eq!(outcomes, vec![(item.target_id, TargetOutcome::Verified)]);
+        assert_eq!(host.removed.lock().unwrap().len(), 1);
+        assert_eq!(host.commands.lock().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn rollback_removes_the_newer_version_first_then_installs_and_verifies_the_older_one() {
+        let (_dir, settings, transport, mut item) = setup("Pending");
+        as_rollback(&transport, &mut item);
+        let host = FakeHost::new(0, &["4.7.3.0"]);
+        let mut memory = InstallMemory::default();
+
+        let outcomes =
+            run_install_cycle(&settings, &transport, &host, &mut memory, Utc::now()).unwrap();
+
+        assert_eq!(outcomes, vec![(item.target_id, TargetOutcome::Verified)]);
+        let manifest: serde_json::Value =
+            serde_json::from_str(&item.envelope.manifest_canonical_json).unwrap();
+        let field = |name: &str| manifest[name].as_str().unwrap().to_string();
+        assert_eq!(
+            *host.removed.lock().unwrap(),
+            [(field("verificationTarget"), field("productName"))]
+        );
+        assert_eq!(
+            host.commands.lock().unwrap().len(),
+            1,
+            "the older installer ran once"
+        );
+    }
+
+    #[test]
+    fn rollback_stops_before_installing_when_the_newer_version_cannot_be_removed() {
+        let (_dir, settings, transport, mut item) = setup("Pending");
+        as_rollback(&transport, &mut item);
+        let mut host = FakeHost::new(0, &["4.7.3.0"]);
+        host.remove_error =
+            Some("Tool has no silent uninstall; remove it by hand, then retry".into());
+        let mut memory = InstallMemory::default();
+
+        let outcomes =
+            run_install_cycle(&settings, &transport, &host, &mut memory, Utc::now()).unwrap();
+
+        assert!(
+            matches!(&outcomes[0].1, TargetOutcome::Failed(reason) if reason == "rollback_uninstall_failed")
+        );
+        assert!(
+            host.commands.lock().unwrap().is_empty(),
+            "the older installer never ran"
+        );
+        let events = transport.recorded_deployment_events();
+        let (_, last) = events.last().unwrap();
+        assert_eq!(last.state, "Failed");
+        assert!(
+            last.message
+                .as_deref()
+                .unwrap_or_default()
+                .contains("no silent uninstall")
+        );
     }
 
     #[test]
@@ -1002,6 +1613,82 @@ mod tests {
     }
 
     #[test]
+    fn stages_verified_side_files_beside_the_installer_and_rejects_corruption() {
+        let (_dir, settings, transport, _) = setup("Pending");
+        let installer_id = Uuid::new_v4();
+        let side_id = Uuid::new_v4();
+        let side_content = b"signed cabinet";
+        let item = signed_item(
+            "Pending",
+            installer_id,
+            &hex::encode(Sha256::digest(PACKAGE_BYTES)),
+            PACKAGE_BYTES.len() as i64,
+            Some(SignedManifestFile {
+                file_name: "Tool Data.cab".into(),
+                package_sha256: hex::encode(Sha256::digest(side_content)),
+                package_size_bytes: side_content.len() as i64,
+                download_relative_url: format!("/api/v1/packages/{side_id}/content"),
+            }),
+        );
+        transport.set_package(installer_id, PACKAGE_BYTES.to_vec());
+        transport.set_package(side_id, b"wrong cabinet!".to_vec());
+        transport.set_deployment_sync(AgentSyncResponse {
+            server_utc: Utc::now(),
+            pending_deployments: vec![item.clone()],
+            portable_detections: None,
+        });
+        let host = FakeHost::new(0, &["4.7.3"]);
+        let mut memory = InstallMemory::default();
+        let now = Utc::now();
+
+        let outcomes = run_install_cycle(&settings, &transport, &host, &mut memory, now).unwrap();
+        assert_eq!(
+            outcomes[0].1,
+            TargetOutcome::Failed("package_hash_mismatch".into())
+        );
+        assert!(host.commands.lock().unwrap().is_empty());
+
+        transport.set_package(side_id, side_content.to_vec());
+        host.running.lock().unwrap().push("FTK Imager.exe".into());
+        let outcomes = run_install_cycle(&settings, &transport, &host, &mut memory, now).unwrap();
+        assert_eq!(
+            outcomes[0].1,
+            TargetOutcome::Deferred("protected_workload_active".into())
+        );
+        let stage_dir = std::fs::read_dir(&settings.package_dir)
+            .unwrap()
+            .next()
+            .unwrap()
+            .unwrap()
+            .path();
+        assert_eq!(
+            std::fs::read(stage_dir.join("Tool Setup.msi")).unwrap(),
+            PACKAGE_BYTES
+        );
+        assert_eq!(
+            std::fs::read(stage_dir.join("Tool Data.cab")).unwrap(),
+            side_content
+        );
+
+        host.running.lock().unwrap().clear();
+        let outcomes =
+            run_install_cycle(&settings, &transport, &host, &mut memory, now + BUSY_RETRY).unwrap();
+        assert_eq!(outcomes[0].1, TargetOutcome::Verified);
+        let commands = host.commands.lock().unwrap();
+        assert_eq!(
+            commands[0].working_dir.as_deref(),
+            Some(stage_dir.as_path())
+        );
+        assert!(
+            commands[0]
+                .args
+                .iter()
+                .any(|arg| arg.ends_with("Tool Setup.msi"))
+        );
+        assert!(!stage_dir.exists());
+    }
+
+    #[test]
     fn waits_while_a_protected_tool_is_open_then_installs_later() {
         let (_dir, settings, transport, item) = setup("Staged");
         let host = FakeHost::new(0, &["4.7.3"]);
@@ -1025,6 +1712,7 @@ mod tests {
                 state: "Deferred".into(),
                 ..item.clone()
             }],
+            portable_detections: None,
         });
         let outcomes = run_install_cycle(
             &settings,
@@ -1169,6 +1857,7 @@ mod tests {
         transport.set_deployment_sync(AgentSyncResponse {
             server_utc: Utc::now(),
             pending_deployments: vec![item],
+            portable_detections: None,
         });
         let outcomes = run_install_cycle(
             &settings,

@@ -136,9 +136,10 @@ pub fn collect_portable_rules(
         }
         let path = Path::new(path_str);
         if path.is_file() {
+            let version = crate::portable::file_version(path);
             let key = (
                 name.to_ascii_lowercase(),
-                String::new(),
+                version.clone().unwrap_or_default(),
                 "PortableFileRule".to_string(),
                 "Machine".to_string(),
             );
@@ -146,10 +147,14 @@ pub fn collect_portable_rules(
                 items.push(InstalledSoftwareItemDto {
                     display_name: name.to_string(),
                     publisher: None,
-                    observed_version_raw: None,
+                    confidence_state: if version.is_some() {
+                        "Verified".to_string()
+                    } else {
+                        "Partial".to_string()
+                    },
+                    observed_version_raw: version,
                     detection_source: "PortableFileRule".to_string(),
                     install_scope: "Machine".to_string(),
-                    confidence_state: "Partial".to_string(),
                     observed_at_utc,
                 });
             }

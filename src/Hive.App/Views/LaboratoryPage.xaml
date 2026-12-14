@@ -6,13 +6,13 @@
     xmlns:vm="using:Hive.App.ViewModels">
 
     <ScrollViewer>
-        <StackPanel Spacing="16" Padding="0,0,12,16">
+        <StackPanel Spacing="16" Padding="0,0,0,16">
             <!-- Header -->
             <ui:PageHeader
                 Title="Laboratory Floor Plans &amp; Spatial Map"
                 Subtitle="{x:Bind ViewModel.RoleScopeSummaryText, Mode=OneWay}">
                 <ui:PageHeader.ActionsContent>
-                    <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <ui:FlowPanel Spacing="8" VerticalAlignment="Center">
                         <TextBlock
                             Text="{x:Bind ViewModel.LastRefreshedLocalText, Mode=OneWay}"
                             Foreground="{ThemeResource HiveTextSecondaryBrush}"
@@ -43,7 +43,7 @@
                             IsEnabled="{x:Bind ViewModel.IsNotBusy, Mode=OneWay}"
                             Command="{x:Bind ViewModel.RefreshCommand}"
                             AutomationProperties.Name="Refresh Laboratory Floor Plans" />
-                    </StackPanel>
+                    </ui:FlowPanel>
                 </ui:PageHeader.ActionsContent>
             </ui:PageHeader>
 
@@ -100,16 +100,9 @@
                 CornerRadius="8"
                 Padding="14">
                 <StackPanel Spacing="12">
-                    <Grid ColumnSpacing="12" RowSpacing="8">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="220" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
+                    <ui:FlowPanel MinimumItemWidth="180" MaximumColumns="3" Spacing="10">
 
                         <ComboBox
-                            Grid.Column="1"
                             Header="Building / Floor / Room"
                             HorizontalAlignment="Stretch"
                             ItemsSource="{x:Bind ViewModel.LocationFilterOptions, Mode=OneWay}"
@@ -118,7 +111,6 @@
                             AutomationProperties.Name="Filter Laboratory Map by Location" />
 
                         <ComboBox
-                            Grid.Column="2"
                             Header="Floor Plan"
                             HorizontalAlignment="Stretch"
                             ItemsSource="{x:Bind ViewModel.FloorPlans, Mode=OneWay}"
@@ -127,14 +119,13 @@
                             AutomationProperties.Name="Select Laboratory Floor Plan" />
 
                         <Button
-                            Grid.Column="3"
                             Content="Upload Background (PNG/JPEG)"
                             VerticalAlignment="Bottom"
                             Visibility="{x:Bind ViewModel.EditControlsActiveVisibility, Mode=OneWay}"
                             IsEnabled="{x:Bind ViewModel.IsEditingActive, Mode=OneWay}"
                             Click="UploadBackgroundButton_Click"
                             AutomationProperties.Name="Upload Floor Plan Background Image" />
-                    </Grid>
+                    </ui:FlowPanel>
 
                     <StackPanel Orientation="Horizontal" Spacing="16">
                         <TextBlock
@@ -152,7 +143,7 @@
                         Foreground="{ThemeResource HiveTextSecondaryBrush}" />
 
                     <!-- Zoom, Grid, Snap, and Overlay Controls -->
-                    <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                    <ui:FlowPanel Spacing="12" VerticalAlignment="Center">
                         <TextBlock Text="Zoom:" VerticalAlignment="Center" />
                         <Button
                             Content="-"
@@ -195,7 +186,7 @@
                             IsOn="{x:Bind ViewModel.ShowResourcesOverlay, Mode=TwoWay}"
                             AutomationProperties.Name="Toggle Workstation Resources Overlay" />
 
-                    </StackPanel>
+                    </ui:FlowPanel>
 
                     <TextBlock
                         Text="Read-only scope: Supervisor or Administrator role required to edit placements, upload backgrounds, or create locations/floor plans."
@@ -207,14 +198,10 @@
             </Border>
 
             <!-- Main Interactive Canvas + Accessible Marker List & Inspector -->
-            <Grid ColumnSpacing="16" RowSpacing="16">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="1.6*" />
-                    <ColumnDefinition Width="1*" />
-                </Grid.ColumnDefinitions>
+            <ui:FlowPanel MinimumItemWidth="425" MaximumColumns="2" Spacing="10">
 
                 <!-- Left: Interactive Canvas + Accessible Equivalent ListView -->
-                <StackPanel Grid.Column="0" Spacing="16">
+                <StackPanel Spacing="16">
                     <Border
                         Background="{ThemeResource HiveSurfaceBrush}"
                         BorderBrush="{ThemeResource HiveBorderBrush}"
@@ -373,7 +360,7 @@
                 </StackPanel>
 
                 <!-- Right Column: Selected Marker Controls, Unplaced Queue, Revisions, Creation -->
-                <StackPanel Grid.Column="1" Spacing="16">
+                <StackPanel Spacing="16">
                     <!-- Selected Marker Inspector & Nudge -->
                     <Border
                         Background="{ThemeResource HiveSurfaceBrush}"
@@ -393,7 +380,7 @@
                                 Foreground="{ThemeResource HiveTextSecondaryBrush}"
                                 TextWrapping="Wrap" />
 
-                            <StackPanel Orientation="Horizontal" Spacing="8">
+                            <ui:FlowPanel Spacing="8">
                                 <Button
                                     Content="Open Workstation Detail"
                                     Command="{x:Bind ViewModel.NavigateToWorkstationCommand}"
@@ -402,7 +389,7 @@
                                     Content="Open Assets Catalogue"
                                     Command="{x:Bind ViewModel.NavigateToAssetsCommand}"
                                     AutomationProperties.Name="Open Assets Catalogue" />
-                            </StackPanel>
+                            </ui:FlowPanel>
 
                             <StackPanel Spacing="10" Visibility="{x:Bind ViewModel.EditControlsActiveVisibility, Mode=OneWay}">
                                 <TextBox
@@ -411,31 +398,23 @@
                                     Text="{x:Bind ViewModel.EditMarkerLabel, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                     AutomationProperties.Name="Selected Marker Label" />
 
-                                <Grid ColumnSpacing="8">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="*" />
-                                    </Grid.ColumnDefinitions>
+                                <ui:FlowPanel MinimumItemWidth="145" MaximumColumns="3" Spacing="10">
 
                                     <TextBox
-                                        Grid.Column="0"
                                         Header="Norm X (0..1)"
                                         Text="{x:Bind ViewModel.EditMarkerXText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                         AutomationProperties.Name="Selected Marker Normalized X" />
                                     <TextBox
-                                        Grid.Column="1"
                                         Header="Norm Y (0..1)"
                                         Text="{x:Bind ViewModel.EditMarkerYText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                         AutomationProperties.Name="Selected Marker Normalized Y" />
                                     <TextBox
-                                        Grid.Column="2"
                                         Header="Rotation (°)"
                                         Text="{x:Bind ViewModel.EditMarkerRotationText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                         AutomationProperties.Name="Selected Marker Rotation Degrees" />
-                                </Grid>
+                                </ui:FlowPanel>
 
-                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                <ui:FlowPanel Spacing="6">
                                     <Button
                                         Content="←"
                                         Command="{x:Bind ViewModel.NudgeLeftCommand}"
@@ -456,9 +435,9 @@
                                         Content="Apply"
                                         Command="{x:Bind ViewModel.ApplySelectedMarkerEditsCommand}"
                                         AutomationProperties.Name="Apply Selected Marker Coordinates" />
-                                </StackPanel>
+                                </ui:FlowPanel>
 
-                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                <ui:FlowPanel Spacing="8">
                                     <Button
                                         Content="Add Alias Marker"
                                         Command="{x:Bind ViewModel.AddAliasPlacementCommand}"
@@ -467,7 +446,7 @@
                                         Content="Remove Marker"
                                         Command="{x:Bind ViewModel.RemoveSelectedPlacementCommand}"
                                         AutomationProperties.Name="Remove Selected Marker" />
-                                </StackPanel>
+                                </ui:FlowPanel>
 
                                 <TextBox
                                     Header="Layout Change Summary (optional)"
@@ -583,24 +562,18 @@
                                 DisplayMemberPath="DisplayLabel"
                                 AutomationProperties.Name="New Location Parent" />
 
-                            <Grid ColumnSpacing="8">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="*" />
-                                </Grid.ColumnDefinitions>
+                            <ui:FlowPanel MinimumItemWidth="165" MaximumColumns="2" Spacing="10">
                                 <TextBox
-                                    Grid.Column="0"
                                     Header="Name"
                                     PlaceholderText="e.g. Lab Room 204"
                                     Text="{x:Bind ViewModel.NewLocationName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                     AutomationProperties.Name="New Location Name" />
                                 <TextBox
-                                    Grid.Column="1"
                                     Header="Code"
                                     PlaceholderText="e.g. LAB-204"
                                     Text="{x:Bind ViewModel.NewLocationCode, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                     AutomationProperties.Name="New Location Code" />
-                            </Grid>
+                            </ui:FlowPanel>
 
                             <Button
                                 Content="Create Location"
@@ -632,28 +605,20 @@
                                     AutomationProperties.Name="New Floor Plan Title" />
                             </Grid>
 
-                            <Grid ColumnSpacing="8">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="*" />
-                                </Grid.ColumnDefinitions>
+                            <ui:FlowPanel MinimumItemWidth="145" MaximumColumns="3" Spacing="10">
                                 <TextBox
-                                    Grid.Column="0"
                                     Header="Width (px)"
                                     Text="{x:Bind ViewModel.NewFloorPlanWidthText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                     AutomationProperties.Name="New Floor Plan Width" />
                                 <TextBox
-                                    Grid.Column="1"
                                     Header="Height (px)"
                                     Text="{x:Bind ViewModel.NewFloorPlanHeightText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                     AutomationProperties.Name="New Floor Plan Height" />
                                 <TextBox
-                                    Grid.Column="2"
                                     Header="Grid (px)"
                                     Text="{x:Bind ViewModel.NewFloorPlanGridSizeText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                     AutomationProperties.Name="New Floor Plan Grid Size" />
-                            </Grid>
+                            </ui:FlowPanel>
 
                             <Button
                                 Content="Create Floor Plan"
@@ -663,7 +628,7 @@
                         </StackPanel>
                     </Border>
                 </StackPanel>
-            </Grid>
+            </ui:FlowPanel>
         </StackPanel>
     </ScrollViewer>
 </Page>

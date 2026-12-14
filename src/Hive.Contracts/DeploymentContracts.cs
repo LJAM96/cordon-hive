@@ -26,7 +26,18 @@ public sealed record SignedReleaseManifestDto(
     string InstallProfile,
     DateTimeOffset IssuedUtc,
     DateTimeOffset ExpiresUtc,
-    string KeyId);
+    string KeyId,
+    string? PackageFileName = null,
+    IReadOnlyList<SignedManifestFileDto>? AdditionalFiles = null,
+    SignedPortableInstallDto? Portable = null);
+
+public sealed record SignedPortableInstallDto(string InstallDir, string LaunchExe, string ShortcutName);
+
+public sealed record SignedManifestFileDto(
+    string FileName,
+    string PackageSha256,
+    long PackageSizeBytes,
+    string DownloadRelativeUrl);
 
 public sealed record SignedManifestEnvelopeDto(
     SignedReleaseManifestDto Manifest,
@@ -39,6 +50,14 @@ public sealed record SignReleaseRequest(
     IReadOnlyList<string>? ProtectedProcesses = null,
     bool RebootAllowed = false,
     int ValidDays = 90);
+
+/// <summary>A package streamed to the server (<c>PUT /packages/stream</c>), identified by its SHA-256.</summary>
+public sealed record StreamedPackageResponse(
+    Guid PackageId,
+    string FileName,
+    string Sha256,
+    long SizeBytes,
+    bool AlreadyStored);
 
 public sealed record CreateDeploymentJobRequest(
     string SiteId,
@@ -80,7 +99,17 @@ public sealed record AgentPendingDeploymentDto(
 
 public sealed record AgentSyncResponse(
     DateTimeOffset ServerUtc,
-    IReadOnlyList<AgentPendingDeploymentDto> PendingDeployments);
+    IReadOnlyList<AgentPendingDeploymentDto> PendingDeployments,
+    IReadOnlyList<PortableDetectionRuleDto>? PortableDetections = null);
+
+/// <summary>
+/// How agents find a portable tool that has no uninstall entry (e.g. X-Ways Forensics): any of these programs in the
+/// managed folder or common tool locations is reported in inventory as <see cref="DisplayName"/> with its file version.
+/// </summary>
+public sealed record PortableDetectionRuleDto(
+    string DisplayName,
+    IReadOnlyList<string> ExeNames,
+    string? ManagedPath);
 
 public sealed record DeploymentLeaseResponse(
     bool Granted,

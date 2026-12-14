@@ -40,6 +40,15 @@ public interface ISoftwareRepository
         DateTimeOffset withdrawnAtUtc,
         CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Makes an earlier (archived or withdrawn) release the approved one again, as of now: used to roll a tool back.
+    /// </summary>
+    Task<SoftwareRelease?> ReinstateReleaseAsync(
+        Guid releaseId,
+        string approvedBySid,
+        DateTimeOffset approvedAtUtc,
+        CancellationToken cancellationToken = default);
+
     Task<IReadOnlyList<SoftwareExemption>> ListExemptionsAsync(
         Guid? productId = null,
         Guid? deviceId = null,
@@ -167,6 +176,33 @@ public sealed class InMemorySoftwareRepository : ISoftwareRepository
         }
 
         return Task.CompletedTask;
+    }
+
+    public Task<SoftwareRelease?> ReinstateReleaseAsync(
+        Guid releaseId,
+        string approvedBySid,
+        DateTimeOffset approvedAtUtc,
+        CancellationToken cancellationToken = default)
+    {
+        lock (_syncRoot)
+        {
+            if (!_releases.TryGetValue(releaseId, out var existing) ||
+                existing.ApprovalState == ReleaseApprovalState.Draft)
+            {
+                return Task.FromResult<SoftwareRelease?>(null);
+            }
+
+            var updated = existing with
+            {
+                ApprovalState = ReleaseApprovalState.Approved,
+                ApprovedBySid = approvedBySid,
+                ApprovedAtUtc = approvedAtUtc,
+                WithdrawnAtUtc = null,
+                WithdrawnReason = null
+            };
+            _releases[releaseId] = updated;
+            return Task.FromResult<SoftwareRelease?>(updated);
+        }
     }
 
     public Task<SoftwareRelease?> ApproveReleaseAsync(
@@ -522,6 +558,34 @@ public sealed class PostgresSoftwareRepository : ISoftwareRepository
         cmd.Parameters.AddWithValue("approved_by_sid", approvedBySid);
         cmd.Parameters.AddWithValue("approved_at_utc", approvedAtUtc);
 
+        await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
+        return await reader.ReadAsync(cancellationToken) ? ReadRelease(reader) : null;
+    }
+
+    public async Task<SoftwareRelease?> ReinstateReleaseAsync(
+        Guid releaseId,
+        string approvedBySid,
+        DateTimeOffset approvedAtUtc,
+        CancellationToken cancellationToken = default)
+    {
+        await using var conn = await _dataSource.OpenConnectionAsync(cancellationToken);
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = $"""
+            UPDATE software_releases
+            SET approval_state = @approved_state,
+                approved_by_sid = @approved_by_sid,
+                approved_at_utc = @approved_at_utc,
+                withdrawn_at_utc = NULL,
+                withdrawn_reason = NULL
+            WHERE release_id = @release_id
+              AND approval_state <> @draft_state
+            RETURNING {ReleaseColumns};
+            """;
+        cmd.Parameters.AddWithValue("release_id", releaseId);
+        cmd.Parameters.AddWithValue("approved_state", ReleaseApprovalState.Approved.ToString());
+        cmd.Parameters.AddWithValue("draft_state", ReleaseApprovalState.Draft.ToString());
+        cmd.Parameters.AddWithValue("approved_by_sid", approvedBySid);
+        cmd.Parameters.AddWithValue("approved_at_utc", approvedAtUtc);
         await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
         return await reader.ReadAsync(cancellationToken) ? ReadRelease(reader) : null;
     }

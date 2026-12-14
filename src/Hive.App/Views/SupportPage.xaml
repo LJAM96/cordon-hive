@@ -5,7 +5,9 @@
     xmlns:ui="using:Cordon.UI.Controls"
     xmlns:vm="using:Hive.App.ViewModels">
 
-    <Grid Padding="0,0,12,0" RowSpacing="12">
+    <ScrollViewer HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled">
+        <ui:WorkspaceViewport CompactBodyHeight="1160" CompactWidth="860">
+    <Grid Padding="0,0,0,0" RowSpacing="12">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
@@ -18,7 +20,7 @@
             Title="IT Support &amp; Equipment Requests"
             Subtitle="{x:Bind ViewModel.RoleScopeSummaryText, Mode=OneWay}">
             <ui:PageHeader.ActionsContent>
-                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                <ui:FlowPanel Spacing="8" VerticalAlignment="Center">
                     <TextBlock
                         Text="{x:Bind ViewModel.LastRefreshedLocalText, Mode=OneWay}"
                         Foreground="{ThemeResource HiveTextSecondaryBrush}"
@@ -36,7 +38,7 @@
                         IsEnabled="{x:Bind ViewModel.IsNotBusy, Mode=OneWay}"
                         Command="{x:Bind ViewModel.RefreshCommand}"
                         AutomationProperties.Name="Refresh Support Tickets" />
-                </StackPanel>
+                </ui:FlowPanel>
             </ui:PageHeader.ActionsContent>
         </ui:PageHeader>
 
@@ -109,14 +111,10 @@
             </Border>
         </StackPanel>
 
-        <Grid Grid.Row="2" ColumnSpacing="16" RowSpacing="16" Padding="0,0,0,12">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="1.2*" />
-                <ColumnDefinition Width="1.35*" />
-            </Grid.ColumnDefinitions>
+        <ui:FlowPanel Grid.Row="2" Margin="0,0,0,12" MinimumItemWidth="420" MaximumColumns="2" Spacing="10" FillHeight="True">
 
             <!-- Left Column: Ticket Queue (virtualized fill) + Collapsible Create Ticket Form -->
-            <Grid Grid.Column="0" RowSpacing="12">
+            <Grid RowSpacing="12">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="*" />
                     <RowDefinition Height="Auto" />
@@ -133,16 +131,9 @@
                         <StackPanel Grid.Row="0" Spacing="10">
                             <TextBlock Text="Ticket Queue" Style="{StaticResource HiveSectionHeadingTextBlockStyle}" />
 
-                            <Grid ColumnSpacing="8">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="1*" />
-                                    <ColumnDefinition Width="1*" />
-                                    <ColumnDefinition Width="Auto" />
-                                    <ColumnDefinition Width="1.2*" />
-                                </Grid.ColumnDefinitions>
+                            <ui:FlowPanel MinimumItemWidth="150" MaximumColumns="3" Spacing="10">
 
                                 <ComboBox
-                                    Grid.Column="0"
                                     Header="Status"
                                     HorizontalAlignment="Stretch"
                                     ItemsSource="{x:Bind ViewModel.StatusFilterOptions}"
@@ -150,7 +141,6 @@
                                     AutomationProperties.Name="Filter Tickets By Status" />
 
                                 <ComboBox
-                                    Grid.Column="1"
                                     Header="Severity"
                                     HorizontalAlignment="Stretch"
                                     ItemsSource="{x:Bind ViewModel.SeverityFilterOptions}"
@@ -158,12 +148,11 @@
                                     AutomationProperties.Name="Filter Tickets By Severity" />
 
                                 <TextBox
-                                    Grid.Column="3"
                                     Header="Search"
                                     PlaceholderText="Number, title, description..."
                                     Text="{x:Bind ViewModel.SearchQuery, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                     AutomationProperties.Name="Search Support Tickets" />
-                            </Grid>
+                            </ui:FlowPanel>
 
                             <ui:EmptyStatePanel
                                 Glyph="&#xE8F2;"
@@ -241,15 +230,9 @@
                     BorderBrush="{ThemeResource HiveBorderBrush}">
                     <ScrollViewer MaxHeight="360">
                         <StackPanel Spacing="10" Padding="4,8">
-                            <Grid ColumnSpacing="8">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="Auto" />
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="*" />
-                                </Grid.ColumnDefinitions>
+                            <ui:FlowPanel MinimumItemWidth="155" MaximumColumns="2" Spacing="10">
 
                                 <ComboBox
-                                    Grid.Column="1"
                                     Header="Ticket Type"
                                     HorizontalAlignment="Stretch"
                                     ItemsSource="{x:Bind ViewModel.TicketTypeOptions}"
@@ -257,13 +240,12 @@
                                     AutomationProperties.Name="New Ticket Type" />
 
                                 <ComboBox
-                                    Grid.Column="2"
                                     Header="Severity"
                                     HorizontalAlignment="Stretch"
                                     ItemsSource="{x:Bind ViewModel.SeverityOptions}"
                                     SelectedItem="{x:Bind ViewModel.SelectedSeverity, Mode=TwoWay}"
                                     AutomationProperties.Name="New Ticket Severity" />
-                            </Grid>
+                            </ui:FlowPanel>
 
                             <TextBox
                                 Header="Title"
@@ -280,18 +262,9 @@
                                 Text="{x:Bind ViewModel.NewDescription, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                 AutomationProperties.Name="New Ticket Description" />
 
-                            <Grid ColumnSpacing="8" RowSpacing="8">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="*" />
-                                </Grid.ColumnDefinitions>
-                                <Grid.RowDefinitions>
-                                    <RowDefinition Height="Auto" />
-                                    <RowDefinition Height="Auto" />
-                                </Grid.RowDefinitions>
+                            <ui:FlowPanel MinimumItemWidth="165" MaximumColumns="2" Spacing="10">
 
                                 <ComboBox
-                                    Grid.Row="0" Grid.Column="0"
                                     Header="Pick Related Asset (Optional)"
                                     HorizontalAlignment="Stretch"
                                     ItemsSource="{x:Bind ViewModel.AssetPickerChoices, Mode=OneWay}"
@@ -300,7 +273,6 @@
                                     AutomationProperties.Name="Pick Related Asset" />
 
                                 <ComboBox
-                                    Grid.Row="0" Grid.Column="1"
                                     Header="Pick Related Workstation (Optional)"
                                     HorizontalAlignment="Stretch"
                                     ItemsSource="{x:Bind ViewModel.DevicePickerChoices, Mode=OneWay}"
@@ -309,28 +281,21 @@
                                     AutomationProperties.Name="Pick Related Workstation" />
 
                                 <TextBox
-                                    Grid.Row="1" Grid.Column="0"
                                     Header="Related Asset ID (manual GUID)"
                                     PlaceholderText="Asset GUID"
                                     Text="{x:Bind ViewModel.NewAssetIdText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                     AutomationProperties.Name="Related Asset ID" />
 
                                 <TextBox
-                                    Grid.Row="1" Grid.Column="1"
                                     Header="Related Device ID (manual GUID)"
                                     PlaceholderText="Device GUID"
                                     Text="{x:Bind ViewModel.NewDeviceIdText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                     AutomationProperties.Name="Related Device ID" />
-                            </Grid>
+                            </ui:FlowPanel>
 
-                            <Grid ColumnSpacing="8" Visibility="{x:Bind ViewModel.EquipmentFieldsVisibility, Mode=OneWay}">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="1.5*" />
-                                    <ColumnDefinition Width="1*" />
-                                </Grid.ColumnDefinitions>
+                            <ui:FlowPanel Visibility="{x:Bind ViewModel.EquipmentFieldsVisibility, Mode=OneWay}" MinimumItemWidth="160" MaximumColumns="2" Spacing="10">
 
                                 <ComboBox
-                                    Grid.Column="0"
                                     Header="Requested Equipment Category"
                                     HorizontalAlignment="Stretch"
                                     ItemsSource="{x:Bind ViewModel.RequestedCategoryOptions}"
@@ -338,14 +303,13 @@
                                     AutomationProperties.Name="Requested Equipment Category" />
 
                                 <NumberBox
-                                    Grid.Column="1"
                                     Header="Quantity"
                                     Minimum="1"
                                     Maximum="100"
                                     SpinButtonPlacementMode="Inline"
                                     Value="{x:Bind ViewModel.NewRequestedQuantity, Mode=TwoWay}"
                                     AutomationProperties.Name="Requested Equipment Quantity" />
-                            </Grid>
+                            </ui:FlowPanel>
 
                             <!-- Diagnostic Preview & Opt-In Toggles -->
                             <Border
@@ -367,24 +331,20 @@
                                             AutomationProperties.Name="Preview Diagnostics" />
                                     </Grid>
 
-                                    <Grid ColumnSpacing="12">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="*" />
-                                        </Grid.ColumnDefinitions>
-                                        <StackPanel Grid.Column="0" Spacing="2">
+                                    <ui:FlowPanel MinimumItemWidth="165" MaximumColumns="2" Spacing="10">
+                                        <StackPanel Spacing="2">
                                             <CheckBox Content="Include Device ID" IsChecked="{x:Bind ViewModel.IncludeDeviceId, Mode=TwoWay}" />
                                             <CheckBox Content="Include Hostname" IsChecked="{x:Bind ViewModel.IncludeHostname, Mode=TwoWay}" />
                                             <CheckBox Content="Include OS Version" IsChecked="{x:Bind ViewModel.IncludeOsVersion, Mode=TwoWay}" />
                                             <CheckBox Content="Include Agent Version" IsChecked="{x:Bind ViewModel.IncludeAgentVersion, Mode=TwoWay}" />
                                         </StackPanel>
-                                        <StackPanel Grid.Column="1" Spacing="2">
+                                        <StackPanel Spacing="2">
                                             <CheckBox Content="Include Redacted User SID" IsChecked="{x:Bind ViewModel.IncludeRedactedUserSid, Mode=TwoWay}" />
                                             <CheckBox Content="Include Network Summary" IsChecked="{x:Bind ViewModel.IncludeNetworkSummary, Mode=TwoWay}" />
                                             <CheckBox Content="Include Health Summary" IsChecked="{x:Bind ViewModel.IncludeHealthSummary, Mode=TwoWay}" />
                                             <CheckBox Content="Include Recent Event Summary" IsChecked="{x:Bind ViewModel.IncludeRecentEventSummary, Mode=TwoWay}" />
                                         </StackPanel>
-                                    </Grid>
+                                    </ui:FlowPanel>
 
                                     <TextBlock
                                         Text="{x:Bind ViewModel.DiagnosticPreviewSummaryText, Mode=OneWay}"
@@ -403,7 +363,7 @@
                                 </StackPanel>
                             </Border>
 
-                            <StackPanel Orientation="Horizontal" Spacing="8">
+                            <ui:FlowPanel Spacing="8">
                                 <Button
                                     Content="Submit Ticket"
                                     Style="{ThemeResource AccentButtonStyle}"
@@ -413,14 +373,14 @@
                                     Content="Save Offline Draft"
                                     Command="{x:Bind ViewModel.SaveDraftCommand}"
                                     AutomationProperties.Name="Save Offline Draft" />
-                            </StackPanel>
+                            </ui:FlowPanel>
                         </StackPanel>
                     </ScrollViewer>
                 </Expander>
             </Grid>
 
             <!-- Right Column: Independently scrollable Ticket Detail, Comments, Attachments, Workflow / Approval / Fulfilment -->
-            <ScrollViewer Grid.Column="1" Padding="0,0,8,0">
+            <ScrollViewer Padding="0,0,8,0">
                 <StackPanel Spacing="16">
                     <Border
                         Visibility="{x:Bind ViewModel.NoSelectedTicketVisibility, Mode=OneWay}"
@@ -486,7 +446,7 @@
                                     PlaceholderText="Approval or rejection rationale"
                                     Text="{x:Bind ViewModel.ApprovalReason, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                     AutomationProperties.Name="Ticket Approval Reason" />
-                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                <ui:FlowPanel Spacing="8">
                                     <Button
                                         Content="Approve Request"
                                         Style="{ThemeResource AccentButtonStyle}"
@@ -496,7 +456,7 @@
                                         Content="Reject Request"
                                         Command="{x:Bind ViewModel.RejectTicketCommand}"
                                         AutomationProperties.Name="Reject Support Request" />
-                                </StackPanel>
+                                </ui:FlowPanel>
                             </StackPanel>
                         </Border>
 
@@ -516,17 +476,8 @@
                                     PlaceholderText="e.g. 1, 2"
                                     Text="{x:Bind ViewModel.FulfillAssetRowVersionsText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                     AutomationProperties.Name="Fulfill Asset RowVersions" />
-                                <Grid ColumnSpacing="8" RowSpacing="8">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="*" />
-                                    </Grid.ColumnDefinitions>
-                                    <Grid.RowDefinitions>
-                                        <RowDefinition Height="Auto" />
-                                        <RowDefinition Height="Auto" />
-                                    </Grid.RowDefinitions>
+                                <ui:FlowPanel MinimumItemWidth="165" MaximumColumns="2" Spacing="10">
                                     <ComboBox
-                                        Grid.Row="0" Grid.Column="0"
                                         Header="Pick Assigned User (Optional)"
                                         HorizontalAlignment="Stretch"
                                         ItemsSource="{x:Bind ViewModel.UserPickerChoices, Mode=OneWay}"
@@ -534,7 +485,6 @@
                                         DisplayMemberPath="Label"
                                         AutomationProperties.Name="Fulfill Pick Assigned User" />
                                     <ComboBox
-                                        Grid.Row="0" Grid.Column="1"
                                         Header="Pick Workstation (Optional)"
                                         HorizontalAlignment="Stretch"
                                         ItemsSource="{x:Bind ViewModel.DevicePickerChoices, Mode=OneWay}"
@@ -542,16 +492,14 @@
                                         DisplayMemberPath="Label"
                                         AutomationProperties.Name="Fulfill Pick Workstation" />
                                     <TextBox
-                                        Grid.Row="1" Grid.Column="0"
                                         Header="Assign To User SID"
                                         Text="{x:Bind ViewModel.FulfillAssignedUserSid, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                         AutomationProperties.Name="Fulfill Assigned User SID" />
                                     <TextBox
-                                        Grid.Row="1" Grid.Column="1"
                                         Header="Assign To Device ID (optional GUID)"
                                         Text="{x:Bind ViewModel.FulfillAssignedDeviceIdText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                         AutomationProperties.Name="Fulfill Assigned Device ID" />
-                                </Grid>
+                                </ui:FlowPanel>
                                 <TextBox
                                     Header="New Location Label (optional)"
                                     PlaceholderText="e.g. Lab 1 / Bench 3"
@@ -576,24 +524,14 @@
                             Style="{StaticResource HiveCardBorderStyle}">
                             <StackPanel Spacing="10">
                                 <TextBlock Text="Queue Workflow &amp; Assignment" Style="{StaticResource HiveSectionHeadingTextBlockStyle}" />
-                                <Grid ColumnSpacing="8" RowSpacing="8">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="*" />
-                                    </Grid.ColumnDefinitions>
-                                    <Grid.RowDefinitions>
-                                        <RowDefinition Height="Auto" />
-                                        <RowDefinition Height="Auto" />
-                                    </Grid.RowDefinitions>
+                                <ui:FlowPanel MinimumItemWidth="165" MaximumColumns="2" Spacing="10">
                                     <ComboBox
-                                        Grid.Row="0" Grid.Column="0"
                                         Header="Target Status"
                                         HorizontalAlignment="Stretch"
                                         ItemsSource="{x:Bind ViewModel.WorkflowStatusOptions}"
                                         SelectedItem="{x:Bind ViewModel.SelectedWorkflowTargetStatus, Mode=TwoWay}"
                                         AutomationProperties.Name="Workflow Target Status" />
                                     <ComboBox
-                                        Grid.Row="0" Grid.Column="1"
                                         Header="Pick Assignee (Optional)"
                                         HorizontalAlignment="Stretch"
                                         ItemsSource="{x:Bind ViewModel.UserPickerChoices, Mode=OneWay}"
@@ -601,12 +539,11 @@
                                         DisplayMemberPath="Label"
                                         AutomationProperties.Name="Workflow Pick Assignee" />
                                     <TextBox
-                                        Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="2"
                                         Header="Assign To SID (manual optional)"
                                         PlaceholderText="Supervisor/Technician SID"
                                         Text="{x:Bind ViewModel.WorkflowAssignedToSid, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                         AutomationProperties.Name="Workflow Assigned To SID" />
-                                </Grid>
+                                </ui:FlowPanel>
                                 <TextBox
                                     Header="Workflow Note (optional)"
                                     PlaceholderText="Triage or resolution summary"
@@ -740,6 +677,8 @@
                     </StackPanel>
                 </StackPanel>
             </ScrollViewer>
-        </Grid>
+        </ui:FlowPanel>
     </Grid>
+        </ui:WorkspaceViewport>
+    </ScrollViewer>
 </Page>

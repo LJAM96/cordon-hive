@@ -14,6 +14,7 @@
                 <TextBlock
                     x:Name="TitleTextBlock"
                     Grid.Column="0"
+                    TextWrapping="Wrap"
                     Style="{ThemeResource BodyStrongTextBlockStyle}" />
                 <TextBlock
                     x:Name="HoverReadoutTextBlock"

@@ -132,6 +132,7 @@ if (usePostgres)
     builder.Services.AddSingleton<IEscrowCredentialRepository, PostgresEscrowCredentialRepository>();
     builder.Services.AddSingleton<IDeviceIdentityRepository, PostgresDeviceIdentityRepository>();
     builder.Services.AddSingleton<ISoftwareUpdatePolicyRepository, PostgresSoftwareUpdatePolicyRepository>();
+    builder.Services.AddSingleton<IUserAccessRepository, PostgresUserAccessRepository>();
     builder.Services.AddSingleton<IDeploymentRepository, PostgresDeploymentRepository>();
     builder.Services.AddSingleton<IFleetIntelligenceRepository, PostgresFleetIntelligenceRepository>();
     builder.Services.AddSingleton<IComponentLifecycleRepository, PostgresComponentLifecycleRepository>();
@@ -161,6 +162,7 @@ else
     builder.Services.AddSingleton<IEscrowCredentialRepository, InMemoryEscrowCredentialRepository>();
     builder.Services.AddSingleton<IDeviceIdentityRepository, InMemoryDeviceIdentityRepository>();
     builder.Services.AddSingleton<ISoftwareUpdatePolicyRepository, InMemorySoftwareUpdatePolicyRepository>();
+    builder.Services.AddSingleton<IUserAccessRepository, InMemoryUserAccessRepository>();
     builder.Services.AddSingleton<IDeploymentRepository, InMemoryDeploymentRepository>();
     builder.Services.AddSingleton<IFleetIntelligenceRepository, InMemoryFleetIntelligenceRepository>();
     builder.Services.AddSingleton<IComponentLifecycleRepository, InMemoryComponentLifecycleRepository>();
@@ -181,7 +183,10 @@ builder.Services.AddSingleton<DistributedWorkerLeaseCoordinator>();
 builder.Services.AddSingleton<IDistributedWorkerLeaseCoordinator>(sp => sp.GetRequiredService<DistributedWorkerLeaseCoordinator>());
 
 builder.Services.AddSingleton<EscrowVaultService>();
+builder.Services.AddSingleton<SoftwareLibraryService>();
 builder.Services.AddSingleton<SoftwareUpdateRolloutService>();
+builder.Services.AddHostedService<SoftwareLibraryStartupService>();
+builder.Services.AddSingleton<SoftwareReleasePublisher>();
 builder.Services.AddSingleton<INotificationPublisherContract, HiveNotificationPublisherService>();
 
 var useTestingHeaderAuth = builder.Environment.IsEnvironment("Testing") &&

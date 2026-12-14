@@ -6,12 +6,12 @@
     xmlns:vm="using:Hive.App.ViewModels">
 
     <ScrollViewer>
-        <StackPanel Spacing="14" Padding="0,0,12,24">
+        <StackPanel Spacing="14" Padding="0,0,0,24">
             <ui:PageHeader
                 Title="Resources"
                 Subtitle="{x:Bind ViewModel.ActiveSourceTitle, Mode=OneWay}">
                 <ui:PageHeader.ActionsContent>
-                    <StackPanel Orientation="Horizontal" Spacing="8">
+                    <ui:FlowPanel Spacing="8">
                         <Button
                             Content="Local Workstation (IPC)"
                             Command="{x:Bind ViewModel.SwitchToLocalCommand}"
@@ -21,26 +21,20 @@
                             Style="{ThemeResource AccentButtonStyle}"
                             Command="{x:Bind ViewModel.LoadCommand}"
                             AutomationProperties.Name="Refresh Resources" />
-                    </StackPanel>
+                    </ui:FlowPanel>
                 </ui:PageHeader.ActionsContent>
             </ui:PageHeader>
 
             <!-- Local Agent IPC Card -->
             <Border Style="{StaticResource HiveCardBorderStyle}">
-                <Grid ColumnSpacing="16" RowSpacing="6">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
+                <ui:FlowPanel MinimumItemWidth="170" MaximumColumns="4" Spacing="10">
 
-                    <StackPanel Grid.Column="0" Spacing="2">
+                    <StackPanel Spacing="2">
                         <TextBlock Text="{x:Bind ViewModel.AgentIpcStatusTitle, Mode=OneWay}" Style="{ThemeResource BodyStrongTextBlockStyle}" />
                         <TextBlock Text="{x:Bind ViewModel.AgentIpcStatusMessage, Mode=OneWay}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" TextWrapping="Wrap" />
                     </StackPanel>
 
-                    <StackPanel Grid.Column="1" Spacing="2">
+                    <StackPanel Spacing="2">
                         <TextBlock Text="Agent Connectivity" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
                         <StackPanel Orientation="Horizontal" Spacing="6">
                             <FontIcon Glyph="{x:Bind ViewModel.AgentConnectivityGlyph, Mode=OneWay}" FontSize="14" />
@@ -48,16 +42,16 @@
                         </StackPanel>
                     </StackPanel>
 
-                    <StackPanel Grid.Column="2" Spacing="2">
+                    <StackPanel Spacing="2">
                         <TextBlock Text="Last Heartbeat" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
                         <TextBlock Text="{x:Bind ViewModel.LastHeartbeatLocalText, Mode=OneWay}" Style="{ThemeResource BodyStrongTextBlockStyle}" />
                     </StackPanel>
 
-                    <StackPanel Grid.Column="3" Spacing="2">
+                    <StackPanel Spacing="2">
                         <TextBlock Text="Pending Queue" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
                         <TextBlock Text="{x:Bind ViewModel.PendingQueueDisplay, Mode=OneWay}" Style="{ThemeResource BodyStrongTextBlockStyle}" HorizontalAlignment="Right" />
                     </StackPanel>
-                </Grid>
+                </ui:FlowPanel>
             </Border>
 
             <ui:SkeletonPlaceholder
@@ -66,33 +60,19 @@
                 Visibility="{x:Bind ViewModel.LoadingVisibility, Mode=OneWay}" />
 
             <!-- Current Readings + Separate Gap-Preserving Metric Charts -->
-            <Grid ColumnSpacing="10">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="*" />
-                </Grid.ColumnDefinitions>
-                <ui:MetricCard Grid.Column="0" Label="CPU" Value="{x:Bind ViewModel.CpuMetricText, Mode=OneWay}" Tone="Accent" />
-                <ui:MetricCard Grid.Column="1" Label="Memory (RAM)" Value="{x:Bind ViewModel.MemoryMetricText, Mode=OneWay}" Tone="Healthy" />
-                <ui:MetricCard Grid.Column="2" Label="GPU" Value="{x:Bind ViewModel.GpuMetricText, Mode=OneWay}" Tone="Warning" />
-                <ui:MetricCard Grid.Column="3" Label="Disk Activity" Value="{x:Bind ViewModel.DiskMetricText, Mode=OneWay}" Tone="Neutral" />
-            </Grid>
+            <ui:FlowPanel MinimumItemWidth="155" MaximumColumns="4" Spacing="10">
+                <ui:MetricCard Label="CPU" Value="{x:Bind ViewModel.CpuMetricText, Mode=OneWay}" Tone="Accent" />
+                <ui:MetricCard Label="Memory (RAM)" Value="{x:Bind ViewModel.MemoryMetricText, Mode=OneWay}" Tone="Healthy" />
+                <ui:MetricCard Label="GPU" Value="{x:Bind ViewModel.GpuMetricText, Mode=OneWay}" Tone="Warning" />
+                <ui:MetricCard Label="Disk Activity" Value="{x:Bind ViewModel.DiskMetricText, Mode=OneWay}" Tone="Neutral" />
+            </ui:FlowPanel>
 
-            <Grid ColumnSpacing="12" RowSpacing="12">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="*" />
-                </Grid.ColumnDefinitions>
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                </Grid.RowDefinitions>
-                <ui:ResourceSparkChart Grid.Row="0" Grid.Column="0" Title="CPU" Unit="%" Tone="Accent" RangeLabel="{x:Bind ViewModel.ChartRangeSummaryText, Mode=OneWay}" Values="{x:Bind ViewModel.CpuSparkValues, Mode=OneWay}" />
-                <ui:ResourceSparkChart Grid.Row="0" Grid.Column="1" Title="Memory (RAM)" Unit="%" Tone="Healthy" RangeLabel="{x:Bind ViewModel.ChartRangeSummaryText, Mode=OneWay}" Values="{x:Bind ViewModel.RamSparkValues, Mode=OneWay}" />
-                <ui:ResourceSparkChart Grid.Row="1" Grid.Column="0" Title="GPU" Unit="%" Tone="Warning" RangeLabel="{x:Bind ViewModel.ChartRangeSummaryText, Mode=OneWay}" Values="{x:Bind ViewModel.GpuSparkValues, Mode=OneWay}" />
-                <ui:ResourceSparkChart Grid.Row="1" Grid.Column="1" Title="Disk Activity" Unit="%" Tone="Neutral" RangeLabel="{x:Bind ViewModel.ChartRangeSummaryText, Mode=OneWay}" Values="{x:Bind ViewModel.DiskSparkValues, Mode=OneWay}" />
-            </Grid>
+            <ui:FlowPanel MinimumItemWidth="300" MaximumColumns="4" Spacing="10">
+                <ui:ResourceSparkChart Title="CPU" Unit="%" Tone="Accent" RangeLabel="{x:Bind ViewModel.ChartRangeSummaryText, Mode=OneWay}" Values="{x:Bind ViewModel.CpuSparkValues, Mode=OneWay}" />
+                <ui:ResourceSparkChart Title="Memory (RAM)" Unit="%" Tone="Healthy" RangeLabel="{x:Bind ViewModel.ChartRangeSummaryText, Mode=OneWay}" Values="{x:Bind ViewModel.RamSparkValues, Mode=OneWay}" />
+                <ui:ResourceSparkChart Title="GPU" Unit="%" Tone="Warning" RangeLabel="{x:Bind ViewModel.ChartRangeSummaryText, Mode=OneWay}" Values="{x:Bind ViewModel.GpuSparkValues, Mode=OneWay}" />
+                <ui:ResourceSparkChart Title="Disk Activity" Unit="%" Tone="Neutral" RangeLabel="{x:Bind ViewModel.ChartRangeSummaryText, Mode=OneWay}" Values="{x:Bind ViewModel.DiskSparkValues, Mode=OneWay}" />
+            </ui:FlowPanel>
 
             <TextBlock Text="{x:Bind ViewModel.SampleTimestampLocalText, Mode=OneWay}" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
 
@@ -135,61 +115,60 @@
             <!-- Searchable Sortable Sanitized Running Processes -->
             <Border Style="{StaticResource HiveCardBorderStyle}">
                 <StackPanel Spacing="10">
-                    <Grid ColumnSpacing="10">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="220" />
-                            <ColumnDefinition Width="180" />
-                        </Grid.ColumnDefinitions>
-                        <TextBlock Grid.Column="0" Text="{x:Bind ViewModel.ProcessSnapshotHeaderText, Mode=OneWay}" Style="{StaticResource HiveSectionHeadingTextBlockStyle}" VerticalAlignment="Center" />
-                        <TextBox Grid.Column="1" PlaceholderText="Filter process or PID..." Text="{x:Bind ViewModel.ProcessSearchQuery, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Filter Local Processes" />
-                        <ComboBox Grid.Column="2" HorizontalAlignment="Stretch" SelectedIndex="{x:Bind ViewModel.SelectedProcessSortIndex, Mode=TwoWay}" AutomationProperties.Name="Sort Local Processes">
+                    <ui:FlowPanel MinimumItemWidth="175" MaximumColumns="3" Spacing="10">
+                        <TextBlock Text="{x:Bind ViewModel.ProcessSnapshotHeaderText, Mode=OneWay}" Style="{StaticResource HiveSectionHeadingTextBlockStyle}" VerticalAlignment="Center" />
+                        <TextBox PlaceholderText="Filter process or PID..." Text="{x:Bind ViewModel.ProcessSearchQuery, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Filter Local Processes" />
+                        <ComboBox HorizontalAlignment="Stretch" SelectedIndex="{x:Bind ViewModel.SelectedProcessSortIndex, Mode=TwoWay}" AutomationProperties.Name="Sort Local Processes">
                             <ComboBoxItem Content="Sort: Memory" />
                             <ComboBoxItem Content="Sort: CPU" />
                             <ComboBoxItem Content="Sort: Name" />
                             <ComboBoxItem Content="Sort: PID" />
                         </ComboBox>
-                    </Grid>
+                    </ui:FlowPanel>
 
-                    <Grid Padding="4,2" ColumnSpacing="12">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="100" />
-                            <ColumnDefinition Width="110" />
-                            <ColumnDefinition Width="100" />
-                        </Grid.ColumnDefinitions>
-                        <TextBlock Grid.Column="0" Text="Sanitised Image" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
-                        <TextBlock Grid.Column="1" Text="PID" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
-                        <TextBlock Grid.Column="2" Text="Working Set" HorizontalAlignment="Right" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
-                        <TextBlock Grid.Column="3" Text="CPU %" HorizontalAlignment="Right" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
-                    </Grid>
+                    <ScrollViewer x:Name="ProcessTableViewport" HorizontalScrollMode="Enabled" HorizontalScrollBarVisibility="Auto" VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled">
+                        <StackPanel Width="{Binding ViewportWidth, ElementName=ProcessTableViewport}" MinWidth="640" Spacing="8">
+                            <Grid Padding="4,2" ColumnSpacing="12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="100" />
+                                    <ColumnDefinition Width="110" />
+                                    <ColumnDefinition Width="100" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="Sanitised Image" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
+                                <TextBlock Grid.Column="1" Text="PID" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
+                                <TextBlock Grid.Column="2" Text="Working Set" HorizontalAlignment="Right" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
+                                <TextBlock Grid.Column="3" Text="CPU %" HorizontalAlignment="Right" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
+                            </Grid>
 
-                    <TextBlock Text="No matching processes in snapshot." Visibility="{x:Bind ViewModel.EmptyProcessesVisibility, Mode=OneWay}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
+                            <TextBlock Text="No matching processes in snapshot." Visibility="{x:Bind ViewModel.EmptyProcessesVisibility, Mode=OneWay}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
 
-                    <ListView ItemsSource="{x:Bind ViewModel.Processes, Mode=OneWay}" SelectionMode="None" MaxHeight="340" AutomationProperties.Name="Local Running Processes Table">
-                        <ListView.ItemContainerStyle>
-                            <Style TargetType="ListViewItem">
-                                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-                                <Setter Property="Padding" Value="0" />
-                            </Style>
-                        </ListView.ItemContainerStyle>
-                        <ListView.ItemTemplate>
-                            <DataTemplate x:DataType="vm:ProcessItemViewModel">
-                                <Grid Padding="4,5" ColumnSpacing="12" BorderBrush="{ThemeResource HiveBorderBrush}" BorderThickness="0,1,0,0" AutomationProperties.Name="{x:Bind AccessibilityName}">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="100" />
-                                        <ColumnDefinition Width="110" />
-                                        <ColumnDefinition Width="100" />
-                                    </Grid.ColumnDefinitions>
-                                    <TextBlock Grid.Column="0" Text="{x:Bind ImageName}" Style="{ThemeResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" />
-                                    <TextBlock Grid.Column="1" Text="{x:Bind PidDisplay}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
-                                    <TextBlock Grid.Column="2" Text="{x:Bind WorkingSetMibText}" HorizontalAlignment="Right" />
-                                    <TextBlock Grid.Column="3" Text="{x:Bind CpuPercentText}" HorizontalAlignment="Right" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
-                                </Grid>
-                            </DataTemplate>
-                        </ListView.ItemTemplate>
-                    </ListView>
+                            <ListView ItemsSource="{x:Bind ViewModel.Processes, Mode=OneWay}" SelectionMode="None" MaxHeight="340" AutomationProperties.Name="Local Running Processes Table">
+                                <ListView.ItemContainerStyle>
+                                    <Style TargetType="ListViewItem">
+                                        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                        <Setter Property="Padding" Value="0" />
+                                    </Style>
+                                </ListView.ItemContainerStyle>
+                                <ListView.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:ProcessItemViewModel">
+                                        <Grid Padding="4,5" ColumnSpacing="12" BorderBrush="{ThemeResource HiveBorderBrush}" BorderThickness="0,1,0,0" AutomationProperties.Name="{x:Bind AccessibilityName}">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="100" />
+                                                <ColumnDefinition Width="110" />
+                                                <ColumnDefinition Width="100" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Grid.Column="0" Text="{x:Bind ImageName}" Style="{ThemeResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Grid.Column="1" Text="{x:Bind PidDisplay}" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
+                                            <TextBlock Grid.Column="2" Text="{x:Bind WorkingSetMibText}" HorizontalAlignment="Right" />
+                                            <TextBlock Grid.Column="3" Text="{x:Bind CpuPercentText}" HorizontalAlignment="Right" Foreground="{ThemeResource HiveTextSecondaryBrush}" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </ListView.ItemTemplate>
+                            </ListView>
+                        </StackPanel>
+                    </ScrollViewer>
                 </StackPanel>
             </Border>
 

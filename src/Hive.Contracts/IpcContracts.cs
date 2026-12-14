@@ -45,7 +45,9 @@ public sealed record IpcAgentStatusResponse(
     DateTimeOffset? LastHeartbeatUtc,
     long PolicyRevision,
     bool ProtectedModeActive,
-    int PendingQueueCount);
+    int PendingQueueCount,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    string? PendingAppUpdateVersion = null);
 
 public sealed record IpcProtectionLockRequest(
     bool Enable,
